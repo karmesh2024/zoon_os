@@ -1,0 +1,13 @@
+{
+  "step_id": "U01",
+  "step_name": "Operational Employee Prompt Input",
+  "correlation_id": "GVE2E-1795385088966",
+  "plane": "OPERATIONAL_USER_PLANE",
+  "route": "/workspace",
+  "user_input": {
+    "raw_prompt": "تابع حالة أمر الشراء رقم #PO-884930",
+    "active_specialization": "spec-proc-po"
+  },
+  "timestamp": "2026-11-22T22:04:48.975Z",
+  "canonical_hash": "c9cbcabb8d23e33181e8ccde44a2772153592f46111665b9759fe175abe1e903"
+}

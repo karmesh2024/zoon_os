@@ -1,0 +1,371 @@
+{
+  "domains": [
+    {
+      "id": "domain-hr-01",
+      "company_id": "cmp-alnoor-hospital",
+      "category": "HR",
+      "name": "إدارة الموارد البشرية (HR)",
+      "description": "تنظيم شؤون الموظفين، الحضور والانصراف، الإجازات، والرواتب طبقاً للسياسة المؤسسية.",
+      "owner_name": "د. أحمد المنصور",
+      "owner_role": "مدير الموارد البشرية",
+      "specializations": [
+        {
+          "id": "spec-hr-attendance",
+          "domain_id": "domain-hr-01",
+          "name": "تخصص الحضور والانصراف (Attendance)",
+          "description": "متابعة شفتات الدوام، فترات السماح، والـ Overtime",
+          "owner_role": "مشرف الحضور",
+          "concepts_count": 12,
+          "policies_count": 5,
+          "processes_count": 3,
+          "status": "ACTIVE"
+        },
+        {
+          "id": "spec-hr-leave",
+          "domain_id": "domain-hr-01",
+          "name": "تخصص الإجازات والغياب (Leave & Absence)",
+          "description": "إدارة طلبات الإجازات السنوية والمرضية والبدائل",
+          "owner_role": "مشرف الإجازات",
+          "concepts_count": 8,
+          "policies_count": 4,
+          "processes_count": 2,
+          "status": "ACTIVE"
+        },
+        {
+          "id": "spec-hr-recruitment",
+          "domain_id": "domain-hr-01",
+          "name": "تخصص التوظيف والتعيين (Recruitment)",
+          "description": "متابعة طلبات التوظيف وعروض العمل والمعايدات",
+          "owner_role": "مسؤول التوظيف",
+          "concepts_count": 5,
+          "policies_count": 2,
+          "processes_count": 2,
+          "status": "ACTIVE"
+        }
+      ],
+      "trusted_concepts_count": 35,
+      "active_policies_count": 15,
+      "active_processes_count": 9,
+      "active_automations_count": 4,
+      "health_score_pct": 96,
+      "status": "BUSINESS_OWNER_ACCEPTED"
+    },
+    {
+      "id": "domain-procurement-01",
+      "company_id": "cmp-alnoor-hospital",
+      "category": "PROCUREMENT",
+      "name": "إدارة المشتريات والتوريد (Procurement)",
+      "description": "إدارة أوامر الشراء، الموردين المعتمدين، تحليلات التأخير، وتعميدات التعاقد.",
+      "owner_name": "م. سارة احمد",
+      "owner_role": "مدير المشتريات الإقليمي",
+      "specializations": [
+        {
+          "id": "spec-proc-po",
+          "domain_id": "domain-procurement-01",
+          "name": "تخصص أوامر الشراء (Purchase Orders)",
+          "description": "إصدار ومتابعة وتصعيد أوامر الشراء للمستلزمات الطبية",
+          "owner_role": "مسؤول العقود",
+          "concepts_count": 18,
+          "policies_count": 7,
+          "processes_count": 4,
+          "status": "ACTIVE"
+        }
+      ],
+      "trusted_concepts_count": 32,
+      "active_policies_count": 13,
+      "active_processes_count": 7,
+      "active_automations_count": 3,
+      "health_score_pct": 92,
+      "status": "ACTIVE"
+    }
+  ],
+  "business_objects": {
+    "domain-hr-01": [
+      {
+        "id": "obj-hr-01",
+        "domain_id": "domain-hr-01",
+        "specialization_id": "spec-hr-attendance",
+        "type_code": "OBJ_EMPLOYEE",
+        "object_name": "سجل الموظف (Employee Profile)",
+        "canonical_definition": "الهيكل المعياري المحايد لبيانات الموظف والهوية الوظيفية بالمؤسسة.",
+        "canonical_attributes": [
+          "employee_id",
+          "full_name",
+          "national_id",
+          "department",
+          "join_date",
+          "employment_status"
+        ],
+        "authority": "CANONICAL",
+        "version": 1,
+        "source_mappings": [
+          {
+            "id": "map-sap-emp-01",
+            "external_system_id": "sys-sap-s4hana",
+            "connector_id": "conn-sap-hr-v2",
+            "external_entity": "A_Employee",
+            "external_attribute": "EmployeeID",
+            "canonical_attribute": "employee_id",
+            "direction": "READ",
+            "transformation_id": "trans-normalize-id",
+            "authority": "EXTERNAL_SYSTEM",
+            "status": "ACTIVE",
+            "version": 1,
+            "created_at": "2026-09-01T00:00:00Z",
+            "updated_at": "2026-09-01T00:00:00Z"
+          }
+        ],
+        "relationships": [],
+        "evidence_ids": [
+          "ev-hr-01"
+        ],
+        "external_mapping_status": "MAPPED",
+        "status": "ACTIVE",
+        "created_at": "2026-09-01T00:00:00Z",
+        "updated_at": "2026-09-01T00:00:00Z"
+      },
+      {
+        "id": "obj-hr-02",
+        "domain_id": "domain-hr-01",
+        "specialization_id": "spec-hr-leave",
+        "type_code": "OBJ_LEAVE_REQUEST",
+        "object_name": "طلب الإجازة (Leave Request)",
+        "canonical_definition": "السجل القياسي لطلب الإجازات بأنواعها وحالة الاعتماد والتسوية.",
+        "canonical_attributes": [
+          "request_id",
+          "employee_id",
+          "leave_type",
+          "start_date",
+          "end_date",
+          "approval_status"
+        ],
+        "authority": "CANONICAL",
+        "version": 1,
+        "source_mappings": [],
+        "relationships": [],
+        "evidence_ids": [],
+        "external_mapping_status": "MAPPED",
+        "status": "ACTIVE",
+        "created_at": "2026-09-01T00:00:00Z",
+        "updated_at": "2026-09-01T00:00:00Z"
+      }
+    ],
+    "domain-procurement-01": [
+      {
+        "id": "obj-proc-01",
+        "domain_id": "domain-procurement-01",
+        "specialization_id": "spec-proc-po",
+        "type_code": "OBJ_PURCHASE_ORDER",
+        "object_name": "أمر الشراء (Purchase Order)",
+        "canonical_definition": "الهيكل القياسي لأمر الشراء المالي والكميات والمورد المعني.",
+        "canonical_attributes": [
+          "po_number",
+          "supplier_id",
+          "total_amount",
+          "issue_date",
+          "approval_status",
+          "items_list"
+        ],
+        "authority": "CANONICAL",
+        "version": 1,
+        "source_mappings": [],
+        "relationships": [],
+        "evidence_ids": [],
+        "external_mapping_status": "MAPPED",
+        "status": "ACTIVE",
+        "created_at": "2026-09-01T00:00:00Z",
+        "updated_at": "2026-09-01T00:00:00Z"
+      },
+      {
+        "id": "obj-proc-02",
+        "domain_id": "domain-procurement-01",
+        "type_code": "OBJ_SUPPLIER_PROFILE",
+        "object_name": "ملف المورد المعتمد (Approved Supplier)",
+        "canonical_definition": "السجل المعتمد للمورد والبيانات الضريبية ودرجة الالتزام.",
+        "canonical_attributes": [
+          "supplier_id",
+          "commercial_name",
+          "tax_number",
+          "compliance_rating",
+          "payment_terms"
+        ],
+        "authority": "CANONICAL",
+        "version": 1,
+        "source_mappings": [],
+        "relationships": [],
+        "evidence_ids": [],
+        "external_mapping_status": "MAPPED",
+        "status": "ACTIVE",
+        "created_at": "2026-09-01T00:00:00Z",
+        "updated_at": "2026-09-01T00:00:00Z"
+      }
+    ]
+  },
+  "concepts": {
+    "domain-hr-01": [
+      {
+        "id": "concept-hr-01",
+        "domain_id": "domain-hr-01",
+        "specialization_id": "spec-hr-attendance",
+        "concept_name": "الموظف النشط (Active Employee)",
+        "canonical_definition": "الموظف الذي تقع حالته الوظيفية في قائمة \"نشط\" وله سجل دوام فعلي بدون إخطار إنهاء خدمة.",
+        "authority_level": "BUSINESS_APPROVED",
+        "trust_status": "TRUSTED",
+        "version": 3,
+        "evidence_sources": [
+          {
+            "id": "ev-hr-01",
+            "source_id": "doc-hr-policy-2026",
+            "source_name": "لائحة الموارد البشرية لعام 2026.pdf",
+            "source_type": "DOCUMENT",
+            "source_version": "v2.1",
+            "reference_location": "البند 2.1 - الصفحة 14",
+            "clause_number": "2.1",
+            "trust_level": "HIGH_VERIFIED",
+            "state": "VERIFIED",
+            "verified_by": {
+              "actor_id": "usr-hr-director",
+              "actor_type": "USER",
+              "role": "HR Governance Director"
+            },
+            "verified_at": "2026-08-01",
+            "created_at": "2026-08-01",
+            "updated_at": "2026-08-01"
+          }
+        ],
+        "updated_at": "2026-08-15"
+      }
+    ]
+  },
+  "policies": {
+    "domain-hr-01": [
+      {
+        "id": "pol-hr-01",
+        "domain_id": "domain-hr-01",
+        "policy_name": "سياسة فترة السماح والتأخير",
+        "scope_description": "تنطبق على جميع الموظفين والإداريين في النوبة الصباحية",
+        "rule_condition_text": "إذا تجاوز التأخير 15 دقيقة بدون عذر مسبق",
+        "action_consequence_text": "يتم احتساب إشعار تأخير وتسجيل الدقائق ضمن مخصومات الدوام",
+        "exceptions": [
+          {
+            "exception_name": "حالات الطوارئ الطبية المثبتة",
+            "condition_text": "تقديم تقرير طبي معتمد خلال 24 ساعة",
+            "approval_required": true
+          }
+        ],
+        "authority_role": "مدير الموارد البشرية",
+        "status": "PUBLISHED",
+        "version": 2,
+        "effective_from": "2026-01-01",
+        "conflict_status": "NO_CONFLICT"
+      }
+    ]
+  },
+  "processes": {
+    "domain-hr-01": [
+      {
+        "id": "proc-hr-01",
+        "domain_id": "domain-hr-01",
+        "process_name": "متابعة تقرير التأخير اليومي وتنبيه المشرفين",
+        "goal_description": "تجميع بيانات التأخير وتطبيق سياسة السماح وإرسال التقرير اليومي",
+        "steps": [
+          {
+            "step_number": 1,
+            "step_title": "حصر الموظفين النشطين في النوبة",
+            "required_capability_name": "قراءة سجلات الموظفين",
+            "policy_check_required": false
+          },
+          {
+            "step_number": 2,
+            "step_title": "مطابقة بصمة الدخول مع وقت الشفت",
+            "required_capability_name": "قراءة بصمات الحضور",
+            "policy_check_required": false
+          },
+          {
+            "step_number": 3,
+            "step_title": "تطبيق سياسة السماح والاستثناءات",
+            "required_capability_name": "تقييم السياسات والاستثناءات",
+            "policy_check_required": true
+          },
+          {
+            "step_number": 4,
+            "step_title": "إصدار تقرير التأخير المعتمد",
+            "required_capability_name": "إنشاء التقارير المؤسسية",
+            "policy_check_required": true
+          }
+        ],
+        "required_capabilities": [
+          "قراءة سجلات الموظفين",
+          "قراءة بصمات الحضور",
+          "تقييم السياسات والاستثناءات",
+          "إنشاء التقارير المؤسسية"
+        ],
+        "status": "PUBLISHED",
+        "last_executed_at": "2026-09-08 09:00"
+      }
+    ]
+  },
+  "automations": {
+    "domain-hr-01": [
+      {
+        "id": "aut-hr-01",
+        "domain_id": "domain-hr-01",
+        "automation_name": "أتمتة تقرير التأخير اليومي الصباحي (محاكاة)",
+        "process_id": "proc-hr-01",
+        "schedule_text": "يومياً الساعة 09:30 صباحاً",
+        "execution_mode": "DEMO_SIMULATION",
+        "status": "SIMULATED",
+        "success_rate_pct": 99.4,
+        "last_run_at": "2026-09-08 09:30"
+      }
+    ]
+  },
+  "approvals": {},
+  "results": {},
+  "acceptances": {
+    "domain-hr-01": [
+      {
+        "acceptance_id": "acc-b011cc1c",
+        "company_id": "cmp-alnoor-hospital",
+        "domain_id": "domain-hr-01",
+        "owner_actor_id": "usr-hr-director-01",
+        "owner_role": "مدير الموارد البشرية",
+        "decision": "ACCEPTED",
+        "accepted_scope": "Full HR Domain",
+        "accepted_version": 2,
+        "accepted_at": "2026-11-22T22:04:58.862Z",
+        "acceptance_note": "اعتماد تام بدون تحفظات",
+        "evidence_reference": "doc-hr-audit-2026.pdf",
+        "previous_state": "BUSINESS_ACCEPTANCE_PENDING",
+        "resulting_state": "BUSINESS_OWNER_ACCEPTED",
+        "authority_escalation_granted": false
+      }
+    ]
+  },
+  "iterations": {},
+  "evidences": [
+    {
+      "track": "TRACK_1_ACCEPTANCE",
+      "environment": "PRODUCTION",
+      "tenant_id": "cmp-alnoor-hospital",
+      "subject": "Business Domain Acceptance: إدارة الموارد البشرية (HR)",
+      "test_id": "BD-PV.1-ACC-domain-hr-01",
+      "started_at": "2026-11-22T22:04:58.862Z",
+      "completed_at": "2026-11-22T22:04:58.862Z",
+      "result": "PASSED",
+      "artifact_reference": "doc-hr-audit-2026.pdf",
+      "build_version": "v3.1.4",
+      "schema_version": "v3.1.4-bd",
+      "connector_version": "v1.0.0",
+      "operator": "usr-hr-director-01",
+      "metadata": {
+        "acceptance_id": "acc-b011cc1c",
+        "owner_role": "مدير الموارد البشرية",
+        "decision": "ACCEPTED",
+        "authority_escalation_granted": false
+      },
+      "validation_id": "pve-af4f8e5917cf",
+      "evidence_hash": "86fbc136d3cdc95fd142ffb88b6c5a69832bdbee62f1036cd41dd3b123a84ce9"
+    }
+  ]
+}

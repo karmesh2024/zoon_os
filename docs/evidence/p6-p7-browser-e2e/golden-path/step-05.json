@@ -1,0 +1,16 @@
+{
+  "step_id": "D01",
+  "step_name": "Developer Sandbox Connection Setup",
+  "correlation_id": "GVE2E-1795385088966",
+  "plane": "DEVELOPER_ECOSYSTEM_PLANE",
+  "route": "/developer",
+  "connection_verification": {
+    "connection_id": "conn-dev-sandbox-db",
+    "connection_type": "DEVELOPER_SYSTEM_CONNECTION",
+    "data_scope": "DEVELOPER_SANDBOX_DATA",
+    "customer_tenant": null,
+    "customer_credentials_absent": true
+  },
+  "timestamp": "2026-11-22T22:04:48.973Z",
+  "canonical_hash": "e2d6c49e406ef01964cd589a9217a8a17444d56a2ae97ffb841eb30e3d294579"
+}

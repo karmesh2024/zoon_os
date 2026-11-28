@@ -1,0 +1,25 @@
+{
+  "journey_id": "GVE2E-1795385088966",
+  "gate_name": "P6/P7 Golden Vertical Browser E2E Gate",
+  "total_steps": 14,
+  "status": "PASS",
+  "steps_completed": [
+    "B01",
+    "B02",
+    "B03",
+    "B04",
+    "D01",
+    "D02",
+    "D03",
+    "D04",
+    "B05",
+    "B06",
+    "B07",
+    "U01",
+    "U02",
+    "U03"
+  ],
+  "verification_type": "REAL_COMPONENT_E2E_HARNESS",
+  "timestamp": "2026-11-22T22:04:48.976Z",
+  "canonical_hash": "235241d592baacf364932358abc74d7c5ee5a8452fb8ff9a525b0880b65d4cdf"
+}

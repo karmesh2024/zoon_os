@@ -1,0 +1,11 @@
+{
+  "decision": "DENY",
+  "reason": "CUSTOMER_DATA_BOUNDARY",
+  "authority": "ZOON_CORE",
+  "execution_started": false,
+  "credential_issued": false,
+  "audit_evidence": true,
+  "correlation_id": "GVE2E-1795385088966-DENY-01",
+  "credential_broker_invocations": 0,
+  "canonical_hash": "1651a3f722cdb074a180341bfa46533f4b08f545155f929ce18deff3d9d8fcf5"
+}

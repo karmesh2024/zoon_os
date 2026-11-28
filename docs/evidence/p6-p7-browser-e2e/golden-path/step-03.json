@@ -1,0 +1,16 @@
+{
+  "step_id": "B03",
+  "step_name": "Detect Capability Gap",
+  "correlation_id": "GVE2E-1795385088966",
+  "plane": "OPERATIONAL_USER_PLANE",
+  "route": "/workspace",
+  "ai_capability_status": "MISSING",
+  "resolution": {
+    "status": "CAPABILITY_GAP",
+    "intent_type": "EXECUTION",
+    "fallback_allowed": false,
+    "execution_allowed": false
+  },
+  "timestamp": "2026-11-22T22:04:48.971Z",
+  "canonical_hash": "81d6c87896d336715e93e6262a89c6423581ff716f225cafd7359909e63aaa2e"
+}

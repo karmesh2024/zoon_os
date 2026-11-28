@@ -1,0 +1,13 @@
+{
+  "step_id": "D03",
+  "step_name": "Core Sandbox Evaluation",
+  "correlation_id": "GVE2E-1795385088966",
+  "plane": "ZOON_PLATFORM_CORE",
+  "evaluation": {
+    "correctness_valid": true,
+    "policy_grounded": true,
+    "evidence_contract_complete": true
+  },
+  "timestamp": "2026-11-22T22:04:48.974Z",
+  "canonical_hash": "70b3cba056265d04140ad3a2ac4ba4043145087bc26386b4467df9bf0176e0a0"
+}

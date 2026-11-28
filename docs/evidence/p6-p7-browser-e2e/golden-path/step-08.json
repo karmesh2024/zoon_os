@@ -1,0 +1,15 @@
+{
+  "step_id": "D04",
+  "step_name": "Certification & Version Pinning",
+  "correlation_id": "GVE2E-1795385088966",
+  "plane": "ZOON_PLATFORM_CORE",
+  "certification": {
+    "capability_id": "procurement.po.followup",
+    "version": "1.4.0",
+    "signature_type": "Ed25519",
+    "lifecycle_status": "PUBLISHED",
+    "customer_credentials_bound": false
+  },
+  "timestamp": "2026-11-22T22:04:48.974Z",
+  "canonical_hash": "e96b1b5dfbbc909ea347f350daed197901b3f26667f19a6881ed007ef5c6a2ef"
+}

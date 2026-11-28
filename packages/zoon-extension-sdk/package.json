@@ -1,0 +1,23 @@
+{
+  "name": "@zoon/extension-sdk",
+  "version": "1.0.0",
+  "description": "Official Extension SDK & CLI for Zoon Enterprise AI OS Developer Ecosystem",
+  "main": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "bin": {
+    "zoon-sdk": "./bin/zoon-sdk.js"
+  },
+  "scripts": {
+    "build": "tsc",
+    "test": "jest"
+  },
+  "keywords": [
+    "zoon",
+    "enterprise-ai",
+    "sdk",
+    "connector",
+    "cli"
+  ],
+  "author": "Zoon Core AI Engineering Team",
+  "license": "MIT"
+}

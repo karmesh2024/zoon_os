@@ -1,0 +1,16 @@
+{
+  "step_id": "B04",
+  "step_name": "Business Owner Gap Approval",
+  "correlation_id": "GVE2E-1795385088966",
+  "plane": "BUSINESS_CONTROL_PLANE",
+  "route": "/business",
+  "gap_lifecycle": {
+    "gap_id": "gap-1795385088971",
+    "previous_status": "OPEN",
+    "current_status": "ACCEPTED",
+    "approved_by": "usr-business-owner",
+    "sanitized_intent": "نفذ ربط حملة التسويق بـ Facebook Ads واحسب الميزانية"
+  },
+  "timestamp": "2026-11-22T22:04:48.973Z",
+  "canonical_hash": "1aa0080b57064884d239f9bf6518dd5ba2eb611d027e93e2716f5a846f2c6941"
+}

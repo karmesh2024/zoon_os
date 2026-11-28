@@ -1,0 +1,22 @@
+{
+  "step_id": "U03",
+  "step_name": "Evidence & Business Result Verification",
+  "correlation_id": "GVE2E-1795385088966",
+  "plane": "OPERATIONAL_USER_PLANE",
+  "route": "/workspace",
+  "business_validation": {
+    "expected_outcome": "DELIVERED_STATUS_REPORT",
+    "actual_outcome": {
+      "po_number": "#PO-884930",
+      "status": "DELIVERED",
+      "supplier": "شركة الأمل للمستلزمات",
+      "total_amount": 45000
+    },
+    "result_contract_valid": true,
+    "evidence_valid": true,
+    "business_result_accepted": true
+  },
+  "gap_lifecycle_final": "FULFILLED",
+  "timestamp": "2026-11-22T22:04:48.976Z",
+  "canonical_hash": "241197cced9a31963e24fe85bab96de54139274c137ce1948b415e4e078074a4"
+}

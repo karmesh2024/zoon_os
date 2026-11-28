@@ -1,0 +1,15 @@
+{
+  "step_id": "B07",
+  "step_name": "Business Capability Enablement",
+  "correlation_id": "GVE2E-1795385088966",
+  "plane": "BUSINESS_CONTROL_PLANE",
+  "route": "/business",
+  "enablement": {
+    "enabled": true,
+    "specialization_id": "spec-309cc2a3",
+    "capability_id": "procurement.po.followup",
+    "rule": "ENABLE_DOES_NOT_BYPASS_CORE_POLICY"
+  },
+  "timestamp": "2026-11-22T22:04:48.975Z",
+  "canonical_hash": "8390b5da01bd1dcbf14ebe57466445a9041346767f8eeae78ce1a2fd419dfe03"
+}

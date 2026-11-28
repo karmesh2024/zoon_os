@@ -1,0 +1,107 @@
+import { NextRequest, NextResponse } from 'next/server';
+import { createClient } from '@supabase/supabase-js';
+import {
+  enforceProjectScoping,
+  resolveAllowedTenantScopes,
+} from '@/domains/developer-platform/project-ownership-governance';
+
+export const dynamic = 'force-dynamic';
+
+const getSupabaseAdmin = () => {
+  const supabaseUrl = process.env.ZOON_SUPABASE_URL || process.env.NEXT_PUBLIC_SUPABASE_URL;
+  const supabaseKey = process.env.ZOON_SUPABASE_SERVICE_ROLE_KEY || process.env.SUPABASE_SERVICE_ROLE_KEY;
+  if (!supabaseUrl || !supabaseKey) {
+    throw new Error('Supabase credentials missing');
+  }
+  return createClient(supabaseUrl, supabaseKey);
+};
+
+export async function GET(req: NextRequest) {
+  try {
+    const supabase = getSupabaseAdmin();
+    const { data, error } = await supabase
+      .from('ai_skills')
+      .select('*, ai_skill_functions(*)')
+      .order('created_at', { ascending: true });
+
+    if (error) throw error;
+    const allSkills = data || [];
+
+    const { searchParams } = new URL(req.url);
+    const rawProjectId = searchParams.get('projectId') || req.headers.get('x-project-id');
+    const projectId = rawProjectId ? decodeURIComponent(rawProjectId) : null;
+    const includeSystem = searchParams.get('includeSystem') !== 'false';
+
+    let scopedSkills = allSkills;
+    if (projectId && projectId.trim() !== '') {
+      scopedSkills = enforceProjectScoping(allSkills, projectId.trim(), {
+        allowSystemCatalog: includeSystem,
+      });
+    }
+
+    return NextResponse.json(scopedSkills);
+  } catch (error: any) {
+    return NextResponse.json({ error: error.message }, { status: 500 });
+  }
+}
+
+export async function POST(req: NextRequest) {
+  try {
+    const supabase = getSupabaseAdmin();
+    const { functions, ...skillData } = await req.json();
+
+    const headerProj = req.headers.get('x-project-id');
+    const headerOrg = req.headers.get('x-organization-id');
+    const projectId = skillData.project_id || (headerProj ? decodeURIComponent(headerProj) : null);
+    const organizationId = skillData.organization_id || (headerOrg ? decodeURIComponent(headerOrg) : null);
+
+    // Cross-project mutation check
+    if (projectId && (skillData.id || skillData.name)) {
+      const query = supabase.from('ai_skills').select('id, name, project_id, is_system');
+      const { data: existing } = skillData.id
+        ? await query.eq('id', skillData.id).single()
+        : await query.eq('name', skillData.name).single();
+
+      if (existing) {
+        if (existing.is_system) {
+          return NextResponse.json(
+            { error: 'حظر أمني: لا يمكن تعديل مهارة نظام أساسية مباشرة.', code: 'CANNOT_MUTATE_SYSTEM_CATALOG' },
+            { status: 403 }
+          );
+        }
+        if (existing.project_id && existing.project_id !== projectId) {
+          return NextResponse.json(
+            {
+              error: `حظر أمني: المهارة تتبع المشروع (${existing.project_id}) ولا يمكن تعديلها من سياق (${projectId}).`,
+              code: 'CROSS_PROJECT_MUTATION_DENIED',
+            },
+            { status: 403 }
+          );
+        }
+      }
+
+      skillData.project_id = projectId;
+      if (organizationId) skillData.organization_id = organizationId;
+      skillData.allowed_tenant_scopes = resolveAllowedTenantScopes(projectId, organizationId);
+    }
+
+    const { data: skill, error: skillError } = await supabase.from('ai_skills').insert(skillData).select().single();
+    if (skillError) throw skillError;
+
+    if (functions && functions.length > 0) {
+      const fnsToInsert = functions.map((f: any) => ({
+        ...f,
+        skill_id: skill.id,
+        project_id: projectId || skill.project_id,
+        organization_id: organizationId || skill.organization_id,
+      }));
+      const { error: fnError } = await supabase.from('ai_skill_functions').insert(fnsToInsert);
+      if (fnError) throw fnError;
+    }
+
+    const { data: finalSkill } = await supabase.from('ai_skills').select('*, ai_skill_functions(*)').eq('id', skill.id).single();
+    return NextResponse.json(finalSkill);
+  } catch (error: any) {
+    return NextResponse.json({ error: error.message }, { status: 500 });
+  }
+}

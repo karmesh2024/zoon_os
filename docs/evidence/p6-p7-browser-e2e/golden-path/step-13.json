@@ -1,0 +1,33 @@
+{
+  "step_id": "U02",
+  "step_name": "Core Policy & Runtime Execution",
+  "correlation_id": "GVE2E-1795385088966",
+  "plane": "ZOON_PLATFORM_CORE",
+  "resolution": {
+    "intent": "EXECUTION",
+    "capability_id": "procurement.purchase_order_status",
+    "version": "1.4.0",
+    "status": "RESOLVED"
+  },
+  "authorization": {
+    "authority": "ZOON_CORE",
+    "decision": "ALLOW",
+    "identity_source": "SERVER_DERIVED",
+    "client_authority": false
+  },
+  "credential": {
+    "issued": true,
+    "visible_to_browser": false,
+    "visible_to_agent": false,
+    "visible_to_developer": false
+  },
+  "execution": {
+    "execution_started": true
+  },
+  "data_access": {
+    "connection": "CUSTOMER_SYSTEM_CONNECTION",
+    "scope_validated": true
+  },
+  "timestamp": "2026-11-22T22:04:48.975Z",
+  "canonical_hash": "7b12cdcbfc4c4be95ba1d7c68b5b01df59d0d86f064ae95d21acf62aff5517e0"
+}

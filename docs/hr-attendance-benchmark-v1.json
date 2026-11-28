@@ -1,0 +1,170 @@
+{
+  "benchmark_name": "HR Attendance Acceptance Benchmark v1",
+  "version": "1.0.0",
+  "domain": "hr_attendance",
+  "total_cases": 20,
+  "gold_set_count": 15,
+  "hidden_set_count": 5,
+  "cases": [
+    {
+      "id": "case-01",
+      "set": "GOLD",
+      "input_query": "الموظفين النشطين المتأخرين في أغسطس 2026",
+      "expected_intent": "late_employees_by_period",
+      "expected_concept": "Active Employee",
+      "expected_evidence": "ينطبق نظام الحضور على جميع الموظفين النشطين"
+    },
+    {
+      "id": "case-02",
+      "set": "GOLD",
+      "input_query": "تأخيرات أكثر من 15 دقيقة لوردية الصباح",
+      "expected_intent": "late_employees_by_period",
+      "expected_concept": "Grace Period",
+      "expected_evidence": "تكون فترة السماح 15 دقيقة من بداية الوردية"
+    },
+    {
+      "id": "case-03",
+      "set": "GOLD",
+      "input_query": "كم مرة اتأخر أحمد علي في أغسطس؟",
+      "expected_intent": "employee_lateness_count",
+      "expected_concept": "Late Arrival",
+      "expected_evidence": "يعتبر الموظف متأخراً إذا تجاوز تسجيل الحضور"
+    },
+    {
+      "id": "case-04",
+      "set": "GOLD",
+      "input_query": "الموظفون المخالفون لسياسة الحضور الشهر الماضي",
+      "expected_intent": "employees_violating_policy",
+      "expected_concept": "Attendance Policy Violation",
+      "expected_evidence": "تطبق الجزاءات على المخالفين"
+    },
+    {
+      "id": "case-05",
+      "set": "GOLD",
+      "input_query": "حالات التأخير لقسم المبيعات في الوردية الصباحية",
+      "expected_intent": "late_employees_by_period",
+      "expected_concept": "Department Shift Late",
+      "expected_evidence": "جدول الحضور حسب الأقسام والورديات"
+    },
+    {
+      "id": "case-06",
+      "set": "GOLD",
+      "input_query": "إجمالي دقائق التأخير بالقسم المالي",
+      "expected_intent": "late_employees_by_period",
+      "expected_concept": "Late Minutes",
+      "expected_evidence": "احتساب دقائق التأخير"
+    },
+    {
+      "id": "case-07",
+      "set": "GOLD",
+      "input_query": "الموظفون المتأخرون أكثر من 30 دقيقة",
+      "expected_intent": "late_employees_by_period",
+      "expected_concept": "Excessive Late",
+      "expected_evidence": "تجاوز 30 دقيقة يعتبر تأخير جسيم"
+    },
+    {
+      "id": "case-08",
+      "set": "GOLD",
+      "input_query": "تقرير الحضور والإنصراف اليومي للوردية المسائية",
+      "expected_intent": "late_employees_by_period",
+      "expected_concept": "Evening Shift Attendance",
+      "expected_evidence": "الوردية المسائية من 4 مساءً"
+    },
+    {
+      "id": "case-09",
+      "set": "GOLD",
+      "input_query": "تأخيرات سارة محمود في الفترة من 1 لـ 15 أغسطس",
+      "expected_intent": "employee_lateness_count",
+      "expected_concept": "Employee Period Lateness",
+      "expected_evidence": "سجل الموظف المحدد بالمدى الزمني"
+    },
+    {
+      "id": "case-10",
+      "set": "GOLD",
+      "input_query": "عدد الموظفين غير المتأخرين بالشركة",
+      "expected_intent": "late_employees_by_period",
+      "expected_concept": "Punctual Employee",
+      "expected_evidence": "الموظفون الملتزمون بموعد الوردية"
+    },
+    {
+      "id": "case-11",
+      "set": "GOLD",
+      "input_query": "الموظفون الجدد الذين تجاوزوا فترة السماح",
+      "expected_intent": "employees_violating_policy",
+      "expected_concept": "New Hires Grace Period",
+      "expected_evidence": "فترة التجربة والالتزام بالسياسة"
+    },
+    {
+      "id": "case-12",
+      "set": "GOLD",
+      "input_query": "مخالفات الحضور لقسم التسويق الشهر الحالي",
+      "expected_intent": "employees_violating_policy",
+      "expected_concept": "Department Violations",
+      "expected_evidence": "تقارير مخالفات الأقسام"
+    },
+    {
+      "id": "case-13",
+      "set": "GOLD",
+      "input_query": "الموظفون الذين سجلوا حضور بعد الساعة 9 صباحاً",
+      "expected_intent": "late_employees_by_period",
+      "expected_concept": "Shift Start Cutoff",
+      "expected_evidence": "بداية وردية Morning Shift 8:30"
+    },
+    {
+      "id": "case-14",
+      "set": "GOLD",
+      "input_query": "الموظفون النشطون بفرع الرياض المتأخرون اليوم",
+      "expected_intent": "late_employees_by_period",
+      "expected_concept": "Branch Active Employees",
+      "expected_evidence": "سجلات الحضور حسب الفرع"
+    },
+    {
+      "id": "case-15",
+      "set": "GOLD",
+      "input_query": "إجمالي عدد حالات التجاوز خلال الأسبوع الماضي",
+      "expected_intent": "employee_lateness_count",
+      "expected_concept": "Weekly Lateness Aggregation",
+      "expected_evidence": "التجميع الأسبوعي للمخالفات"
+    },
+    {
+      "id": "case-16",
+      "set": "HIDDEN",
+      "input_query": "حالات التأخير غير المبررة بالقسم الهندسي",
+      "expected_intent": "late_employees_by_period",
+      "expected_concept": "Unexcused Lateness",
+      "expected_evidence": "التأخير بدون عذر مقبول"
+    },
+    {
+      "id": "case-17",
+      "set": "HIDDEN",
+      "input_query": "الموظفون الذين بلغت تأخيراتهم 3 مرات هذا الشهر",
+      "expected_intent": "employee_lateness_count",
+      "expected_concept": "Repeat Late Offender",
+      "expected_evidence": "تكرار المخالفة 3 مرات"
+    },
+    {
+      "id": "case-18",
+      "set": "HIDDEN",
+      "input_query": "تقرير الحضور والإنصراف للموظفين المؤقتين",
+      "expected_intent": "late_employees_by_period",
+      "expected_concept": "Contractor Attendance",
+      "expected_evidence": "سجلات العمالة المؤقتة"
+    },
+    {
+      "id": "case-19",
+      "set": "HIDDEN",
+      "input_query": "تأخيرات الوردية الليلية للأسبوع الحالي",
+      "expected_intent": "late_employees_by_period",
+      "expected_concept": "Night Shift Lateness",
+      "expected_evidence": "وردية Night Shift"
+    },
+    {
+      "id": "case-20",
+      "set": "HIDDEN",
+      "input_query": "الموظفون المستثنون من فترة السماح",
+      "expected_intent": "employees_violating_policy",
+      "expected_concept": "Grace Period Exceptions",
+      "expected_evidence": "استثناءات الوظائف الحرجة"
+    }
+  ]
+}

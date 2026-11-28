@@ -1,0 +1,11 @@
+{
+  "decision": "DENY",
+  "reason": "UNCERTIFIED_CAPABILITY",
+  "authority": "ZOON_CORE",
+  "execution_started": false,
+  "credential_issued": false,
+  "audit_evidence": true,
+  "correlation_id": "GVE2E-1795385088966-DENY-02",
+  "credential_broker_invocations": 0,
+  "canonical_hash": "762888eb6473745c5066459f0f723adbd25b18768c6f387d6575648382327ccd"
+}

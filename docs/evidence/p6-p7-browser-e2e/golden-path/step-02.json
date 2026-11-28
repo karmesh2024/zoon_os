@@ -1,0 +1,18 @@
+{
+  "step_id": "B02",
+  "step_name": "Define Required Capability Contract",
+  "correlation_id": "GVE2E-1795385088966",
+  "plane": "BUSINESS_CONTROL_PLANE",
+  "route": "/business",
+  "authority": "ZOON_CORE",
+  "capability_contract": {
+    "capability_id": "procurement.po.followup",
+    "version": "1.4.0",
+    "business_purpose": "متابعة واستعلام حالة أخيرًا وأوامر الشراء المتأخرة وقوائم الموردين",
+    "risk_level": "LOW",
+    "evidence_contract": "MANDATORY",
+    "lifecycle_status": "PUBLISHED"
+  },
+  "timestamp": "2026-11-22T22:04:48.971Z",
+  "canonical_hash": "dc3f520a27352bca15b7a65f1aaf2b2b93ad83be259184e4a2386d1b567d5edd"
+}

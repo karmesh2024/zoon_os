@@ -1,0 +1,14 @@
+{
+  "step_id": "B05",
+  "step_name": "Business Capability Discovery",
+  "correlation_id": "GVE2E-1795385088966",
+  "plane": "BUSINESS_CONTROL_PLANE",
+  "route": "/business",
+  "discovery": {
+    "discovered_capability_id": "procurement.po.followup",
+    "specialization_id": "spec-309cc2a3",
+    "compatibility_check": "PASS"
+  },
+  "timestamp": "2026-11-22T22:04:48.974Z",
+  "canonical_hash": "8a7dfce693ee9c350b897ee7299d3bfc49b642efcf1241f5c3d3bc271b061672"
+}

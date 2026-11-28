@@ -1,0 +1,474 @@
+﻿import { Router, Request, Response } from 'express';
+import { supabase } from '@/lib/supabase';
+
+export const agentsRouter = Router();
+
+// Get all agents
+agentsRouter.get('/', async (req: Request, res: Response): Promise<any> => {
+    try {
+        const { data, error } = await supabase
+            .from('zoon_agents')
+            .select('*')
+            .order('created_at', { ascending: true });
+        
+        if (error) throw error;
+        return res.json(data);
+    } catch (error: any) {
+        return res.status(500).json({ error: error.message });
+    }
+});
+
+// Create or update an agent
+agentsRouter.post('/', async (req: Request, res: Response): Promise<any> => {
+    try {
+        const agent = req.body;
+        const { data, error } = await supabase
+            .from('zoon_agents')
+            .upsert(agent)
+            .select()
+            .single();
+            
+        if (error) throw error;
+        return res.json(data);
+    } catch (error: any) {
+        return res.status(500).json({ error: error.message });
+    }
+});
+
+// Delete an agent
+agentsRouter.delete('/:id', async (req: Request, res: Response): Promise<any> => {
+    try {
+        const { id } = req.params;
+        const { error } = await supabase
+            .from('zoon_agents')
+            .delete()
+            .eq('id', id);
+            
+        if (error) throw error;
+        return res.json({ success: true });
+    } catch (error: any) {
+        return res.status(500).json({ error: error.message });
+    }
+});
+import { Router, Request, Response } from 'express';
+import { swarmGraph } from '@/core/swarm/graph';
+import { StateManager } from '@/core/execution/state-manager';
+import { RateLimiter } from '@/core/safety/rate-limiter';
+import { ZoonState } from '@/core/types/state';
+
+export const chatRouter = Router();
+
+chatRouter.post('/chat', async (req: Request, res: Response): Promise<any> => {
+    try {
+        const {
+            userInput,
+            sessionId,
+            userId,
+            userJwt,   // â† Ù„ÙˆØ­Ø© Ø§Ù„ØªØ­ÙƒÙ… ØªØ±Ø³Ù„Ù‡ Ù„Ø¶Ù…Ø§Ù† RLS
+            teamId,
+            mode       // 'studio' | 'chat'
+        } = req.body;
+
+        if (!userId || !userInput) {
+            return res.status(400).json({ error: 'userId and userInput required' });
+        }
+
+        // Rate Limiting
+        const { allowed, remaining } = await RateLimiter.checkLimit(userId, 'solo');
+        if (!allowed) {
+            return res.status(429).json({ error: 'Rate limit exceeded' });
+        }
+
+        // ØªØ­Ù…ÙŠÙ„ Ø£Ùˆ Ø¥Ù†Ø´Ø§Ø¡ Ø§Ù„Ø­Ø§Ù„Ø©
+        let initialState: ZoonState | null = await StateManager.loadState(sessionId)
+            .catch(() => null);
+
+        if (initialState) {
+            initialState.userInput     = userInput;
+            initialState.iterationCount = 0;
+            initialState.completedAt   = undefined;
+        } else {
+            initialState = StateManager.createInitialState(userId, teamId, sessionId, userInput);
+        }
+
+        if (userJwt) initialState.userJwt = userJwt;
+
+        console.log(`ðŸš€ [Backend API] Invoking Swarm for session: ${sessionId}`);
+
+        // ØªØ´ØºÙŠÙ„ Ø§Ù„Ø³Ø±Ø¨
+        const finalState = await swarmGraph.invoke(initialState as any) as any;
+
+        // Ø­ÙØ¸ Ø§Ù„Ø­Ø§Ù„Ø©
+        await StateManager.saveState(finalState);
+
+        // Ø§Ù„Ø§Ø³ØªØ¬Ø§Ø¨Ø©
+        return res.json({
+            success:     true,
+            intent:      finalState.intent,
+            activeAgent: finalState.activeAgent,
+            result:      finalState.agentOutputs?.[finalState.activeAgent]?.result,
+            trace:       finalState.trace,
+            plan:        finalState.plan,
+            sessionId:   sessionId
+        });
+
+    } catch (error: any) {
+        console.error('[Zoon Backend API] Error:', error.message);
+        return res.status(500).json({ success: false, error: error.message });
+    }
+});
+
+chatRouter.post('/hitl-approve', async (req: Request, res: Response): Promise<any> => {
+    try {
+        const { sessionId, decision, feedback, userId, userJwt } = req.body;
+        if (!sessionId || !decision) {
+            return res.status(400).json({ error: 'sessionId and decision required' });
+        }
+
+        const state = await StateManager.loadState(sessionId);
+        if (!state) {
+            return res.status(404).json({ error: 'Session not found' });
+        }
+
+        if (userJwt) state.userJwt = userJwt;
+
+        state.pendingApproval = false;
+        if (state.pendingAction) {
+            state.pendingAction.decision = decision;
+            state.pendingAction.feedback = feedback || '';
+        }
+
+        // ??????? ?????
+        const finalState = await swarmGraph.invoke(state as any) as any;
+        await StateManager.saveState(finalState);
+
+        return res.json({
+            success: true,
+            result: finalState.agentOutputs?.[finalState.activeAgent]?.result || '?? ????????? ?????.'
+        });
+
+    } catch (error: any) {
+        console.error('[Zoon Backend API HITL] Error:', error.message);
+        return res.status(500).json({ success: false, error: error.message });
+    }
+});
+
+chatRouter.post('/analyze', async (req: Request, res: Response): Promise<any> => {
+    try {
+        const { imageUrl, prompt, userJwt } = req.body;
+        if (!imageUrl) {
+            return res.status(400).json({ success: false, error: 'imageUrl required' });
+        }
+
+        // ??? ??? ?????? ????? ??????? ?? ????? ????? ?? Google Generative AI
+        return res.json({
+            success: true,
+            data: {
+                extractedText: '?? ?????? ?????? ?? ??????? ?????? ?????.'
+            }
+        });
+
+    } catch (error: any) {
+        console.error('[Zoon Backend API Analyze] Error:', error.message);
+        return res.status(500).json({ success: false, error: error.message });
+    }
+});
+import { Router, Request, Response } from 'express';
+import { supabase } from '@/lib/supabase';
+
+export const functionsRouter = Router();
+
+// Get all functions
+functionsRouter.get('/', async (req: Request, res: Response): Promise<any> => {
+    try {
+        const { data, error } = await supabase
+            .from('ai_skill_functions')
+            .select('*')
+            .order('created_at', { ascending: false });
+        
+        if (error) throw error;
+        return res.json(data);
+    } catch (error: any) {
+        return res.status(500).json({ error: error.message });
+    }
+});
+
+// Create or update a function
+functionsRouter.post('/', async (req: Request, res: Response): Promise<any> => {
+    try {
+        const fn = req.body;
+        const { data, error } = await supabase
+            .from('ai_skill_functions')
+            .upsert(fn)
+            .select()
+            .single();
+            
+        if (error) throw error;
+        return res.json(data);
+    } catch (error: any) {
+        return res.status(500).json({ error: error.message });
+    }
+});
+
+// Delete a function
+functionsRouter.delete('/:id', async (req: Request, res: Response): Promise<any> => {
+    try {
+        const { id } = req.params;
+        const { error } = await supabase
+            .from('ai_skill_functions')
+            .delete()
+            .eq('id', id);
+            
+        if (error) throw error;
+        return res.json({ success: true });
+    } catch (error: any) {
+        return res.status(500).json({ error: error.message });
+    }
+});
+
+// Run a function
+functionsRouter.post('/run', async (req: Request, res: Response): Promise<any> => {
+    try {
+        // Placeholder for function execution logic
+        const { functionId, payload } = req.body;
+        return res.json({ success: true, result: `Executed ${functionId} with payload`, data: payload });
+    } catch (error: any) {
+        return res.status(500).json({ error: error.message });
+    }
+});
+import { Router, Request, Response } from 'express';
+import { supabase } from '@/lib/supabase';
+
+export const pipelinesRouter = Router();
+
+// Get all pipelines
+pipelinesRouter.get('/', async (req: Request, res: Response): Promise<any> => {
+    try {
+        const { data, error } = await supabase
+            .from('function_pipelines')
+            .select('*')
+            .order('created_at', { ascending: false });
+        
+        if (error) throw error;
+        return res.json(data);
+    } catch (error: any) {
+        return res.status(500).json({ error: error.message });
+    }
+});
+
+// Create or update a pipeline
+pipelinesRouter.post('/', async (req: Request, res: Response): Promise<any> => {
+    try {
+        const pipeline = req.body;
+        const { data, error } = await supabase
+            .from('function_pipelines')
+            .upsert(pipeline)
+            .select()
+            .single();
+            
+        if (error) throw error;
+        return res.json(data);
+    } catch (error: any) {
+        return res.status(500).json({ error: error.message });
+    }
+});
+
+// Delete a pipeline
+pipelinesRouter.delete('/:id', async (req: Request, res: Response): Promise<any> => {
+    try {
+        const { id } = req.params;
+        const { error } = await supabase
+            .from('function_pipelines')
+            .delete()
+            .eq('id', id);
+            
+        if (error) throw error;
+        return res.json({ success: true });
+    } catch (error: any) {
+        return res.status(500).json({ error: error.message });
+    }
+});
+import { Router, Request, Response } from 'express';
+import { supabase } from '@/lib/supabase';
+
+export const pluginsRouter = Router();
+
+// Get all plugins
+pluginsRouter.get('/', async (req: Request, res: Response): Promise<any> => {
+    try {
+        const { data, error } = await supabase
+            .from('zoon_plugins')
+            .select('*')
+            .order('created_at', { ascending: false });
+        
+        if (error) throw error;
+        return res.json(data);
+    } catch (error: any) {
+        return res.status(500).json({ error: error.message });
+    }
+});
+
+// Create or update a plugin
+pluginsRouter.post('/', async (req: Request, res: Response): Promise<any> => {
+    try {
+        const plugin = req.body;
+        const { data, error } = await supabase
+            .from('zoon_plugins')
+            .upsert(plugin)
+            .select()
+            .single();
+            
+        if (error) throw error;
+        return res.json(data);
+    } catch (error: any) {
+        return res.status(500).json({ error: error.message });
+    }
+});
+
+// Delete a plugin
+pluginsRouter.delete('/:id', async (req: Request, res: Response): Promise<any> => {
+    try {
+        const { id } = req.params;
+        const { error } = await supabase
+            .from('zoon_plugins')
+            .delete()
+            .eq('id', id);
+            
+        if (error) throw error;
+        return res.json({ success: true });
+    } catch (error: any) {
+        return res.status(500).json({ error: error.message });
+    }
+});
+
+// Install/Uninstall toggle
+pluginsRouter.patch('/:id/toggle', async (req: Request, res: Response): Promise<any> => {
+    try {
+        const { id } = req.params;
+        const { is_installed } = req.body;
+        const { data, error } = await supabase
+            .from('zoon_plugins')
+            .update({ is_installed })
+            .eq('id', id)
+            .select()
+            .single();
+            
+        if (error) throw error;
+        return res.json(data);
+    } catch (error: any) {
+        return res.status(500).json({ error: error.message });
+    }
+});
+import { Router, Request, Response } from 'express';
+import { supabase } from '@/lib/supabase';
+
+export const skillsRouter = Router();
+
+// Get all skills with their functions
+skillsRouter.get('/', async (req: Request, res: Response): Promise<any> => {
+    try {
+        const { data, error } = await supabase
+            .from('ai_skills')
+            .select('*, ai_skill_functions(*)')
+            .order('created_at', { ascending: true });
+        
+        if (error) throw error;
+        return res.json(data);
+    } catch (error: any) {
+        return res.status(500).json({ error: error.message });
+    }
+});
+
+// Create a skill
+skillsRouter.post('/', async (req: Request, res: Response): Promise<any> => {
+    try {
+        const { functions, ...skillData } = req.body;
+        
+        // Insert skill
+        const { data: skill, error: skillError } = await supabase
+            .from('ai_skills')
+            .insert(skillData)
+            .select()
+            .single();
+            
+        if (skillError) throw skillError;
+
+        // Insert functions if any
+        if (functions && functions.length > 0) {
+            const fnsToInsert = functions.map((f: any) => ({ ...f, skill_id: skill.id }));
+            const { error: fnError } = await supabase
+                .from('ai_skill_functions')
+                .insert(fnsToInsert);
+            if (fnError) throw fnError;
+        }
+
+        const { data: finalSkill } = await supabase
+            .from('ai_skills')
+            .select('*, ai_skill_functions(*)')
+            .eq('id', skill.id)
+            .single();
+
+        return res.json(finalSkill);
+    } catch (error: any) {
+        return res.status(500).json({ error: error.message });
+    }
+});
+
+// Update a skill
+skillsRouter.put('/:id', async (req: Request, res: Response): Promise<any> => {
+    try {
+        const { id } = req.params;
+        const { functions, ...skillData } = req.body;
+        
+        const { error: skillError } = await supabase
+            .from('ai_skills')
+            .update(skillData)
+            .eq('id', id);
+            
+        if (skillError) throw skillError;
+
+        // Sync functions
+        if (functions) {
+            // Delete old functions
+            await supabase.from('ai_skill_functions').delete().eq('skill_id', id);
+            // Insert new ones
+            if (functions.length > 0) {
+                const fnsToInsert = functions.map((f: any) => {
+                    const { id: _, ...rest } = f; // Remove ID to generate new one
+                    return { ...rest, skill_id: id };
+                });
+                await supabase.from('ai_skill_functions').insert(fnsToInsert);
+            }
+        }
+
+        const { data: finalSkill } = await supabase
+            .from('ai_skills')
+            .select('*, ai_skill_functions(*)')
+            .eq('id', id)
+            .single();
+
+        return res.json(finalSkill);
+    } catch (error: any) {
+        return res.status(500).json({ error: error.message });
+    }
+});
+
+// Delete a skill
+skillsRouter.delete('/:id', async (req: Request, res: Response): Promise<any> => {
+    try {
+        const { id } = req.params;
+        // Supabase will cascade delete ai_skill_functions if foreign key is set correctly.
+        // If not, we should delete them manually:
+        await supabase.from('ai_skill_functions').delete().eq('skill_id', id);
+
+        const { error } = await supabase
+            .from('ai_skills')
+            .delete()
+            .eq('id', id);
+            
+        if (error) throw error;
+        return res.json({ success: true });
+    } catch (error: any) {
+        return res.status(500).json({ error: error.message });
+    }
+});

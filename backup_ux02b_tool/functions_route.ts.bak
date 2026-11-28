@@ -1,0 +1,82 @@
+import { NextRequest, NextResponse } from 'next/server';
+export const dynamic = 'force-dynamic';
+import { getSupabaseAdmin } from '@/lib/supabase/admin';
+import {
+  enforceProjectScoping,
+  resolveAllowedTenantScopes,
+} from '@/domains/developer-platform/project-ownership-governance';
+
+export async function GET(req: NextRequest) {
+  try {
+    const { data, error } = await getSupabaseAdmin()
+      .from('ai_skill_functions')
+      .select('*')
+      .order('created_at', { ascending: false });
+
+    if (error) throw error;
+    const allTools = data || [];
+
+    const { searchParams } = new URL(req.url);
+    const rawProjectId = searchParams.get('projectId') || req.headers.get('x-project-id');
+    const projectId = rawProjectId ? decodeURIComponent(rawProjectId) : null;
+    const includeSystem = searchParams.get('includeSystem') !== 'false';
+
+    let scopedTools = allTools;
+    if (projectId && projectId.trim() !== '') {
+      scopedTools = enforceProjectScoping(allTools, projectId.trim(), {
+        allowSystemCatalog: includeSystem,
+      });
+    }
+
+    return NextResponse.json(scopedTools);
+  } catch (error: any) {
+    return NextResponse.json({ error: error.message }, { status: 500 });
+  }
+}
+
+export async function POST(req: NextRequest) {
+  try {
+    const fn = await req.json();
+    const headerProj = req.headers.get('x-project-id');
+    const headerOrg = req.headers.get('x-organization-id');
+    const projectId = fn.project_id || (headerProj ? decodeURIComponent(headerProj) : null);
+    const organizationId = fn.organization_id || (headerOrg ? decodeURIComponent(headerOrg) : null);
+
+    // Cross-project mutation check
+    if (projectId && (fn.id || fn.name)) {
+      const client = getSupabaseAdmin();
+      const query = client.from('ai_skill_functions').select('id, name, project_id, is_system');
+      const { data: existing } = fn.id
+        ? await query.eq('id', fn.id).single()
+        : await query.eq('name', fn.name).single();
+
+      if (existing) {
+        if (existing.is_system) {
+          return NextResponse.json(
+            { error: 'حظر أمني: لا يمكن تعديل أداة نظام أساسية مباشرة.', code: 'CANNOT_MUTATE_SYSTEM_CATALOG' },
+            { status: 403 }
+          );
+        }
+        if (existing.project_id && existing.project_id !== projectId) {
+          return NextResponse.json(
+            {
+              error: `حظر أمني: الأداة تتبع المشروع (${existing.project_id}) ولا يمكن تعديلها من سياق (${projectId}).`,
+              code: 'CROSS_PROJECT_MUTATION_DENIED',
+            },
+            { status: 403 }
+          );
+        }
+      }
+
+      fn.project_id = projectId;
+      if (organizationId) fn.organization_id = organizationId;
+      fn.allowed_tenant_scopes = resolveAllowedTenantScopes(projectId, organizationId);
+    }
+
+    const { data, error } = await getSupabaseAdmin().from('ai_skill_functions').upsert(fn).select().single();
+    if (error) throw error;
+    return NextResponse.json(data);
+  } catch (error: any) {
+    return NextResponse.json({ error: error.message }, { status: 500 });
+  }
+}

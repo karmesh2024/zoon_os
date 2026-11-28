@@ -1,0 +1,20 @@
+{
+  "step_id": "B06",
+  "step_name": "BD-CONNECT Customer Connection Authorization",
+  "correlation_id": "GVE2E-1795385088966",
+  "plane": "BUSINESS_CONTROL_PLANE",
+  "route": "/domains/bd-connect",
+  "customer_authorization": {
+    "connection_id": "conn-customer-sap-prod",
+    "connection_type": "CUSTOMER_SYSTEM_CONNECTION",
+    "scope_authorized": {
+      "allowed_tables": [
+        "purchase_orders",
+        "suppliers"
+      ],
+      "read_only": true
+    }
+  },
+  "timestamp": "2026-11-22T22:04:48.974Z",
+  "canonical_hash": "1d3ab6018801610c8b59a6e42c6d82f224a2820d1c28acfd0b5255d985620072"
+}

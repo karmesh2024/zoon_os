@@ -1,0 +1,18 @@
+{
+  "step_id": "B01",
+  "step_name": "Create & Activate Specialization",
+  "correlation_id": "GVE2E-1795385088966",
+  "plane": "BUSINESS_CONTROL_PLANE",
+  "route": "/business",
+  "authority": "ZOON_CORE",
+  "identity_source": "SERVER_DERIVED",
+  "client_authority": false,
+  "specialization": {
+    "id": "spec-309cc2a3",
+    "name": "تخصص المشتريات ومتابعة العقود",
+    "domain_id": "domain-procurement-01",
+    "status": "ACTIVE"
+  },
+  "timestamp": "2026-11-22T22:04:48.970Z",
+  "canonical_hash": "89961ac15af9c65d348f88e92b925f7a6663afc782abeb56b946067249bb919c"
+}

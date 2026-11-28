@@ -1,0 +1,11 @@
+{
+  "decision": "DENY",
+  "reason": "REVOKED_VERSION",
+  "authority": "ZOON_CORE",
+  "execution_started": false,
+  "credential_issued": false,
+  "audit_evidence": true,
+  "correlation_id": "GVE2E-1795385088966-DENY-03",
+  "credential_broker_invocations": 0,
+  "canonical_hash": "e616f4943277329c50d060002c583e5481a845c6c8c300bc620f84e96f3a8ff6"
+}
