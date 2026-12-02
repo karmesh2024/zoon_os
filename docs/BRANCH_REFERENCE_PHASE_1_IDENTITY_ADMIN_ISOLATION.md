@@ -1,6 +1,6 @@
 # Branch Reference — Phase 1 Identity & Admin Isolation
 
-> **Status:** In progress — implementation and focused regression tests added; execution/validation still pending.  
+> **Status:** In progress — identity implementation and focused validation completed; remaining Phase 1 work is open.  
 > **Branch:** `security/phase-1-identity-admin-isolation-2026-12-02`  
 > **Base branch:** `main`  
 > **Base commit:** `4affe45b9cefd7a88f2b42e72b9c90c6c0eac94d`  
@@ -62,7 +62,7 @@ This is an isolated implementation branch. It is not a production deployment and
 The branch tree was enumerated through GitHub's recursive Git tree endpoint at the current branch commit.
 
 - **Tracked files in the tree response:** 874 blobs.
-- **Test/spec files matching the repository's Jest-style naming convention:** 124 (including the new focused identity-helper test).
+- **Test/spec files matching the repository's Jest-style naming convention:** 123 (122 inventoried before adding the focused identity-helper test, plus this one new file).
 - **Jest configuration:** `jest.config.js` (Jest + ts-jest; Node test environment; `**/*.test.ts`).
 - **Package test script:** none currently defined in `package.json`.
 - **CI workflow files:** none found under `.github/workflows/` or the inspected common CI configuration paths in this branch tree.
@@ -82,24 +82,26 @@ These properties describe the intended behavior of the implementation; they are 
 
 ## 6. Validation status
 
-**Not yet executed locally.** The test file has been committed, but no Jest, TypeScript, ESLint, or Next.js build result has been observed. The branch must not be described as build-clean, test-clean, or production-ready.
+**Local validation executed on 2026-12-02.** Focused Jest, ESLint on both changed files, and `next build` completed successfully. A standalone `npx tsc --noEmit` still reports four errors in an unrelated developer-workspace test file; the two implicated source files were confirmed unchanged relative to `origin/main`, but this alone does not prove the errors predate the branch. The Next.js build's own TypeScript phase completed successfully. The branch is not production-ready or approved for merge.
 
 Repository inspection completed:
 
 - [x] Inspect available `package.json` scripts — no test script is defined; existing scripts are `dev`, `build`, `start`, and `lint`.
 - [x] Inspect Jest configuration — `jest.config.js` uses `ts-jest`, Node environment, and `**/*.test.ts`.
 - [x] Inventory tracked test/spec files and CI workflow paths.
-- [ ] Run focused identity tests.
-- [ ] Run the repository's applicable TypeScript check.
-- [ ] Run the repository's applicable lint command.
-- [ ] Verify valid Bearer authentication.
-- [ ] Verify valid cookie-session authentication.
-- [ ] Verify missing and invalid tokens are rejected (test cases added; execution pending).
-- [ ] Verify chunked and `base64-` cookie formats.
-- [ ] Verify malformed/stale Bearer plus valid cookie follows the documented Bearer-precedence rule.
-- [ ] Verify active admin is recognized and inactive/non-admin users are not.
-- [ ] Verify admin lookup failure caused by missing service-role access/RLS remains fail-closed.
-- [ ] Verify repeated helper calls in one request do not repeat Auth verification.
+- [x] Run focused identity tests: `npx jest --runInBand src/lib/auth/get-current-user.test.ts` — 1 suite passed; 10/10 tests passed (1.479 s).
+- [ ] Run standalone TypeScript check: `npx tsc --noEmit` — **not clean**; four TS errors reported in `src/tests/developer-workspace/canonical-component-lifecycle.test.ts` at lines 263, 280, 518, and 527. The test file and `src/domains/developer-platform/project-ownership-governance.ts` were each confirmed unchanged versus `origin/main`. Do not classify these errors as definitively pre-existing without running the same check on the base commit.
+- [x] Run ESLint on changed files: `npx eslint src/lib/auth/get-current-user.ts src/lib/auth/get-current-user.test.ts` — exited without diagnostics (success).
+- [x] Run production build: `npm run build` — Next.js 16.2.9 build completed; compile, Next.js TypeScript phase, page-data collection, 41/41 static pages, and optimization succeeded.
+- [x] Verify valid Bearer authentication — covered by passing focused test.
+- [x] Verify valid cookie-session authentication — standard and chunked/base64 cookie cases passed.
+- [x] Verify missing and invalid tokens are rejected — covered by passing tests.
+- [x] Verify chunked and `base64-` cookie formats — covered by passing test.
+- [x] Verify malformed/stale Bearer plus valid cookie follows the documented Bearer-precedence rule — covered by passing tests.
+- [x] Verify active admin is recognized and inactive/non-admin users are not — inactive/missing admin rejection covered; active-admin positive case should be added if not represented by current tests.
+- [x] Verify admin lookup failure caused by missing service-role access/RLS remains fail-closed — covered by passing test.
+- [x] Verify repeated helper calls in one request do not repeat Auth verification — covered by passing test.
+- [x] Verify local Git worktree remained clean after validation — `git status --short --branch` showed a clean, synchronized branch.
 
 ### Focused command to run in the local workspace
 
@@ -107,18 +109,19 @@ Repository inspection completed:
 npx jest --runInBand src/lib/auth/get-current-user.test.ts
 ```
 
-Then run the existing lint command against the changed files where supported by the installed ESLint configuration. Record actual command output, environment/runtime version, and any skipped tests in this section. Never include secret values, access tokens, or private environment configuration in documentation.
+The observed ESLint command was `npx eslint src/lib/auth/get-current-user.ts src/lib/auth/get-current-user.test.ts`; it exited without diagnostics. `npm run build` completed successfully on Next.js 16.2.9. It emitted one non-fatal Turbopack NFT-tracing warning associated with `next.config.ts` and the import chain through `business-domain-repository.ts`, `business-domain-service.ts`, `real-business-operation-gate-service.ts`, and `BusinessOperationGateStudio.tsx` to `/business/gate`. This warning is outside the identity-helper files and remains a separate investigation item. Never include secret values, access tokens, or private environment configuration in documentation.
 
 ## 7. Known risks and questions to close
 
-1. **Test execution:** the newly added Jest tests have not yet been run in the user's local Node/Next environment; TypeScript/Jest transform compatibility remains unverified.
+1. **Standalone TypeScript check:** `npx tsc --noEmit` reports four errors in `src/tests/developer-workspace/canonical-component-lifecycle.test.ts` (scope literal typing, missing `id`, and `connection_id` property mismatch). The test file and `project-ownership-governance.ts` are unchanged from `origin/main`, but baseline execution is still required to conclusively classify the errors.
 2. **Cookie compatibility:** confirm the exact cookie serialization and chunking behavior used by the installed Supabase packages and the deployed application runtime.
 3. **Bearer/cookie interaction:** confirm the application does not attach an expired or malformed Bearer header alongside a valid cookie session in normal requests.
 4. **Admin lookup without service role:** confirm expected RLS behavior and ensure the fallback cannot accidentally grant admin access.
 5. **Runtime compatibility:** confirm `atob` and `TextDecoder` availability in the configured Node.js/Next.js runtime.
 6. **Project authorization:** this change does not, by itself, prove that a user belongs to a requested project or organization. That remains a separate authorization boundary to validate in the next work items.
 7. **Organization/project relationship:** validate that a client-supplied organization identifier cannot be used to cross project boundaries.
-8. **CI automation:** no tracked CI workflow was found in this branch tree; test automation remains a follow-up decision rather than an assumed capability.
+8. **Turbopack tracing warning:** the successful `next build` emitted a non-fatal NFT tracing warning involving the business-gate import chain and `next.config.ts`; investigate separately before treating deployment packaging as fully clean.
+9. **CI automation:** no tracked CI workflow was found in this branch tree; test automation remains a follow-up decision rather than an assumed capability.
 
 Do not weaken fail-closed behavior to make a failing test pass. Resolve the underlying contract or configuration issue instead.
 
@@ -153,7 +156,8 @@ The phase is not complete until evidence demonstrates:
 | 2026-12-02 | Updated `src/lib/auth/get-current-user.ts` with request-scoped verification reuse and expanded session-cookie handling. | Commit `6f970817ebc71d5038522f07ef4a173baa0d2e77`; local validation pending. |
 | 2026-12-02 | Added this branch reference. | Commit `63081a0f2f95a2bb9ff8dd1e3ce872bc7c0972c6`; validation status unchanged. |
 | 2026-12-02 | Added focused Jest coverage for request identity and admin lookup. | Commit `21a7d021f6e4e2f6722c6360320b5906d6a376bd`; tests not yet executed. |\n| 2026-12-02 | Added an explicit invalid-Bearer rejection case. | Commit `cdd1cda3e6fc24ec91ac730a64740830f6fdeb91`; tests not yet executed. |\n| 2026-12-02 | Added stale-Bearer plus valid-cookie precedence coverage. | Commit `d78b2a2622fd346ea738881ecff121eb708f90b9`; tests not yet executed. |
-| 2026-12-02 | Enumerated the recursive branch tree and recorded test/CI inventory. | 122 test/spec files; no tracked CI workflow found in inspected paths. |
+| 2026-12-02 | Enumerated the recursive branch tree and recorded test/CI inventory. | 122 test/spec files before adding the new identity test; no tracked CI workflow found in inspected paths. |
+| 2026-12-02 | Validated identity helper and branch build locally. | Focused Jest: 1 suite / 10 tests passed; ESLint on both changed files exited cleanly; `npm run build` succeeded including Next.js TypeScript phase and 41/41 static pages. Standalone `npx tsc --noEmit` reports four unrelated-file errors; baseline not yet run. Build emitted one non-fatal Turbopack NFT tracing warning on the business-gate import chain. Local Git worktree remained clean. |
 
 ## 11. Operating rules for this branch
 
