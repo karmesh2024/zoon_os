@@ -49,6 +49,19 @@ const mockDatabase: MockDbRow[] = [
     input_schema: { type: 'object' },
     created_at: new Date('2026-01-01').toISOString(),
   },
+  {
+    id: 'beta_private_tool_01',
+    name: 'beta_hr_private',
+    label: 'Project Beta Private HR Tool',
+    description: 'Private tool owned by Project Beta',
+    project_id: 'proj_alamal_hospital_hr',
+    organization_id: 'مستشفى الأمل التخصصي',
+    allowed_tenant_scopes: ['proj_alamal_hospital_hr'],
+    is_system: false,
+    type: 'internal',
+    input_schema: { type: 'object' },
+    created_at: new Date('2026-01-02').toISOString(),
+  },
 ];
 
 // Mock Supabase Admin client used by the routes
@@ -256,6 +269,7 @@ describe('UX-02B: Tool Canonical Component Lifecycle API Acceptance Suite', () =
     const req = new NextRequest(`http://localhost:3000/api/zoon/functions?projectId=${PROJ_ALPHA}&includeSystem=true`, {
       headers: {
         'x-test-user-id': DEV_ALPHA_ID,
+        'x-test-authorized-project': PROJ_ALPHA,
         'x-project-id': PROJ_ALPHA,
       },
     });
@@ -279,6 +293,7 @@ describe('UX-02B: Tool Canonical Component Lifecycle API Acceptance Suite', () =
     const req = new NextRequest(`http://localhost:3000/api/zoon/functions?projectId=${PROJ_BETA}&includeSystem=true`, {
       headers: {
         'x-test-user-id': DEV_BETA_ID,
+        'x-test-authorized-project': PROJ_BETA,
         'x-project-id': PROJ_BETA,
       },
     });
@@ -292,9 +307,49 @@ describe('UX-02B: Tool Canonical Component Lifecycle API Acceptance Suite', () =
     const leakedAlpha = tools.find((t: any) => t.id === createdAlphaToolId);
     expect(leakedAlpha).toBeUndefined();
 
-    // Beta only sees system catalog or its own tools
+    // Beta sees its own private tool plus system templates.
+    expect(tools.some((t: any) => t.id === 'beta_private_tool_01')).toBe(true);
     const systemTool = tools.find((t: any) => t.id === 'system_tool_calc_01');
     expect(systemTool).toBeDefined();
+  });
+
+  it('Gate 5A: Authorized Alpha member cannot override the trusted scope with a Beta query parameter', async () => {
+    const req = new NextRequest(
+      `http://localhost:3000/api/zoon/functions?projectId=${PROJ_BETA}&includeSystem=true`,
+      {
+        headers: {
+          'x-test-user-id': DEV_ALPHA_ID,
+          'x-test-authorized-project': PROJ_ALPHA,
+          'x-project-id': PROJ_ALPHA,
+        },
+      }
+    );
+
+    const res = await GET(req);
+    const body = await res.json();
+
+    expect(res.status).toBe(403);
+    expect(body.code).toBe('PROJECT_SCOPE_MISMATCH');
+  });
+
+  it('Gate 5B: Developer without verified membership receives system templates only', async () => {
+    const req = new NextRequest(
+      `http://localhost:3000/api/zoon/functions?projectId=${PROJ_BETA}&includeSystem=true`,
+      {
+        headers: {
+          'x-test-user-id': 'user_without_project_membership',
+          'x-project-id': PROJ_BETA,
+        },
+      }
+    );
+
+    const res = await GET(req);
+    const tools = await res.json();
+
+    expect(res.status).toBe(200);
+    expect(tools.some((t: any) => t.id === 'system_tool_calc_01')).toBe(true);
+    expect(tools.some((t: any) => t.id === 'beta_private_tool_01')).toBe(false);
+    expect(tools.every((t: any) => t.is_system === true)).toBe(true);
   });
 
   // ─────────────────────────────────────────────────────────────────
