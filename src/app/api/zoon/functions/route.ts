@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 export const dynamic = 'force-dynamic';
 import { getSupabaseAdmin } from '@/lib/supabase/admin';
+import type { ProjectScopedEntity } from '@/domains/developer-platform/project-ownership-governance';
 import {
   enforceProjectScoping,
   verifyEntityMutationAccess,
@@ -40,8 +41,8 @@ export async function GET(req: NextRequest) {
 
     const includeSystem = searchParams.get('includeSystem') !== 'false';
     const client = getSupabaseAdmin();
-    let projectTools: any[] = [];
-    let systemTools: any[] = [];
+    let projectTools: ProjectScopedEntity[] = [];
+    let systemTools: ProjectScopedEntity[] = [];
 
     // Admins may read only the project context they explicitly selected.
     // Developers may read project-owned tools only with verified DB membership.
@@ -79,7 +80,7 @@ export async function GET(req: NextRequest) {
     }
 
     // Merge the two independently scoped result sets without duplicates.
-    const toolsById = new Map<string, any>();
+    const toolsById = new Map<string, ProjectScopedEntity>();
     for (const tool of [...projectTools, ...systemTools]) {
       toolsById.set(tool.id, tool);
     }
