@@ -1,6 +1,6 @@
 import { NextRequest } from "next/server";
 import { createClient } from "@supabase/supabase-js";
-import { apiLogger, logger } from "../logger-safe";
+import { apiLogger } from "../logger-safe";
 
 interface VerifiedAuthUser {
   id: string;
