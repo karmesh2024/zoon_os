@@ -82,15 +82,15 @@ These properties describe the intended behavior of the implementation; they are 
 
 ## 6. Validation status
 
-**Local validation executed on 2026-12-02.** Focused Jest, ESLint on both changed files, and `next build` completed successfully. A standalone `npx tsc --noEmit` still reports four errors in an unrelated developer-workspace test file; the two implicated source files were confirmed unchanged relative to `origin/main`, but this alone does not prove the errors predate the branch. The Next.js build's own TypeScript phase completed successfully. The branch is not production-ready or approved for merge.
+**Local validation executed on 2026-12-02.** The expanded focused Jest suite passed (11/11 tests), ESLint on both changed files exited without diagnostics, and `next build` completed successfully. A standalone `npx tsc --noEmit` reports four errors in `src/tests/developer-workspace/canonical-component-lifecycle.test.ts`; the same four errors were reproduced on a clean `origin/main` worktree at base commit `4affe45b9cefd7a88f2b42e72b9c90c6c0eac94d`. These are confirmed baseline errors, not introduced by this branch. The Next.js build's own TypeScript phase completed successfully. The branch is not production-ready or approved for merge.
 
 Repository inspection completed:
 
 - [x] Inspect available `package.json` scripts — no test script is defined; existing scripts are `dev`, `build`, `start`, and `lint`.
 - [x] Inspect Jest configuration — `jest.config.js` uses `ts-jest`, Node environment, and `**/*.test.ts`.
 - [x] Inventory tracked test/spec files and CI workflow paths.
-- [x] Run focused identity tests: `npx jest --runInBand src/lib/auth/get-current-user.test.ts` — 1 suite passed; 10/10 tests passed (1.479 s).
-- [ ] Run standalone TypeScript check: `npx tsc --noEmit` — **not clean**; four TS errors reported in `src/tests/developer-workspace/canonical-component-lifecycle.test.ts` at lines 263, 280, 518, and 527. The test file and `src/domains/developer-platform/project-ownership-governance.ts` were each confirmed unchanged versus `origin/main`. Do not classify these errors as definitively pre-existing without running the same check on the base commit.
+- [x] Run focused identity tests: `npx jest --runInBand src/lib/auth/get-current-user.test.ts` — 1 suite passed; 11/11 tests passed.
+- [x] Run standalone TypeScript check on the branch and baseline: `npx tsc --noEmit` reports four TS errors in `src/tests/developer-workspace/canonical-component-lifecycle.test.ts` at lines 263, 280, 518, and 527. The exact same four errors were reproduced in a clean worktree of `origin/main` at base commit `4affe45b9cefd7a88f2b42e72b9c90c6c0eac94d`; they are confirmed pre-existing baseline errors and are not caused by this branch. No unrelated TypeScript fixes were included in Phase 1.
 - [x] Run ESLint on changed files: `npx eslint src/lib/auth/get-current-user.ts src/lib/auth/get-current-user.test.ts` — exited without diagnostics (success).
 - [x] Run production build: `npm run build` — Next.js 16.2.9 build completed; compile, Next.js TypeScript phase, page-data collection, 41/41 static pages, and optimization succeeded.
 - [x] Verify valid Bearer authentication — covered by passing focused test.
@@ -98,7 +98,7 @@ Repository inspection completed:
 - [x] Verify missing and invalid tokens are rejected — covered by passing tests.
 - [x] Verify chunked and `base64-` cookie formats — covered by passing test.
 - [x] Verify malformed/stale Bearer plus valid cookie follows the documented Bearer-precedence rule — covered by passing tests.
-- [x] Add a dedicated positive active-admin authorization test; local execution of the expanded suite is pending.
+- [x] Add and execute a dedicated positive active-admin authorization test; the expanded 11-test suite passed locally.
 - [x] Verify admin lookup failure caused by missing service-role access/RLS remains fail-closed — covered by passing test.
 - [x] Verify repeated helper calls in one request do not repeat Auth verification — covered by passing test.
 - [x] Verify local Git worktree remained clean after validation — `git status --short --branch` showed a clean, synchronized branch.
@@ -113,7 +113,7 @@ The observed ESLint command was `npx eslint src/lib/auth/get-current-user.ts src
 
 ## 7. Known risks and questions to close
 
-1. **Standalone TypeScript check:** `npx tsc --noEmit` reports four errors in `src/tests/developer-workspace/canonical-component-lifecycle.test.ts` (scope literal typing, missing `id`, and `connection_id` property mismatch). The test file and `project-ownership-governance.ts` are unchanged from `origin/main`, but baseline execution is still required to conclusively classify the errors.
+1. **Standalone TypeScript baseline:** `npx tsc --noEmit` reports four errors in `src/tests/developer-workspace/canonical-component-lifecycle.test.ts` (two `scope` type mismatches, a missing `id`, and a `connection_id` property mismatch). The exact same four errors were reproduced on a clean `origin/main` worktree at base commit `4affe45b9cefd7a88f2b42e72b9c90c6c0eac94d`. They predate this branch and remain a separate repository cleanup item.
 2. **Cookie compatibility:** confirm the exact cookie serialization and chunking behavior used by the installed Supabase packages and the deployed application runtime.
 3. **Bearer/cookie interaction:** confirm the application does not attach an expired or malformed Bearer header alongside a valid cookie session in normal requests.
 4. **Admin lookup without service role:** confirm expected RLS behavior and ensure the fallback cannot accidentally grant admin access.
@@ -158,7 +158,9 @@ The phase is not complete until evidence demonstrates:
 | 2026-12-02 | Added this branch reference. | Commit `63081a0f2f95a2bb9ff8dd1e3ce872bc7c0972c6`; validation status unchanged. |
 | 2026-12-02 | Added focused Jest coverage for request identity and admin lookup. | Commit `21a7d021f6e4e2f6722c6360320b5906d6a376bd`; tests not yet executed. |\n| 2026-12-02 | Added an explicit invalid-Bearer rejection case. | Commit `cdd1cda3e6fc24ec91ac730a64740830f6fdeb91`; tests not yet executed. |\n| 2026-12-02 | Added stale-Bearer plus valid-cookie precedence coverage. | Commit `d78b2a2622fd346ea738881ecff121eb708f90b9`; tests not yet executed. |
 | 2026-12-02 | Enumerated the recursive branch tree and recorded test/CI inventory. | 122 test/spec files before adding the new identity test; no tracked CI workflow found in inspected paths. |
-| 2026-12-02 | Validated identity helper and branch build locally. | Focused Jest: 1 suite / 10 tests passed; ESLint on both changed files exited cleanly; `npm run build` succeeded including Next.js TypeScript phase and 41/41 static pages. Standalone `npx tsc --noEmit` reports four unrelated-file errors; baseline not yet run. Build emitted one non-fatal Turbopack NFT tracing warning on the business-gate import chain. Local Git worktree remained clean. |
+| 2026-12-02 | Validated identity helper and branch build locally. | Initial focused Jest run: 10 tests passed; ESLint on both changed files exited cleanly; `npm run build` succeeded including Next.js TypeScript phase and 41/41 static pages. Build emitted one non-fatal Turbopack NFT tracing warning on the business-gate import chain. |
+
+| 2026-12-02 | Completed expanded local validation and confirmed TypeScript baseline. | Focused Jest: 1 suite / 11 tests passed, including positive active-admin authorization; ESLint on both changed files exited without diagnostics. Standalone TypeScript check reports four errors, reproduced identically on clean `origin/main` baseline commit `4affe45b9cefd7a88f2b42e72b9c90c6c0eac94d`; classified as pre-existing and out of scope. |
 
 ## 11. Operating rules for this branch
 
