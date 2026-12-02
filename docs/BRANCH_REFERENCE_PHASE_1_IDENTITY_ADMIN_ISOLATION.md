@@ -98,7 +98,7 @@ Repository inspection completed:
 - [x] Verify missing and invalid tokens are rejected — covered by passing tests.
 - [x] Verify chunked and `base64-` cookie formats — covered by passing test.
 - [x] Verify malformed/stale Bearer plus valid cookie follows the documented Bearer-precedence rule — covered by passing tests.
-- [x] Verify active admin is recognized and inactive/non-admin users are not — inactive/missing admin rejection covered; active-admin positive case should be added if not represented by current tests.
+- [ ] Verify active-admin positive authorization explicitly — current tests cover rejection of inactive/missing admins, but a dedicated positive active-admin case remains to be added or confirmed.
 - [x] Verify admin lookup failure caused by missing service-role access/RLS remains fail-closed — covered by passing test.
 - [x] Verify repeated helper calls in one request do not repeat Auth verification — covered by passing test.
 - [x] Verify local Git worktree remained clean after validation — `git status --short --branch` showed a clean, synchronized branch.
