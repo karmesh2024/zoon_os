@@ -1,6 +1,6 @@
 # Branch Reference — Phase 1 Identity & Admin Isolation
 
-> **Status:** In progress — identity implementation and focused validation completed; remaining Phase 1 work is open.  
+> **Status:** In progress — Phase 1A identity validation completed; Phase 1B Functions GET isolation implementation committed, with local regression execution pending.  
 > **Branch:** `security/phase-1-identity-admin-isolation-2026-12-02`  
 > **Base branch:** `main`  
 > **Base commit:** `4affe45b9cefd7a88f2b42e72b9c90c6c0eac94d`  
@@ -38,6 +38,8 @@ This is an isolated implementation branch. It is not a production deployment and
 
 - `src/lib/auth/get-current-user.ts`
 - `src/lib/auth/get-current-user.test.ts`
+- `src/app/api/zoon/functions/route.ts` (Phase 1B GET hardening)
+- `src/tests/developer-workspace/tool-canonical-lifecycle-api.test.ts` (Phase 1B regression coverage)
 
 ### Implemented behavior
 
@@ -56,6 +58,10 @@ This is an isolated implementation branch. It is not a production deployment and
 9. If the service-role key is unavailable, the admin lookup attempts the request-scoped authenticated/anon path. Any RLS or lookup failure must remain fail-closed.
 10. The previous `@ts-nocheck` suppression was removed from the identity helper.
 11. A focused Jest test file covers missing credentials, spoofed identity headers, Bearer verification, malformed Bearer precedence, standard and chunked/base64 cookies, per-request verification reuse, active-admin acceptance, inactive-admin rejection, and fail-closed anon/RLS admin lookup.
+12. Phase 1B hardens `GET /api/zoon/functions`: a `projectId` query parameter cannot override the trusted project context; a mismatch returns `403 PROJECT_SCOPE_MISMATCH`.
+13. Developer reads of project-owned functions require `DATABASE_VERIFIED_MEMBERSHIP`; developers without verified membership receive only explicitly marked `is_system = true` templates.
+14. Admin reads remain limited to the explicitly selected project context plus system templates; cross-project admin browsing remains deferred to a dedicated admin API.
+15. Project-owned functions and system templates are fetched in separate database queries and merged, avoiding a user-controlled PostgREST `.or(...)` filter and preventing unassigned legacy rows from being treated as global templates.
 
 ## 4. Repository test and CI inventory
 
@@ -102,6 +108,7 @@ Repository inspection completed:
 - [x] Verify admin lookup failure caused by missing service-role access/RLS remains fail-closed — covered by passing test.
 - [x] Verify repeated helper calls in one request do not repeat Auth verification — covered by passing test.
 - [x] Verify local Git worktree remained clean after validation — `git status --short --branch` showed a clean, synchronized branch.
+- [ ] Run updated Functions lifecycle regression suite: `npx jest --runInBand src/tests/developer-workspace/tool-canonical-lifecycle-api.test.ts` — two new Phase 1B cases cover trusted-scope query override rejection and system-only reads for developers without verified membership; local execution is pending.
 
 ### Focused command to run in the local workspace
 
@@ -128,7 +135,7 @@ Do not weaken fail-closed behavior to make a failing test pass. Resolve the unde
 ## 8. Remaining Phase 1 work
 
 - [ ] **1A — Identity contract:** complete review and local validation of the shared identity helper and its focused tests.
-- [ ] **1B — Functions GET isolation:** inspect and correct project scoping for the Functions read path, preserving system-template visibility where intended.
+- [ ] **1B — Functions GET isolation:** implementation committed; local regression suite and compatibility validation pending. Reads are now bound to trusted project scope, require verified developer membership for project-owned functions, and expose only explicitly marked system templates globally.
 - [ ] **1C — Admin API authorization:** inventory admin endpoints and existing guards before introducing or changing shared authorization logic.
 - [ ] **1D — Regression tests:** extend and execute authentication, authorization, project-isolation, and admin-role tests.
 - [ ] **1E — Phase closure:** review final diff, evidence, unresolved risks, and acceptance criteria before proposing any merge.
@@ -161,6 +168,8 @@ The phase is not complete until evidence demonstrates:
 | 2026-12-02 | Validated identity helper and branch build locally. | Initial focused Jest run: 10 tests passed; ESLint on both changed files exited cleanly; `npm run build` succeeded including Next.js TypeScript phase and 41/41 static pages. Build emitted one non-fatal Turbopack NFT tracing warning on the business-gate import chain. |
 
 | 2026-12-02 | Completed expanded local validation and confirmed TypeScript baseline. | Focused Jest: 1 suite / 11 tests passed, including positive active-admin authorization; ESLint on both changed files exited without diagnostics. Standalone TypeScript check reports four errors, reproduced identically on clean `origin/main` baseline commit `4affe45b9cefd7a88f2b42e72b9c90c6c0eac94d`; classified as pre-existing and out of scope. |
+| 2026-12-02 | Added Phase 1B Functions GET regression cases. | Commit `b0176040400220d4630b09a80b9c6a1513fa2a2c`; covers cross-project query override and unverified developer system-only visibility. Local execution pending. |
+| 2026-12-02 | Bound Functions GET reads to trusted project scope. | Commit `bf572390946470b8a9240291572bfb17b4e6265e`; separates project-owned reads from explicit system-template reads, requires verified membership for developer project reads, rejects mismatched query scope, and excludes unassigned legacy rows. Local execution pending. |
 
 ## 11. Operating rules for this branch
 
