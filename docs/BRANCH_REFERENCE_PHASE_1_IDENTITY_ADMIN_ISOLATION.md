@@ -55,7 +55,7 @@ This is an isolated implementation branch. It is not a production deployment and
 8. Admin identity still requires a matching active row in `admins` (`user_id` and `is_active = true`).
 9. If the service-role key is unavailable, the admin lookup attempts the request-scoped authenticated/anon path. Any RLS or lookup failure must remain fail-closed.
 10. The previous `@ts-nocheck` suppression was removed from the identity helper.
-11. A focused Jest test file was added to cover missing credentials, spoofed identity headers, Bearer verification, malformed Bearer precedence, standard and chunked/base64 cookies, per-request verification reuse, inactive admins, and fail-closed anon/RLS admin lookup.
+11. A focused Jest test file covers missing credentials, spoofed identity headers, Bearer verification, malformed Bearer precedence, standard and chunked/base64 cookies, per-request verification reuse, active-admin acceptance, inactive-admin rejection, and fail-closed anon/RLS admin lookup.
 
 ## 4. Repository test and CI inventory
 
@@ -98,7 +98,7 @@ Repository inspection completed:
 - [x] Verify missing and invalid tokens are rejected — covered by passing tests.
 - [x] Verify chunked and `base64-` cookie formats — covered by passing test.
 - [x] Verify malformed/stale Bearer plus valid cookie follows the documented Bearer-precedence rule — covered by passing tests.
-- [ ] Verify active-admin positive authorization explicitly — current tests cover rejection of inactive/missing admins, but a dedicated positive active-admin case remains to be added or confirmed.
+- [x] Add a dedicated positive active-admin authorization test; local execution of the expanded suite is pending.
 - [x] Verify admin lookup failure caused by missing service-role access/RLS remains fail-closed — covered by passing test.
 - [x] Verify repeated helper calls in one request do not repeat Auth verification — covered by passing test.
 - [x] Verify local Git worktree remained clean after validation — `git status --short --branch` showed a clean, synchronized branch.
@@ -154,6 +154,7 @@ The phase is not complete until evidence demonstrates:
 |---|---|---|
 | 2026-12-02 | Created isolated branch from `main` at `4affe45b9cefd7a88f2b42e72b9c90c6c0eac94d`. | Branch created; no merge or deployment. |
 | 2026-12-02 | Updated `src/lib/auth/get-current-user.ts` with request-scoped verification reuse and expanded session-cookie handling. | Commit `6f970817ebc71d5038522f07ef4a173baa0d2e77`; local validation pending. |
+| 2026-12-02 | Added a dedicated positive active-admin authorization regression test. | Commit `d35b03503f6606c6d25ab0999241fec3096a00b5`; local execution pending. |
 | 2026-12-02 | Added this branch reference. | Commit `63081a0f2f95a2bb9ff8dd1e3ce872bc7c0972c6`; validation status unchanged. |
 | 2026-12-02 | Added focused Jest coverage for request identity and admin lookup. | Commit `21a7d021f6e4e2f6722c6360320b5906d6a376bd`; tests not yet executed. |\n| 2026-12-02 | Added an explicit invalid-Bearer rejection case. | Commit `cdd1cda3e6fc24ec91ac730a64740830f6fdeb91`; tests not yet executed. |\n| 2026-12-02 | Added stale-Bearer plus valid-cookie precedence coverage. | Commit `d78b2a2622fd346ea738881ecff121eb708f90b9`; tests not yet executed. |
 | 2026-12-02 | Enumerated the recursive branch tree and recorded test/CI inventory. | 122 test/spec files before adding the new identity test; no tracked CI workflow found in inspected paths. |
