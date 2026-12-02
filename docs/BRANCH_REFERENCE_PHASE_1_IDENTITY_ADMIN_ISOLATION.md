@@ -62,7 +62,7 @@ This is an isolated implementation branch. It is not a production deployment and
 The branch tree was enumerated through GitHub's recursive Git tree endpoint at the current branch commit.
 
 - **Tracked files in the tree response:** 874 blobs.
-- **Test/spec files matching the repository's Jest-style naming convention:** 123 (including the new focused identity-helper test).
+- **Test/spec files matching the repository's Jest-style naming convention:** 124 (including the new focused identity-helper test).
 - **Jest configuration:** `jest.config.js` (Jest + ts-jest; Node test environment; `**/*.test.ts`).
 - **Package test script:** none currently defined in `package.json`.
 - **CI workflow files:** none found under `.github/workflows/` or the inspected common CI configuration paths in this branch tree.
@@ -152,7 +152,7 @@ The phase is not complete until evidence demonstrates:
 | 2026-12-02 | Created isolated branch from `main` at `4affe45b9cefd7a88f2b42e72b9c90c6c0eac94d`. | Branch created; no merge or deployment. |
 | 2026-12-02 | Updated `src/lib/auth/get-current-user.ts` with request-scoped verification reuse and expanded session-cookie handling. | Commit `6f970817ebc71d5038522f07ef4a173baa0d2e77`; local validation pending. |
 | 2026-12-02 | Added this branch reference. | Commit `63081a0f2f95a2bb9ff8dd1e3ce872bc7c0972c6`; validation status unchanged. |
-| 2026-12-02 | Added focused Jest coverage for request identity and admin lookup. | Commit `21a7d021f6e4e2f6722c6360320b5906d6a376bd`; tests not yet executed. |\n| 2026-12-02 | Added an explicit invalid-Bearer rejection case. | Commit `cdd1cda3e6fc24ec91ac730a64740830f6fdeb91`; tests not yet executed. |
+| 2026-12-02 | Added focused Jest coverage for request identity and admin lookup. | Commit `21a7d021f6e4e2f6722c6360320b5906d6a376bd`; tests not yet executed. |\n| 2026-12-02 | Added an explicit invalid-Bearer rejection case. | Commit `cdd1cda3e6fc24ec91ac730a64740830f6fdeb91`; tests not yet executed. |\n| 2026-12-02 | Added stale-Bearer plus valid-cookie precedence coverage. | Commit `d78b2a2622fd346ea738881ecff121eb708f90b9`; tests not yet executed. |
 | 2026-12-02 | Enumerated the recursive branch tree and recorded test/CI inventory. | 122 test/spec files; no tracked CI workflow found in inspected paths. |
 
 ## 11. Operating rules for this branch
