@@ -1,6 +1,6 @@
 # Branch Reference — Phase 1 Identity & Admin Isolation
 
-> **Status:** In progress — implementation started; validation not yet completed.  
+> **Status:** In progress — implementation and focused regression tests added; execution/validation still pending.  
 > **Branch:** `security/phase-1-identity-admin-isolation-2026-12-02`  
 > **Base branch:** `main`  
 > **Base commit:** `4affe45b9cefd7a88f2b42e72b9c90c6c0eac94d`  
@@ -21,7 +21,7 @@ This is an isolated implementation branch. It is not a production deployment and
 - Support the application's recognized Supabase session-cookie formats as well as Bearer authentication.
 - Ensure user and admin identity helpers share the same verified request identity.
 - Preserve fail-closed behavior when identity or active-admin verification cannot be established.
-- Continue the phase with project-scope and admin-authorization review only after the current change is locally validated.
+- Add focused regression coverage for the identity helper before moving to project-scope and admin-route work.
 
 ### Explicitly out of scope
 
@@ -30,12 +30,14 @@ This is an isolated implementation branch. It is not a production deployment and
 - No secret rotation or modification of environment variables.
 - No broad refactor of unrelated API routes.
 - No change to the product's intended user-facing workflows.
+- No new package dependency.
 
 ## 3. Current implementation
 
-### File changed
+### Files changed
 
 - `src/lib/auth/get-current-user.ts`
+- `src/lib/auth/get-current-user.test.ts`
 
 ### Implemented behavior
 
@@ -52,9 +54,23 @@ This is an isolated implementation branch. It is not a production deployment and
 7. An explicitly present but malformed Authorization Bearer header does not silently fall back to a cookie, avoiding accidental identity mixing.
 8. Admin identity still requires a matching active row in `admins` (`user_id` and `is_active = true`).
 9. If the service-role key is unavailable, the admin lookup attempts the request-scoped authenticated/anon path. Any RLS or lookup failure must remain fail-closed.
-10. The previous `@ts-nocheck` suppression was removed from this file.
+10. The previous `@ts-nocheck` suppression was removed from the identity helper.
+11. A focused Jest test file was added to cover missing credentials, spoofed identity headers, Bearer verification, malformed Bearer precedence, standard and chunked/base64 cookies, per-request verification reuse, inactive admins, and fail-closed anon/RLS admin lookup.
 
-## 4. Security properties intended
+## 4. Repository test and CI inventory
+
+The branch tree was enumerated through GitHub's recursive Git tree endpoint at the current branch commit.
+
+- **Tracked files in the tree response:** 874 blobs.
+- **Test/spec files matching the repository's Jest-style naming convention:** 122.
+- **Jest configuration:** `jest.config.js` (Jest + ts-jest; Node test environment; `**/*.test.ts`).
+- **Package test script:** none currently defined in `package.json`.
+- **CI workflow files:** none found under `.github/workflows/` or the inspected common CI configuration paths in this branch tree.
+- **Direct helper tests before this change:** none found for `getCurrentUserId` / `getCurrentAdminId`.
+
+The absence of a tracked CI workflow means the new focused test must currently be run in the local workspace; do not infer a passing CI result.
+
+## 5. Security properties intended
 
 - **Server-verified identity:** client-supplied identity headers are not treated as proof of identity.
 - **Request consistency:** repeated identity reads in one request share one verification result.
@@ -64,16 +80,18 @@ This is an isolated implementation branch. It is not a production deployment and
 
 These properties describe the intended behavior of the implementation; they are not a substitute for the test evidence listed below.
 
-## 5. Validation status
+## 6. Validation status
 
-**Not yet validated locally.** The branch must not be described as build-clean, test-clean, or production-ready until the relevant commands and runtime cases have been executed and their outputs recorded.
+**Not yet executed locally.** The test file has been committed, but no Jest, TypeScript, ESLint, or Next.js build result has been observed. The branch must not be described as build-clean, test-clean, or production-ready.
 
-Required validation:
+Repository inspection completed:
 
-- [ ] Inspect available `package.json` scripts.
+- [x] Inspect available `package.json` scripts — no test script is defined; existing scripts are `dev`, `build`, `start`, and `lint`.
+- [x] Inspect Jest configuration — `jest.config.js` uses `ts-jest`, Node environment, and `**/*.test.ts`.
+- [x] Inventory tracked test/spec files and CI workflow paths.
+- [ ] Run focused identity tests.
 - [ ] Run the repository's applicable TypeScript check.
 - [ ] Run the repository's applicable lint command.
-- [ ] Run the available test suite, if configured.
 - [ ] Verify valid Bearer authentication.
 - [ ] Verify valid cookie-session authentication.
 - [ ] Verify missing and invalid tokens are rejected.
@@ -83,28 +101,36 @@ Required validation:
 - [ ] Verify admin lookup failure caused by missing service-role access/RLS remains fail-closed.
 - [ ] Verify repeated helper calls in one request do not repeat Auth verification.
 
-Record actual command output, environment/runtime version, and any skipped tests in this section or a linked validation report. Never include secret values, access tokens, or private environment configuration in documentation.
+### Focused command to run in the local workspace
 
-## 6. Known risks and questions to close
+```powershell
+npx jest --runInBand src/lib/auth/get-current-user.test.ts
+```
 
-1. **Cookie compatibility:** confirm the exact cookie serialization and chunking behavior used by the installed Supabase packages and the deployed application runtime.
-2. **Bearer/cookie interaction:** confirm the application does not attach an expired or malformed Bearer header alongside a valid cookie session in normal requests.
-3. **Admin lookup without service role:** confirm expected RLS behavior and ensure the fallback cannot accidentally grant admin access.
-4. **Runtime compatibility:** confirm `atob` and `TextDecoder` availability in the configured Node.js/Next.js runtime.
-5. **Project authorization:** this change does not, by itself, prove that a user belongs to a requested project or organization. That remains a separate authorization boundary to validate in the next work items.
-6. **Organization/project relationship:** validate that a client-supplied organization identifier cannot be used to cross project boundaries.
+Then run the existing lint command against the changed files where supported by the installed ESLint configuration. Record actual command output, environment/runtime version, and any skipped tests in this section. Never include secret values, access tokens, or private environment configuration in documentation.
+
+## 7. Known risks and questions to close
+
+1. **Test execution:** the newly added Jest tests have not yet been run in the user's local Node/Next environment; TypeScript/Jest transform compatibility remains unverified.
+2. **Cookie compatibility:** confirm the exact cookie serialization and chunking behavior used by the installed Supabase packages and the deployed application runtime.
+3. **Bearer/cookie interaction:** confirm the application does not attach an expired or malformed Bearer header alongside a valid cookie session in normal requests.
+4. **Admin lookup without service role:** confirm expected RLS behavior and ensure the fallback cannot accidentally grant admin access.
+5. **Runtime compatibility:** confirm `atob` and `TextDecoder` availability in the configured Node.js/Next.js runtime.
+6. **Project authorization:** this change does not, by itself, prove that a user belongs to a requested project or organization. That remains a separate authorization boundary to validate in the next work items.
+7. **Organization/project relationship:** validate that a client-supplied organization identifier cannot be used to cross project boundaries.
+8. **CI automation:** no tracked CI workflow was found in this branch tree; test automation remains a follow-up decision rather than an assumed capability.
 
 Do not weaken fail-closed behavior to make a failing test pass. Resolve the underlying contract or configuration issue instead.
 
-## 7. Remaining Phase 1 work
+## 8. Remaining Phase 1 work
 
-- [ ] **1A — Identity contract:** complete review and validation of the shared identity helper.
+- [ ] **1A — Identity contract:** complete review and local validation of the shared identity helper and its focused tests.
 - [ ] **1B — Functions GET isolation:** inspect and correct project scoping for the Functions read path, preserving system-template visibility where intended.
 - [ ] **1C — Admin API authorization:** inventory admin endpoints and existing guards before introducing or changing shared authorization logic.
-- [ ] **1D — Regression tests:** add/execute authentication, authorization, project-isolation, and admin-role tests.
+- [ ] **1D — Regression tests:** extend and execute authentication, authorization, project-isolation, and admin-role tests.
 - [ ] **1E — Phase closure:** review final diff, evidence, unresolved risks, and acceptance criteria before proposing any merge.
 
-## 8. Acceptance criteria
+## 9. Acceptance criteria
 
 The phase is not complete until evidence demonstrates:
 
@@ -119,15 +145,17 @@ The phase is not complete until evidence demonstrates:
 - Failure to verify identity, membership, or admin status does not grant access.
 - The complete branch diff contains only reviewed, in-scope changes and documentation.
 
-## 9. Change log
+## 10. Change log
 
 | Date | Change | Evidence / status |
 |---|---|---|
 | 2026-12-02 | Created isolated branch from `main` at `4affe45b9cefd7a88f2b42e72b9c90c6c0eac94d`. | Branch created; no merge or deployment. |
 | 2026-12-02 | Updated `src/lib/auth/get-current-user.ts` with request-scoped verification reuse and expanded session-cookie handling. | Commit `6f970817ebc71d5038522f07ef4a173baa0d2e77`; local validation pending. |
-| 2026-12-02 | Added this branch reference. | Documentation commit; validation status remains unchanged. |
+| 2026-12-02 | Added this branch reference. | Commit `63081a0f2f95a2bb9ff8dd1e3ce872bc7c0972c6`; validation status unchanged. |
+| 2026-12-02 | Added focused Jest coverage for request identity and admin lookup. | Commit `21a7d021f6e4e2f6722c6360320b5906d6a376bd`; tests not yet executed. |
+| 2026-12-02 | Enumerated the recursive branch tree and recorded test/CI inventory. | 122 test/spec files; no tracked CI workflow found in inspected paths. |
 
-## 10. Operating rules for this branch
+## 11. Operating rules for this branch
 
 - Keep all implementation commits on this branch.
 - Update this document whenever scope, implementation, validation evidence, risks, or decisions change.
