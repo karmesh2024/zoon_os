@@ -203,6 +203,21 @@ describe("get-current-user request identity contract", () => {
     expect(mockMaybeSingle).toHaveBeenCalledTimes(1);
   });
 
+  it("returns the admin record ID for a verified user with an active admin record", async () => {
+    mockMaybeSingle.mockResolvedValueOnce({
+      data: { id: "active-admin-1" },
+      error: null,
+    });
+    const request = makeRequest({
+      authorization: "Bearer valid-access-token",
+    });
+
+    await expect(getCurrentAdminId(request)).resolves.toBe("active-admin-1");
+    expect(mockGetUser).toHaveBeenCalledTimes(1);
+    expect(mockGetUser).toHaveBeenCalledWith("valid-access-token");
+    expect(mockMaybeSingle).toHaveBeenCalledTimes(1);
+  });
+
   it("does not authorize an inactive or missing admin record", async () => {
     mockMaybeSingle.mockResolvedValueOnce({ data: null, error: null });
     const request = makeRequest({
