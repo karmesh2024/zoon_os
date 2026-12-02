@@ -132,6 +132,24 @@ describe("get-current-user request identity contract", () => {
     expect(mockGetUser).toHaveBeenCalledWith("invalid-access-token");
   });
 
+  it("rejects a stale Bearer token instead of switching to a valid cookie identity", async () => {
+    mockGetUser.mockResolvedValueOnce({
+      data: { user: null },
+      error: { message: "expired token" },
+    });
+    const cookie = encodeURIComponent(
+      JSON.stringify({ access_token: "valid-cookie-token" })
+    );
+    const request = makeRequest({
+      authorization: "Bearer stale-access-token",
+      cookie: `sb-test-project-auth-token=${cookie}`,
+    });
+
+    await expect(getCurrentUserId(request)).resolves.toBeNull();
+    expect(mockGetUser).toHaveBeenCalledTimes(1);
+    expect(mockGetUser).toHaveBeenCalledWith("stale-access-token");
+  });
+
   it("does not fall back to a valid cookie when an Authorization header is malformed", async () => {
     const cookie = encodeURIComponent(
       JSON.stringify({ access_token: "cookie-access-token" })
