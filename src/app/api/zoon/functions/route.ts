@@ -10,7 +10,7 @@ import { resolveTrustedActorScope } from '@/domains/developer-platform/trusted-a
 
 export async function GET(req: NextRequest) {
   try {
-    // 🔒 1. Resolve Trusted Actor Scope (Authenticated Identity & Role)
+    // Resolve the authenticated actor and the project context from the trusted resolver.
     const actorResult = await resolveTrustedActorScope(req, { operationType: 'READ' });
     if (!actorResult.success) {
       return NextResponse.json(
@@ -21,38 +21,74 @@ export async function GET(req: NextRequest) {
 
     const scope = actorResult.scope;
     const { searchParams } = new URL(req.url);
-    const rawProjectId = searchParams.get('projectId') || req.headers.get('x-project-id');
-    const requestedProjectId = rawProjectId ? decodeURIComponent(rawProjectId).trim() : scope.projectId;
-    const includeSystem = searchParams.get('includeSystem') !== 'false';
+    const queryProjectId = searchParams.get('projectId');
 
-    // 🔒 2. Safe Database Query (Fail-Closed against Cross-Project Leaks)
-    // Never allow records belonging to another private project to be retrieved from PostgreSQL
-    let query = getSupabaseAdmin().from('ai_skill_functions').select('*');
-
-    if (requestedProjectId && requestedProjectId !== '' && requestedProjectId !== '*') {
-      // Direct project ownership OR baseline system templates OR unassigned templates
-      if (includeSystem) {
-        query = query.or(`project_id.eq.${requestedProjectId},is_system.eq.true,project_id.is.null`);
-      } else {
-        query = query.eq('project_id', requestedProjectId);
-      }
-    } else {
-      // When no specific project context is active: only return system catalog templates
-      if (includeSystem) {
-        query = query.or('is_system.eq.true,project_id.is.null');
-      } else {
-        return NextResponse.json([]);
-      }
+    // A query parameter must never override a project selected by the trusted context.
+    // If both are supplied, they must identify exactly the same project.
+    if (
+      queryProjectId !== null &&
+      queryProjectId.trim() !== scope.projectId
+    ) {
+      return NextResponse.json(
+        {
+          error: 'حظر أمني: معرف المشروع في الرابط لا يطابق نطاق المشروع المعتمد للطلب.',
+          code: 'PROJECT_SCOPE_MISMATCH',
+        },
+        { status: 403 }
+      );
     }
 
-    const { data, error } = await query.order('created_at', { ascending: false });
-    if (error) throw error;
-    const dbTools = data || [];
+    const includeSystem = searchParams.get('includeSystem') !== 'false';
+    const client = getSupabaseAdmin();
+    let projectTools: any[] = [];
+    let systemTools: any[] = [];
 
-    // 🔒 3. In-Memory Governance Scoping (Defense-in-Depth)
-    const scopedTools = requestedProjectId
-      ? enforceProjectScoping(dbTools, requestedProjectId, { allowSystemCatalog: includeSystem })
-      : dbTools.filter(t => t.is_system === true);
+    // Admins may read only the project context they explicitly selected.
+    // Developers may read project-owned tools only with verified DB membership.
+    const canReadProject =
+      scope.role === 'ADMIN' ||
+      (
+        scope.isProjectAuthorized &&
+        scope.provenance === 'DATABASE_VERIFIED_MEMBERSHIP'
+      );
+
+    if (canReadProject && scope.projectId && scope.projectId !== 'SYSTEM_GLOBAL') {
+      const { data, error } = await client
+        .from('ai_skill_functions')
+        .select('*')
+        .eq('project_id', scope.projectId)
+        .order('created_at', { ascending: false });
+
+      if (error) throw error;
+      projectTools = enforceProjectScoping(data || [], scope.projectId, {
+        allowSystemCatalog: false,
+      });
+    }
+
+    // Only explicitly marked system tools are globally visible.
+    // Unassigned legacy rows are not system templates and remain hidden.
+    if (includeSystem) {
+      const { data, error } = await client
+        .from('ai_skill_functions')
+        .select('*')
+        .eq('is_system', true)
+        .order('created_at', { ascending: false });
+
+      if (error) throw error;
+      systemTools = data || [];
+    }
+
+    // Merge the two independently scoped result sets without duplicates.
+    const toolsById = new Map<string, any>();
+    for (const tool of [...projectTools, ...systemTools]) {
+      toolsById.set(tool.id, tool);
+    }
+
+    const scopedTools = Array.from(toolsById.values()).sort((a, b) => {
+      const aTime = a.created_at ? new Date(a.created_at).getTime() : 0;
+      const bTime = b.created_at ? new Date(b.created_at).getTime() : 0;
+      return bTime - aTime;
+    });
 
     return NextResponse.json(scopedTools);
   } catch (error: any) {
