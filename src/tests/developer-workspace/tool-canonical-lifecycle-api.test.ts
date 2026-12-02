@@ -308,7 +308,7 @@ describe('UX-02B: Tool Canonical Component Lifecycle API Acceptance Suite', () =
     expect(leakedAlpha).toBeUndefined();
 
     // Beta sees its own private tool plus system templates.
-    expect(tools.some((t: any) => t.id === 'beta_private_tool_01')).toBe(true);
+    expect(tools.some((t: MockDbRow) => t.id === 'beta_private_tool_01')).toBe(true);
     const systemTool = tools.find((t: any) => t.id === 'system_tool_calc_01');
     expect(systemTool).toBeDefined();
   });
@@ -347,9 +347,9 @@ describe('UX-02B: Tool Canonical Component Lifecycle API Acceptance Suite', () =
     const tools = await res.json();
 
     expect(res.status).toBe(200);
-    expect(tools.some((t: any) => t.id === 'system_tool_calc_01')).toBe(true);
-    expect(tools.some((t: any) => t.id === 'beta_private_tool_01')).toBe(false);
-    expect(tools.every((t: any) => t.is_system === true)).toBe(true);
+    expect(tools.some((t: MockDbRow) => t.id === 'system_tool_calc_01')).toBe(true);
+    expect(tools.some((t: MockDbRow) => t.id === 'beta_private_tool_01')).toBe(false);
+    expect(tools.every((t: MockDbRow) => t.is_system === true)).toBe(true);
   });
 
   // ─────────────────────────────────────────────────────────────────
