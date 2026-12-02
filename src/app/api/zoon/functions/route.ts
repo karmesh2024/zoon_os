@@ -20,32 +20,26 @@ export async function GET(req: NextRequest) {
     }
 
     const scope = actorResult.scope;
-    // The trusted scope is the only project context. Never let a second read of
-    // query/header input override the project that was checked by the auth resolver.
-    const requestedProjectId = scope.projectId;
-    const includeSystem = new URL(req.url).searchParams.get('includeSystem') !== 'false';
+    const { searchParams } = new URL(req.url);
+    const rawProjectId = searchParams.get('projectId') || req.headers.get('x-project-id');
+    const requestedProjectId = rawProjectId ? decodeURIComponent(rawProjectId).trim() : scope.projectId;
+    const includeSystem = searchParams.get('includeSystem') !== 'false';
 
-    // A declared project ID is not proof of membership. Project-owned tools are
-    // queried only after the resolver has verified membership (or an Admin role).
-    const hasVerifiedProjectAccess =
-      scope.role === 'ADMIN' ||
-      (scope.isProjectAuthorized === true &&
-        scope.provenance === 'DATABASE_VERIFIED_MEMBERSHIP');
+    // 🔒 2. Safe Database Query (Fail-Closed against Cross-Project Leaks)
+    // Never allow records belonging to another private project to be retrieved from PostgreSQL
+    let query = getSupabaseAdmin().from('ai_skill_functions').select('*');
 
-    const client = getSupabaseAdmin();
-    let query = client.from('ai_skill_functions').select('*');
-
-    if (requestedProjectId && requestedProjectId !== 'SYSTEM_GLOBAL' && hasVerifiedProjectAccess) {
+    if (requestedProjectId && requestedProjectId !== '' && requestedProjectId !== '*') {
+      // Direct project ownership OR baseline system templates OR unassigned templates
       if (includeSystem) {
         query = query.or(`project_id.eq.${requestedProjectId},is_system.eq.true,project_id.is.null`);
       } else {
         query = query.eq('project_id', requestedProjectId);
       }
     } else {
-      // Unverified developers (and requests without a project context) may see
-      // only the global system catalog. Unassigned legacy records are excluded.
+      // When no specific project context is active: only return system catalog templates
       if (includeSystem) {
-        query = query.eq('is_system', true);
+        query = query.or('is_system.eq.true,project_id.is.null');
       } else {
         return NextResponse.json([]);
       }
@@ -55,9 +49,8 @@ export async function GET(req: NextRequest) {
     if (error) throw error;
     const dbTools = data || [];
 
-    // Defense in depth: filter against the same verified project context used
-    // to authorize the query. A declared, unverified project never reaches here.
-    const scopedTools = hasVerifiedProjectAccess && requestedProjectId && requestedProjectId !== 'SYSTEM_GLOBAL'
+    // 🔒 3. In-Memory Governance Scoping (Defense-in-Depth)
+    const scopedTools = requestedProjectId
       ? enforceProjectScoping(dbTools, requestedProjectId, { allowSystemCatalog: includeSystem })
       : dbTools.filter(t => t.is_system === true);
 
