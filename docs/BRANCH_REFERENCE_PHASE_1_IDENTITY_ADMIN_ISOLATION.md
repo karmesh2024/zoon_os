@@ -312,3 +312,59 @@ No route implementation was changed during this addendum. This is a static revie
 
 
 | 2026-12-03 | Completed a second-pass static classification of the 31 Admin API route files. | Grouped platform-privileged routes, project-scoped routes, and Phase 2 tenant-actor routes. Recorded the distinction between project filtering and authenticated membership, and identified client-supplied/default business-role contexts for deeper review. No application code changed. |
+
+
+## 10.3 Phase 1C — Tenant membership and database-boundary review
+
+Additional inspection on 2026-12-03 covered the Phase 2 tenant contracts, guard, repositories, IR executor, the checked-in Business Domain SQL schema, and the existing P0 tenant-security documentation/tests.
+
+### A. Tenant membership source is not yet established in the inspected schema
+
+- The recursive branch tree contains only two files under `supabase/migrations/`: the Knowledge Vault migration and its rollback. Neither establishes a canonical tenant/company membership model.
+- `src/core/phase2/supabase-bd-schema.sql` defines `business_domains`, `business_objects`, and `business_owner_acceptances`, but no user-to-tenant/company membership table or authoritative business-role assignment table.
+- The Business Domain RLS policies in that SQL compare `company_id` to either `app_metadata.tenant_id` **or** `user_metadata.tenant_id`. User-editable metadata must not be treated as an authoritative authorization source. The schema also does not show a verified membership join or a trusted role-resolution path.
+- The current repository therefore does not provide enough checked-in schema evidence to safely implement a canonical tenant actor resolver without first identifying the real deployed membership/role source. Do not invent a new table or run a migration as part of this review.
+
+### B. Existing P0 security artifacts are specifications and partial tests, not proof of deployed enforcement
+
+- `docs/P0_TENANT_RLS_MATRIX.md` documents the intended chain `JWT Session Identity → Server Tenant Context Derivation → RLS → Application Authorization` and a deny-by-default policy matrix.
+- `src/tests/phase7-p0/p0-tenant-identity-rls-matrix.test.ts` contains a local helper that compares two supplied strings to simulate JWT tenant derivation. That helper does not call Supabase Auth or inspect a real JWT claim. Its database-operation tests use the general `supabase` client and return early when it is unavailable; they do not establish that a real authenticated Alpha user is used in the test.
+- `src/tests/phase7-p0/p0-tenant-security-regression.test.ts` similarly includes synthetic tenant/user constants and local boolean assertions. The source comments describe real DB/RLS testing, but the inspected tests do not themselves establish two authenticated sessions or provisioned Alpha/Beta memberships.
+- Treat these tests as contract intent / partial regression scaffolding, not as evidence that the deployed RLS policies or grants currently enforce the documented matrix. A separate controlled integration suite with two real test identities and isolated test tenants is required before claiming database enforcement.
+
+### C. Phase 2 service-layer guard validates shape, not authority
+
+- `src/core/phase2/tenant-guard.ts` checks that `tenant_id` and `company_id` are non-empty and can compare an object's tenant ID with the supplied context. It does not authenticate `actor_id`, establish tenant/company membership, verify that the company belongs to the tenant, or resolve `actor_role`.
+- `TenantContext` in `src/core/phase2/tenant-contracts.ts` includes `actor_id` and `actor_role` as plain required fields. Passing this interface through a service/repository is not proof that those values came from a trusted source.
+- `semantic-memory-repository.ts` scopes its in-memory entries by `tenant_id` and checks tenant ownership on state transitions, but the API route supplies the context. Consequently tenant isolation inside this in-memory repository does not cure forged actor identity or forged business-role authority at the HTTP boundary.
+- The inspected onboarding route currently stores audit events in a process-local array and generates IDs in memory. It is a skeleton, not durable tenant provisioning; do not infer that a production membership record is created by this route.
+
+### D. Business Process execution has a separate data-isolation concern
+
+- `src/app/api/admin/phase2/process/route.ts` accepts caller-provided `TenantContext`, checks only for a non-empty `tenant_id`, and then invokes capability binding and the IR executor.
+- The inspected route constructs a fixed `late_employees_by_period` plan. The generated SQL in `src/core/ir/ir-executor.ts` filters late attendance and date ranges, but the inspected SQL does not add a tenant/company predicate or derive one from a verified server context.
+- The route can pass `POSTGRES_URL` or `SUPABASE_DATABASE_URL` to the executor. The adapter's SELECT-only check limits statement type; it does not impose row-level tenant authorization. If the connected database role bypasses RLS or the underlying tables are shared without a separate enforced tenant boundary, this can expose cross-tenant rows. This is a conditional high-priority risk; actual database role, RLS, connection target, and runtime reachability have not been verified.
+- Do not assume parameterized SQL or SELECT-only execution equals tenant isolation. The execution contract must carry a server-trusted tenant scope and enforce it at the query/data-access boundary, with database RLS/grants as defense in depth.
+
+### E. Required next evidence before implementing a tenant resolver
+
+1. Identify the authoritative deployed tables and foreign keys for tenant, company, user membership, membership status, and business-role assignment. Confirm this from actual schema metadata or migrations; do not use client-provided context or user-editable JWT metadata as a substitute.
+2. Inspect RLS policies and grants for those exact tables, including whether the application uses anon/authenticated clients or a service-role/database-owner connection in each path. Never expose or request connection secrets.
+3. Confirm the authoritative relationship between `tenant_id`, `company_id`, and `domain_id`; reject inconsistent combinations server-side.
+4. Design a resolver that starts with `getCurrentUserId(request)`, loads active membership and role from trusted server-side records, and returns a server-owned context. Client payload may request a tenant/company, but it must be checked against membership and must never supply the actor identity or effective role.
+5. Add tests for unauthenticated caller, authenticated non-member, inactive membership, valid member, forged tenant/company, forged actor ID, forged business role, cross-company domain, and role/action matrix.
+6. For the process route, prove that the executor cannot query rows outside the resolved tenant even when called through a privileged database connection. Prefer tenant-aware database views/RLS or an explicit validated tenant predicate generated from trusted context; verify query plans and database grants without weakening existing read-only constraints.
+7. Only after the above is established should a small implementation slice be selected. No schema migration, database command, production access, or secret change is authorized by this review.
+
+### F. Findings summary
+
+| Area | Finding | Status |
+|---|---|---|
+| Canonical tenant membership schema | Not found in the inspected checked-in migrations/Phase 2 schema | Evidence gap; verify deployed schema |
+| Business-role authority | Client-supplied context currently reaches authority checks | Source-level trust flaw confirmed |
+| Tenant guard | Validates context shape and tenant ownership only | Insufficient as an HTTP authorization guard |
+| Phase 2 SQL isolation | Inspected generated SQL lacks tenant/company predicate | Source-level concern; DB RLS/role unverified |
+| P0 RLS tests | Several assertions are synthetic or conditionally skipped | Not proof of deployed enforcement |
+| Business Domain RLS metadata | Includes user_metadata fallback | Unsafe design if user-editable metadata is accepted |
+
+No application code, SQL schema, database, secrets, or production resources were changed during this review.
