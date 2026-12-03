@@ -178,6 +178,8 @@ The phase is not complete until evidence demonstrates:
 | 2026-12-03 | Removed the seven incremental Phase 1B ESLint errors with explicit project-scoped entity typing in the route and typed mock-row assertions in the regression suite. | Commits `f6793cbec2acf0850def2a1dd007f5b77cd02cc6` and `1c02cf3e5761469d21803f70923de3f4122b5cb6`; local ESLint now matches the measured `main` baseline (15 errors / 4 warnings), not a clean lint run. |
 | 2026-12-03 | Executed Phase 1B Functions lifecycle regression suite locally. | `npx jest --runInBand src/tests/developer-workspace/tool-canonical-lifecycle-api.test.ts` — 1 suite passed, 12/12 tests passed, including Gate 5A and Gate 5B. |
 
+| 2026-12-03 | Re-ran repository-wide TypeScript validation after Phase 1B typing fixes. | `npx tsc --noEmit` reports the same four pre-existing errors in `src/tests/developer-workspace/canonical-component-lifecycle.test.ts` (lines 263, 280, 518, 527), previously reproduced on clean `main` baseline `4affe45`; no additional TypeScript errors observed. This is a non-clean repository-wide check, not a full TypeScript pass. |
+
 ## 11. Operating rules for this branch
 
 - Keep all implementation commits on this branch.
