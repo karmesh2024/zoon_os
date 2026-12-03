@@ -1,11 +1,11 @@
 # Branch Reference — Phase 1 Identity & Admin Isolation
 
-> **Status:** In progress — Phase 1A identity validation completed; Phase 1B Functions GET isolation implementation committed, with local regression execution pending.  
+> **Status:** In progress — Phase 1A focused identity validation completed; Phase 1B Functions GET isolation implementation and focused regression tests passed locally. Compatibility review and remaining Phase 1 work are pending.  
 > **Branch:** `security/phase-1-identity-admin-isolation-2026-12-02`  
 > **Base branch:** `main`  
 > **Base commit:** `4affe45b9cefd7a88f2b42e72b9c90c6c0eac94d`  
 > **Documentation owner:** Zoon engineering workstream  
-> **Last updated:** 2026-12-02
+> **Last updated:** 2026-12-03
 
 ## 1. Purpose
 
@@ -88,7 +88,7 @@ These properties describe the intended behavior of the implementation; they are 
 
 ## 6. Validation status
 
-**Local validation executed on 2026-12-02.** The expanded focused Jest suite passed (11/11 tests), ESLint on both changed files exited without diagnostics, and `next build` completed successfully. A standalone `npx tsc --noEmit` reports four errors in `src/tests/developer-workspace/canonical-component-lifecycle.test.ts`; the same four errors were reproduced on a clean `origin/main` worktree at base commit `4affe45b9cefd7a88f2b42e72b9c90c6c0eac94d`. These are confirmed baseline errors, not introduced by this branch. The Next.js build's own TypeScript phase completed successfully. The branch is not production-ready or approved for merge.
+**Local validation executed on 2026-12-02 and 2026-12-03.** The focused identity-helper Jest suite passed (11/11 tests). The Phase 1B Functions lifecycle regression suite passed (12/12 tests), including trusted-scope query-override rejection and system-only visibility for developers without verified membership. ESLint on the two Phase 1B files reports 15 errors and 4 warnings; the same 15 errors and 4 warnings were reproduced on the clean `main` baseline before the targeted Phase 1B typing cleanup. The seven additional lint errors introduced by Phase 1B changes were removed; no new lint violations remain relative to that baseline. A standalone `npx tsc --noEmit` previously reported four errors in `src/tests/developer-workspace/canonical-component-lifecycle.test.ts`; the same four errors were reproduced on a clean `origin/main` worktree at base commit `4affe45b9cefd7a88f2b42e72b9c90c6c0eac94d`. These are confirmed baseline errors, not introduced by this branch. `npm run build` completed successfully before the Phase 1B changes; a new build has not yet been run after those changes. The branch is not production-ready or approved for merge.
 
 Repository inspection completed:
 
@@ -108,15 +108,17 @@ Repository inspection completed:
 - [x] Verify admin lookup failure caused by missing service-role access/RLS remains fail-closed — covered by passing test.
 - [x] Verify repeated helper calls in one request do not repeat Auth verification — covered by passing test.
 - [x] Verify local Git worktree remained clean after validation — `git status --short --branch` showed a clean, synchronized branch.
-- [ ] Run updated Functions lifecycle regression suite: `npx jest --runInBand src/tests/developer-workspace/tool-canonical-lifecycle-api.test.ts` — two new Phase 1B cases cover trusted-scope query override rejection and system-only reads for developers without verified membership; local execution is pending.
+- [x] Run updated Functions lifecycle regression suite: `npx jest --runInBand src/tests/developer-workspace/tool-canonical-lifecycle-api.test.ts` — 1 suite passed; 12/12 tests passed, including Gate 5A (Alpha cannot override trusted scope to Beta) and Gate 5B (unverified developer receives system templates only). Executed locally on 2026-12-03.
 
-### Focused command to run in the local workspace
+### Focused commands and latest local evidence
 
 ```powershell
 npx jest --runInBand src/lib/auth/get-current-user.test.ts
+npx jest --runInBand src/tests/developer-workspace/tool-canonical-lifecycle-api.test.ts
+npx eslint src/app/api/zoon/functions/route.ts src/tests/developer-workspace/tool-canonical-lifecycle-api.test.ts
 ```
 
-The observed ESLint command was `npx eslint src/lib/auth/get-current-user.ts src/lib/auth/get-current-user.test.ts`; it exited without diagnostics. `npm run build` completed successfully on Next.js 16.2.9. It emitted one non-fatal Turbopack NFT-tracing warning associated with `next.config.ts` and the import chain through `business-domain-repository.ts`, `business-domain-service.ts`, `real-business-operation-gate-service.ts`, and `BusinessOperationGateStudio.tsx` to `/business/gate`. This warning is outside the identity-helper files and remains a separate investigation item. Never include secret values, access tokens, or private environment configuration in documentation.
+The identity-helper Jest suite passed 11/11; the Phase 1B Functions lifecycle suite passed 12/12. ESLint on the Phase 1B files currently reports 15 errors and 4 warnings, matching the previously measured `main` baseline (15 errors / 4 warnings); the seven incremental errors caused by Phase 1B edits were removed by the targeted type changes in commits `f6793cbec2acf0850def2a1dd007f5b77cd02cc6` and `1c02cf3e5761469d21803f70923de3f4122b5cb6`. The warnings are also baseline. Do not describe this ESLint run as clean. `npm run build` completed successfully on Next.js 16.2.9 before the Phase 1B changes; no post-Phase-1B build has yet been run. It emitted one non-fatal Turbopack NFT-tracing warning associated with `next.config.ts` and the import chain through `business-domain-repository.ts`, `business-domain-service.ts`, `real-business-operation-gate-service.ts`, and `BusinessOperationGateStudio.tsx` to `/business/gate`. This warning is outside the identity-helper files and remains a separate investigation item. Never include secret values, access tokens, or private environment configuration in documentation.
 
 ## 7. Known risks and questions to close
 
@@ -134,8 +136,8 @@ Do not weaken fail-closed behavior to make a failing test pass. Resolve the unde
 
 ## 8. Remaining Phase 1 work
 
-- [ ] **1A — Identity contract:** complete review and local validation of the shared identity helper and its focused tests.
-- [ ] **1B — Functions GET isolation:** implementation committed; local regression suite and compatibility validation pending. Reads are now bound to trusted project scope, require verified developer membership for project-owned functions, and expose only explicitly marked system templates globally.
+- [x] **1A — Identity contract:** implementation and focused local validation completed (11/11 Jest tests); broader review and compatibility checks remain part of phase closure.
+- [x] **1B — Functions GET isolation implementation and focused regression:** committed and locally tested (12/12 Jest tests). Reads are bound to trusted project scope, require verified developer membership for project-owned functions, and expose only explicitly marked system templates globally. Compatibility review and broader validation remain pending.
 - [ ] **1C — Admin API authorization:** inventory admin endpoints and existing guards before introducing or changing shared authorization logic.
 - [ ] **1D — Regression tests:** extend and execute authentication, authorization, project-isolation, and admin-role tests.
 - [ ] **1E — Phase closure:** review final diff, evidence, unresolved risks, and acceptance criteria before proposing any merge.
@@ -179,3 +181,6 @@ The phase is not complete until evidence demonstrates:
 - Record every test as passed, failed, blocked, or not run.
 - Do not commit secrets, tokens, production data, or environment files.
 - Do not merge, deploy, or modify production resources without explicit approval.
+
+| 2026-12-03 | Removed the seven incremental Phase 1B ESLint errors with explicit project-scoped entity typing in the route and typed mock-row assertions in the regression suite. | Commits `f6793cbec2acf0850def2a1dd007f5b77cd02cc6` and `1c02cf3e5761469d21803f70923de3f4122b5cb6`; local ESLint now matches the measured `main` baseline (15 errors / 4 warnings), not a clean lint run. |
+| 2026-12-03 | Executed Phase 1B Functions lifecycle regression suite locally. | `npx jest --runInBand src/tests/developer-workspace/tool-canonical-lifecycle-api.test.ts` — 1 suite passed, 12/12 tests passed, including Gate 5A and Gate 5B. |
