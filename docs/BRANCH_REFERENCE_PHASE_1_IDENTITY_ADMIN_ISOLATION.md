@@ -175,6 +175,9 @@ The phase is not complete until evidence demonstrates:
 | 2026-12-02 | Added Phase 1B Functions GET regression cases. | Commit `b0176040400220d4630b09a80b9c6a1513fa2a2c`; covers cross-project query override and unverified developer system-only visibility. Local execution pending. |
 | 2026-12-02 | Bound Functions GET reads to trusted project scope. | Commit `bf572390946470b8a9240291572bfb17b4e6265e`; separates project-owned reads from explicit system-template reads, requires verified membership for developer project reads, rejects mismatched query scope, and excludes unassigned legacy rows. Local execution pending. |
 
+| 2026-12-03 | Removed the seven incremental Phase 1B ESLint errors with explicit project-scoped entity typing in the route and typed mock-row assertions in the regression suite. | Commits `f6793cbec2acf0850def2a1dd007f5b77cd02cc6` and `1c02cf3e5761469d21803f70923de3f4122b5cb6`; local ESLint now matches the measured `main` baseline (15 errors / 4 warnings), not a clean lint run. |
+| 2026-12-03 | Executed Phase 1B Functions lifecycle regression suite locally. | `npx jest --runInBand src/tests/developer-workspace/tool-canonical-lifecycle-api.test.ts` — 1 suite passed, 12/12 tests passed, including Gate 5A and Gate 5B. |
+
 ## 11. Operating rules for this branch
 
 - Keep all implementation commits on this branch.
@@ -184,5 +187,3 @@ The phase is not complete until evidence demonstrates:
 - Do not commit secrets, tokens, production data, or environment files.
 - Do not merge, deploy, or modify production resources without explicit approval.
 
-| 2026-12-03 | Removed the seven incremental Phase 1B ESLint errors with explicit project-scoped entity typing in the route and typed mock-row assertions in the regression suite. | Commits `f6793cbec2acf0850def2a1dd007f5b77cd02cc6` and `1c02cf3e5761469d21803f70923de3f4122b5cb6`; local ESLint now matches the measured `main` baseline (15 errors / 4 warnings), not a clean lint run. |
-| 2026-12-03 | Executed Phase 1B Functions lifecycle regression suite locally. | `npx jest --runInBand src/tests/developer-workspace/tool-canonical-lifecycle-api.test.ts` — 1 suite passed, 12/12 tests passed, including Gate 5A and Gate 5B. |
