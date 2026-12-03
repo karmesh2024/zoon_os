@@ -109,6 +109,7 @@ Repository inspection completed:
 - [x] Verify repeated helper calls in one request do not repeat Auth verification — covered by passing test.
 - [x] Verify local Git worktree remained clean after validation — `git status --short --branch` showed a clean, synchronized branch.
 - [x] Run updated Functions lifecycle regression suite: `npx jest --runInBand src/tests/developer-workspace/tool-canonical-lifecycle-api.test.ts` — 1 suite passed; 12/12 tests passed, including Gate 5A (Alpha cannot override trusted scope to Beta) and Gate 5B (unverified developer receives system templates only). Executed locally on 2026-12-03.
+- [x] Run combined Phase 1A + Phase 1B focused regression suites in one Jest invocation: `npx jest --runInBand src/lib/auth/get-current-user.test.ts src/tests/developer-workspace/tool-canonical-lifecycle-api.test.ts` — 2 suites passed; 23/23 tests passed, 0 snapshots. Executed locally on 2026-12-03.
 
 ### Focused commands and latest local evidence
 
@@ -193,3 +194,6 @@ The phase is not complete until evidence demonstrates:
 
 
 | 2026-12-03 | Recorded the latest supplied post-Phase-1B build and identity-test evidence. | `npm run build` succeeded on Next.js 16.2.9 with 41/41 static pages and one non-fatal Turbopack NFT-tracing warning; latest supplied identity-helper Jest rerun passed 10/10 tests (an earlier 11/11 run remains recorded). |
+
+
+| 2026-12-03 | Executed combined Phase 1A identity and Phase 1B Functions regression tests. | Local Jest run: 2/2 suites passed, 23/23 tests passed, 0 snapshots; both focused suites passed together in one invocation. |
