@@ -268,6 +268,29 @@ The route consumers are browser-facing application code. Their existence does no
 
 No application route code was changed during this second-pass review. No production, database, secret, or `main` branch changes were made.
 
+
+
+### E. Completion of the second-pass consumer and Phase 2 review
+
+Additional source inspection on 2026-12-03 established:
+
+- **Agent Store:** `src/app/admin/agent-store/page.tsx` renders `AgentStoreView`; that component calls `GET /api/admin/agent-store` to load the store and `POST /api/admin/agent-store` for actions. Its endpoint therefore supports an active UI workflow and must be included in the platform-admin/developer-workspace authorization classification rather than treated as an unused route.
+- **Phase 2 Knowledge Intake:** `src/app/api/admin/phase2/knowledge/route.ts` accepts a caller-provided `TenantContext` and passes it to `ingestHRKnowledgeDocument`. The handler checks only that `context.tenant_id` exists; it does not bind actor identity, tenant membership, or business role to a verified server-side identity in the inspected code.
+- **Phase 2 Business Process:** `src/app/api/admin/phase2/process/route.ts` likewise accepts a caller-provided `TenantContext`, checks only for `tenant_id`, then binds a capability and may execute an ExecutionPlanIR against `POSTGRES_URL` / `SUPABASE_DATABASE_URL`. The inspected route does not show authenticated actor binding or tenant authorization. This is high priority because the path can reach a database-backed execution runtime; review the executor's own tenant/data boundary and actual route reachability before concluding exploitability.
+- **Phase 2 scope distinction:** The Knowledge Intake, Business Process, Semantic Memory, and Onboarding routes represent tenant/business workflows, not automatically Platform Admin-only operations. They need a trusted tenant actor resolver that derives actor ID, company/tenant membership, and business role from server-side records. A valid Supabase user alone is not sufficient to establish HR_MANAGER or another business role.
+- **Next.js shared configuration:** The inspected `next.config.ts` contains only an empty configuration object. No repository-level global auth redirects/rewrites or headers were visible there. This still does not establish the absence of controls in the hosting provider, reverse proxy, API gateway, or infrastructure outside the repository.
+
+### F. Authorization design boundary — do not conflate identities
+
+The existing `getCurrentAdminId(request)` is suitable as the identity-plus-active-platform-admin-record check for Platform Admin routes. `resolveTrustedActorScope` is a Developer project scope resolver: it resolves a verified Supabase user and an active admin bypass, or developer project membership. It does not resolve a tenant business role or tenant membership. Therefore:
+
+- Platform Admin endpoints should require verified Supabase identity **and** an active admin record, with explicit per-route policy for sensitive operations.
+- Developer project endpoints should require verified identity plus server-verified project membership and ownership/scope checks.
+- Business Domain endpoints should require verified identity plus server-resolved tenant/company membership and a server-resolved business role; body-supplied `actor_id`, `actor_role`, or `TenantContext` fields must never be authoritative.
+- Demo/test endpoints should be explicitly identified and isolated from production data and privileged credentials; they must not inherit a weaker policy accidentally because they are labeled as demos.
+
+No route implementation was changed during this addendum. This is a static review and policy classification only; the deployment boundary, adapter/executor internals, and all route-specific runtime behavior remain to be verified before implementation.
+
 ## 11. Operating rules for this branch
 
 - Keep all implementation commits on this branch.
