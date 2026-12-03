@@ -165,7 +165,9 @@ The phase is not complete until evidence demonstrates:
 | 2026-12-02 | Updated `src/lib/auth/get-current-user.ts` with request-scoped verification reuse and expanded session-cookie handling. | Commit `6f970817ebc71d5038522f07ef4a173baa0d2e77`; local validation pending. |
 | 2026-12-02 | Added a dedicated positive active-admin authorization regression test. | Commit `d35b03503f6606c6d25ab0999241fec3096a00b5`; local execution pending. |
 | 2026-12-02 | Added this branch reference. | Commit `63081a0f2f95a2bb9ff8dd1e3ce872bc7c0972c6`; validation status unchanged. |
-| 2026-12-02 | Added focused Jest coverage for request identity and admin lookup. | Commit `21a7d021f6e4e2f6722c6360320b5906d6a376bd`; tests not yet executed. |\n| 2026-12-02 | Added an explicit invalid-Bearer rejection case. | Commit `cdd1cda3e6fc24ec91ac730a64740830f6fdeb91`; tests not yet executed. |\n| 2026-12-02 | Added stale-Bearer plus valid-cookie precedence coverage. | Commit `d78b2a2622fd346ea738881ecff121eb708f90b9`; tests not yet executed. |
+| 2026-12-02 | Added focused Jest coverage for request identity and admin lookup. | Commit `21a7d021f6e4e2f6722c6360320b5906d6a376bd`; tests not yet executed. |
+| 2026-12-02 | Added an explicit invalid-Bearer rejection case. | Commit `cdd1cda3e6fc24ec91ac730a64740830f6fdeb91`; tests not yet executed. |
+| 2026-12-02 | Added stale-Bearer plus valid-cookie precedence coverage. | Commit `d78b2a2622fd346ea738881ecff121eb708f90b9`; tests not yet executed. |
 | 2026-12-02 | Enumerated the recursive branch tree and recorded test/CI inventory. | 122 test/spec files before adding the new identity test; no tracked CI workflow found in inspected paths. |
 | 2026-12-02 | Validated identity helper and branch build locally. | Initial focused Jest run: 10 tests passed; ESLint on both changed files exited cleanly; `npm run build` succeeded including Next.js TypeScript phase and 41/41 static pages. Build emitted one non-fatal Turbopack NFT tracing warning on the business-gate import chain. |
 
