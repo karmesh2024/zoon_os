@@ -184,6 +184,47 @@ The phase is not complete until evidence demonstrates:
 | 2026-12-03 | Re-ran repository-wide TypeScript validation after Phase 1B typing fixes. | `npx tsc --noEmit` reports the same four pre-existing errors in `src/tests/developer-workspace/canonical-component-lifecycle.test.ts` (lines 263, 280, 518, 527), previously reproduced on clean `main` baseline `4affe45`; no additional TypeScript errors observed. This is a non-clean repository-wide check, not a full TypeScript pass. |
 | 2026-12-03 | Re-ran the production build after Phase 1B implementation and regression fixes. | `npm run build` on Next.js 16.2.9 succeeded: compilation, Next.js TypeScript phase, page-data collection, 41/41 static pages, and optimization completed. One non-fatal Turbopack NFT-tracing warning remains in the business-gate import chain; no build failure was reported. |
 
+## 10.1 Phase 1C — Admin route classification (static review)
+
+The initial 31-file inventory was followed by a route-level static classification. This remains source inspection, not a runtime penetration test.
+
+### A. Platform administration and privileged operations
+
+The following route families expose platform configuration, privileged database access, knowledge management, storage, or agent/template mutation. Static review did not find a direct `getCurrentAdminId()` call in these route handlers:
+
+- Agent builder/config/store and agent knowledge/version/test routes.
+- Database catalog, saved connections, connector test, and database query routes.
+- Knowledge Vault documents, glossary, RAG, audit, scan, constitution, and agent summary routes.
+- Swarm template import/export and management, routing test, orchestration traces, and MTS demo.
+
+Several handlers directly use `supabaseServiceRole` or perform sensitive operations. A route prefix such as `/api/admin` is not an authorization mechanism. A shared Platform Admin guard is a likely fit for platform-only operations, subject to verifying actual UI/API consumers and intended operator roles before implementation.
+
+### B. Project-scoped routes are not automatically authenticated
+
+Static review found project-scoping helpers in:
+- `src/app/api/admin/agents/route.ts`
+- `src/app/api/admin/database/connections/route.ts`
+- `src/app/api/admin/swarm-templates/route.ts`
+
+These helpers filter or constrain project-owned records and prevent some cross-project mutations, but their presence alone does not establish a Supabase-verified caller identity or verified project membership. Review each route's full trust chain before accepting it as an authorization boundary.
+
+### C. Business Domain / Phase 2 actor authorization
+
+Static review identified client-controlled or default actor context patterns that require a separate tenant-actor authorization design:
+- `src/app/api/admin/phase2/semantic-memory/route.ts`: POST/PATCH consume `context.actor_role` supplied in the request body for `checkAuthority`; GET constructs a fixed `HR_MANAGER` actor context.
+- `src/app/api/admin/phase2/onboarding/route.ts`: accepts `actorId` / `actorRole` from the body and defaults the role to `HR_MANAGER`.
+- Other Phase 2 handlers accept tenant/business context and need review for authenticated actor binding, tenant membership, and authority checks.
+
+Do not replace these business roles with Platform Admin checks. The correct design is to derive actor identity from verified authentication, resolve tenant/company membership server-side, and derive the effective business role from trusted records before applying the existing authority rules.
+
+### D. Phase 1C implementation decision
+
+Use two distinct authorization layers:
+1. **Platform Admin authorization** for platform administration endpoints, backed by verified Supabase identity and an active admin record.
+2. **Tenant Actor authorization** for Business Domain endpoints, backed by verified identity, trusted tenant/company membership, and server-resolved business role.
+
+Before implementation, complete caller/consumer mapping and inspect any external deployment gateway or access restrictions. No code changes were made as part of this classification. Add regression tests for unauthenticated, authenticated non-admin, inactive admin, authorized platform admin, cross-project, and spoofed tenant-role cases as appropriate to each route family.
+
 ## 11. Operating rules for this branch
 
 - Keep all implementation commits on this branch.
@@ -202,3 +243,6 @@ The phase is not complete until evidence demonstrates:
 
 
 | 2026-12-03 | Completed initial static inventory of Admin API route handlers for Phase 1C. | Enumerated 31 `src/app/api/admin/**/route.ts` handlers. No direct `getCurrentAdminId()` use or tracked global Next.js `middleware.ts` / `proxy.ts` was found. Recorded a high-priority potential authorization gap for detailed route-by-route review; no route code changed and no runtime exploit was asserted. |
+
+
+| 2026-12-03 | Completed a second-pass static classification of the 31 Admin API route files. | Grouped platform-privileged routes, project-scoped routes, and Phase 2 tenant-actor routes. Recorded the distinction between project filtering and authenticated membership, and identified client-supplied/default business-role contexts for deeper review. No application code changed. |
