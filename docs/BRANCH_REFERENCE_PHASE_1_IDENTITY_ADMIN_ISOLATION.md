@@ -225,6 +225,49 @@ Use two distinct authorization layers:
 
 Before implementation, complete caller/consumer mapping and inspect any external deployment gateway or access restrictions. No code changes were made as part of this classification. Add regression tests for unauthenticated, authenticated non-admin, inactive admin, authorized platform admin, cross-project, and spoofed tenant-role cases as appropriate to each route family.
 
+
+## 10.2 Phase 1C — UI/API consumer mapping and second-pass findings
+
+This section records the consumer mapping performed against the branch tree and source files on 2026-12-03. It is a static repository review; it does not establish whether an external gateway, hosting control, or network restriction exists in the deployed environment.
+
+### A. Confirmed UI/API consumer paths
+
+- **Agent Builder:** `src/app/admin/agent-builder/page.tsx` renders `AgentBuilderChat`. `src/components/zoon-os/admin/AgentBuilderChat.tsx` calls `/api/admin/agent-builder` and `/api/admin/agents/[agentKey]/test`. `AgentBuilderWizardModal.tsx` calls agent knowledge, database connections/catalog/connector-test, agent config, knowledge upload, suggest, and avatar-upload endpoints. `AgentTestSandboxModal.tsx`, `AgentSystemConfig.tsx`, `DatabaseCatalogModal.tsx`, and `DatabaseConnectorsTab.tsx` add related calls to those route families.
+- **Knowledge Vault:** `src/app/admin/knowledge-vault/page.tsx` composes the Knowledge Vault components. Confirmed callers include `AgentSelector.tsx` (agent config), `KnowledgeAssetManager.tsx` (documents), `BusinessGlossaryEditor.tsx` (glossary), `KnowledgeChangeLog.tsx` (audit and scan), `RagSettingsPanel.tsx` (RAG), and `KnowledgeCards.tsx` (constitution).
+- **Routing Playground:** `src/app/admin/routing/page.tsx` calls `/api/admin/routing/test`.
+- **MTS Demo:** `src/app/admin/mts-demo/page.tsx` calls `/api/admin/mts-demo` for pipeline and execution requests.
+- **Agent Store:** `src/app/admin/agent-store/page.tsx` renders `AgentStoreView`; its complete route-consumer mapping remains open and must be finished before implementation decisions for the Agent Store route family.
+- **Agent versions:** `src/app/admin/agent-store/[key]/versions/page.tsx` calls the per-agent versions endpoint.
+
+The route consumers are browser-facing application code. Their existence does not prove that the corresponding server endpoints are protected. A client-side page or component is not an authorization boundary.
+
+### B. Second-pass route observations requiring priority review
+
+1. **Database query execution — high priority:** `src/app/api/admin/database/query/route.ts` accepts an optional caller-supplied `customUrl`, constructs a database adapter, and executes `executeReadOnly`. The inspected handler contains no visible Supabase identity or admin guard. The SELECT-only adapter restriction is a query-operation constraint, not caller authorization or tenant isolation. Validate the adapter's DSN restrictions, network egress behavior, connection allow-listing, and whether the endpoint is reachable outside a trusted operator boundary before classifying exploitability.
+2. **Avatar upload — high priority:** `src/app/api/admin/agent-builder/upload-avatar/route.ts` uses `supabaseServiceRole` to write to the public `zoon-media` bucket and returns a public URL. The inspected handler performs file-presence, MIME-prefix, and size checks, but no visible caller authentication or active-admin check. Review actual storage policy, content validation, rate limiting, and intended access model.
+3. **Knowledge Vault documents — high priority:** `src/app/api/admin/knowledge-vault/[agentKey]/documents/route.ts` uses `supabaseServiceRole` for document operations. The Knowledge Vault UI has confirmed callers, but the inspected route does not show an identity guard. Review all methods and ownership checks before choosing a shared guard.
+4. **Phase 2 onboarding actor identity:** `src/app/api/admin/phase2/onboarding/route.ts` accepts `actorId` and `actorRole` from the body and defaults them to `usr-admin-01` and `HR_MANAGER`. It currently constructs an in-memory onboarding event; the supplied actor values must not be treated as authenticated identity if this route is retained or expanded.
+5. **Phase 2 semantic memory actor authority:** `src/app/api/admin/phase2/semantic-memory/route.ts` GET constructs a fixed `HR_MANAGER` actor context, while POST/PATCH pass the body-provided `context.actor_role` into `checkAuthority`. This is a business-actor trust issue, distinct from Platform Admin authorization. Resolve actor identity, tenant/company membership, and effective business role on the server before relying on the authority check.
+6. **Project-scoped routes:** `agents`, `database/connections`, and `swarm-templates` use project-scope helpers. These helpers constrain records but do not by themselves prove authenticated identity or verified membership. Each method still needs an explicit authorization contract.
+
+### C. Shared UI and edge controls checked
+
+- The recursive branch tree contains 31 tracked Admin API route handlers.
+- No tracked root or `src/` Next.js `middleware.ts` / `proxy.ts` was found in the branch tree.
+- No `src/app/admin/layout.tsx` was found in the inspected tree; the inspected Admin pages render their feature components directly. This is not proof that an external gateway or hosting-level access control is absent.
+- The existing `getCurrentAdminId(request)` helper verifies Supabase identity and requires an active `admins` row. The existing `resolveTrustedActorScope` is designed around Developer project scope and currently maps an active admin to an admin-bypass scope; it should not be applied indiscriminately to tenant business roles or assumed to be a complete route guard without route-specific policy.
+
+### D. Safe implementation sequence
+
+1. Finish the remaining consumer map, including Agent Store and all route methods; inspect imported helpers and tests for every route family.
+2. Establish the intended operator and tenant actor for each endpoint. Separate platform administration, Developer project operations, tenant business workflows, and demo/test endpoints.
+3. Confirm deployment/network-level restrictions with the deployment configuration owner; repository inspection alone cannot settle this.
+4. Add route-level regression tests before code changes: unauthenticated, authenticated non-admin, inactive admin, active platform admin, cross-project request, and spoofed tenant actor/role as applicable.
+5. Implement a small cohesive route family at a time. Prefer a shared, server-side authorization primitive with explicit policy parameters; do not introduce a blanket guard that would break legitimate tenant workflows or demo behavior.
+6. Re-run focused Jest tests, lint on changed files, TypeScript baseline comparison, and production build as appropriate. Record actual local evidence; do not infer test results from static review.
+
+No application route code was changed during this second-pass review. No production, database, secret, or `main` branch changes were made.
+
 ## 11. Operating rules for this branch
 
 - Keep all implementation commits on this branch.
