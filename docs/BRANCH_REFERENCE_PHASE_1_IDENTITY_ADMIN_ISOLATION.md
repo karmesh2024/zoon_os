@@ -95,6 +95,7 @@ Repository inspection completed:
 - [x] Inspect available `package.json` scripts — no test script is defined; existing scripts are `dev`, `build`, `start`, and `lint`.
 - [x] Inspect Jest configuration — `jest.config.js` uses `ts-jest`, Node environment, and `**/*.test.ts`.
 - [x] Inventory tracked test/spec files and CI workflow paths.
+- [x] Enumerate 31 tracked Admin API route handlers on the branch and perform an initial static search for explicit active-admin checks and global Next.js middleware/proxy. No `getCurrentAdminId()` call or tracked `middleware.ts` / `proxy.ts` was found; detailed route-by-route review and validation of any external access layer remain open.
 - [x] Run focused identity tests: `npx jest --runInBand src/lib/auth/get-current-user.test.ts` — 1 suite passed; 11/11 tests passed.
 - [x] Run standalone TypeScript check on the branch and baseline: `npx tsc --noEmit` reports four TS errors in `src/tests/developer-workspace/canonical-component-lifecycle.test.ts` at lines 263, 280, 518, and 527. The exact same four errors were reproduced in a clean worktree of `origin/main` at base commit `4affe45b9cefd7a88f2b42e72b9c90c6c0eac94d`; they are confirmed pre-existing baseline errors and are not caused by this branch. No unrelated TypeScript fixes were included in Phase 1.
 - [x] Run ESLint on changed files: `npx eslint src/lib/auth/get-current-user.ts src/lib/auth/get-current-user.test.ts` — exited without diagnostics (success).
@@ -132,6 +133,7 @@ The identity-helper Jest suite has an earlier recorded pass of 11/11 and a lates
 7. **Organization/project relationship:** validate that a client-supplied organization identifier cannot be used to cross project boundaries.
 8. **Turbopack tracing warning:** the successful `next build` emitted a non-fatal NFT tracing warning involving the business-gate import chain and `next.config.ts`; investigate separately before treating deployment packaging as fully clean.
 9. **CI automation:** no tracked CI workflow was found in this branch tree; test automation remains a follow-up decision rather than an assumed capability.
+10. **Preliminary Admin API authorization gap:** static inspection of all 31 tracked `src/app/api/admin/**/route.ts` handlers found no direct `getCurrentAdminId()` usage and no tracked Next.js `middleware.ts` or `proxy.ts` enforcing a global API guard. Several handlers access privileged `supabaseServiceRole` data or perform sensitive mutations. This is a high-priority potential authorization gap, not yet a runtime-confirmed exploit: inspect each route's complete control flow, any imported custom guards, deployment/network-level access controls, and existing tests before deciding remediation. Do not assume an `/api/admin` URL prefix, project-scope helper, client-side page guard, or RLS protects a service-role query.
 
 Do not weaken fail-closed behavior to make a failing test pass. Resolve the underlying contract or configuration issue instead.
 
@@ -139,7 +141,7 @@ Do not weaken fail-closed behavior to make a failing test pass. Resolve the unde
 
 - [x] **1A — Identity contract:** implementation and focused local validation completed (11/11 Jest tests); broader review and compatibility checks remain part of phase closure.
 - [x] **1B — Functions GET isolation implementation and focused regression:** committed and locally tested (12/12 Jest tests). Reads are bound to trusted project scope, require verified developer membership for project-owned functions, and expose only explicitly marked system templates globally. Compatibility review and broader validation remain pending.
-- [ ] **1C — Admin API authorization:** inventory admin endpoints and existing guards before introducing or changing shared authorization logic.
+- [ ] **1C — Admin API authorization:** initial inventory of 31 `src/app/api/admin/**/route.ts` handlers completed. Static review did not find `getCurrentAdminId()` usage in those handlers or a tracked global `middleware.ts` / `proxy.ts`; detailed per-route authorization classification, external-edge assumptions, and safe remediation remain pending.
 - [ ] **1D — Regression tests:** extend and execute authentication, authorization, project-isolation, and admin-role tests.
 - [ ] **1E — Phase closure:** review final diff, evidence, unresolved risks, and acceptance criteria before proposing any merge.
 
@@ -197,3 +199,6 @@ The phase is not complete until evidence demonstrates:
 
 
 | 2026-12-03 | Executed combined Phase 1A identity and Phase 1B Functions regression tests. | Local Jest run: 2/2 suites passed, 23/23 tests passed, 0 snapshots; both focused suites passed together in one invocation. |
+
+
+| 2026-12-03 | Completed initial static inventory of Admin API route handlers for Phase 1C. | Enumerated 31 `src/app/api/admin/**/route.ts` handlers. No direct `getCurrentAdminId()` use or tracked global Next.js `middleware.ts` / `proxy.ts` was found. Recorded a high-priority potential authorization gap for detailed route-by-route review; no route code changed and no runtime exploit was asserted. |
