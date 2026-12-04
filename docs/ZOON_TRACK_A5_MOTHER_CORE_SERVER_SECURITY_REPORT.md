@@ -53,9 +53,15 @@ The current connected Supabase context is the existing Remony project, and the i
 
 Therefore, implementing new privileged APIs that merely check authenticated user or active-admin status would create a false security boundary. No such APIs were enabled in A5.
 
-## 5. Remaining risks / next gates
+## 5. Additional read-path review findings
 
-1. Mother Core read methods still query through the browser client and need a separate read authorization and data-exposure review.
+The Console's `refreshData()` invokes browser-side `listAll()` / `listActive()` methods for developers (including nested licenses and entitlements), releases, deployments, settlements, revocations, approvals, and signed artifacts, plus the event timeline. These methods issue broad table queries without an application-level operator check or explicit organization/project scope. Some methods convert database errors into empty arrays, which can make an authorization/configuration failure appear to be an empty dataset.
+
+The repository tree reviewed on this branch contains no dedicated Mother Core schema/migration artifact establishing the `mc_*` tables' RLS policies. The existing Business Domain schema is not evidence of safe Mother Core RLS. Consequently, whether the current anon-key reads are denied or over-broad cannot be proven from repository evidence alone. The read path must be treated as **unverified**, not assumed safe.
+
+## 6. Remaining risks / next gates
+
+1. Mother Core read methods still query through the browser client and need a separate read authorization and data-exposure review. Until the RLS policies are independently verified, do not expose this console to untrusted users.
 2. Define authoritative Mother Core operator identities and permission grants in the independent Zoon control plane.
 3. Define action-level permissions (at minimum: developer/licensing, artifact governance, approvals, deployment control, runtime ticket issuance, emergency revocation, releases, and settlements).
 4. Provision/configure the independent Zoon Supabase project before relying on any database-backed role or admin record.
@@ -64,7 +70,7 @@ Therefore, implementing new privileged APIs that merely check authenticated user
 7. Add route-level tests proving unauthenticated, non-admin, wrong-role, wrong-target, and database-error cases are denied.
 8. Revisit Mother Core read APIs and ensure sensitive tables are not exposed by broad browser-side queries.
 
-## 6. Explicit non-actions
+## 7. Explicit non-actions
 
 - No Supabase SQL, schema, RLS, migration, or data changes.
 - No project creation or environment-variable changes.
@@ -72,7 +78,7 @@ Therefore, implementing new privileged APIs that merely check authenticated user
 - No changes to `main`, the prior security branch, production, or deployment.
 - No merge or pull request creation.
 
-## 7. Acceptance status
+## 8. Acceptance status
 
 | Area | Status |
 |---|---|
@@ -83,6 +89,7 @@ Therefore, implementing new privileged APIs that merely check authenticated user
 | Local Jest/build | Not run |
 | CI verification | Not confirmed |
 | Server-side Mother Core APIs | Pending authoritative role model and independent Zoon backend |
+| Mother Core read-path / RLS verification | Not established from repository schema artifacts |
 | Mother Core read-path security | Pending separate review |
 
 **Conclusion:** A5 has established a protective boundary that prevents the reviewed Mother Core browser services from performing privileged writes. It has not yet delivered the final server-side API architecture. The next correct dependency is the independent Zoon control-plane identity and Mother Core permission model, not a permissive API shortcut.
