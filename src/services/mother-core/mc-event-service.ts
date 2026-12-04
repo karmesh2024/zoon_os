@@ -4,6 +4,7 @@
  * Append-only — لا يوجد UPDATE أو DELETE
  */
 
+import { assertMotherCoreServerMutation } from './mc-mutation-boundary';
 import { getMCClient } from './mc-supabase-client';
 
 export type MCEntityType =
@@ -35,6 +36,7 @@ export interface MCEvent {
  * يسجل حدثاً جديداً في سجل الأحداث غير القابل للتعديل
  */
 export async function logMCEvent(event: Omit<MCEvent, 'event_id' | 'created_at'>): Promise<void> {
+  assertMotherCoreServerMutation();
   const client = getMCClient();
   const { error } = await client
     .from('mc_event_timeline')
