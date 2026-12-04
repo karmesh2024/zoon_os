@@ -6,6 +6,7 @@ import { runtimeService } from './mc-runtime-service';
 import { revocationService } from './mc-revocation-service';
 import { releaseService } from './mc-release-service';
 import { settlementService } from './mc-settlement-service';
+import { logMCEvent } from './mc-event-service';
 
 jest.mock('./mc-supabase-client', () => ({
   getMCClient: jest.fn(() => {
@@ -14,6 +15,7 @@ jest.mock('./mc-supabase-client', () => ({
 }));
 
 const mutations: Array<[string, () => Promise<unknown>]> = [
+  ['event.logMCEvent', () => logMCEvent({ event_type: 'TEST', entity_type: 'DEVELOPER', entity_id: 'dev-x', summary: 'test' })],
   ['developer.register', () => developerService.register({ companyName: 'x', contactEmail: 'x@example.invalid', developerType: 'ACADEMIC', planType: 'COMMUNITY' })],
   ['developer.updateStatus', () => developerService.updateStatus('dev-x', 'SUSPENDED', 'test')],
   ['developer.updateLicenseStatus', () => developerService.updateLicenseStatus('lic-x', 'dev-x', 'SUSPENDED', 'test')],
