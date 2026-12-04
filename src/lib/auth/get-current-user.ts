@@ -2,7 +2,7 @@ import { NextRequest } from "next/server";
 import { createClient } from "@supabase/supabase-js";
 import { apiLogger } from "../logger-safe";
 import { getZoonPublicSupabaseConfig } from "@/lib/supabase/zoon-config";
-import { getSupabaseAdmin } from "@/lib/supabase/admin";
+import { getSupabaseAdmin } from "@/lib/supabase/zoon-admin";
 
 interface VerifiedAuthUser {
   id: string;
