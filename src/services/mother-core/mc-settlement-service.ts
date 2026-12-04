@@ -3,6 +3,7 @@
  * التسويات المالية التجارية بنسبة (80% للمطور / 20% لـ Zoon OS)
  */
 
+import { assertMotherCoreServerMutation } from './mc-mutation-boundary';
 import { getMCClient } from './mc-supabase-client';
 import { logMCEvent } from './mc-event-service';
 
@@ -50,6 +51,7 @@ export const settlementService = {
     billingPeriod: string;
     grossAmountSar: number;
   }): Promise<CommercialSettlement> {
+    assertMotherCoreServerMutation();
     const client = getMCClient();
     const settlementId = `set_${Date.now()}_${crypto.randomUUID().slice(0, 8)}`;
 
@@ -85,6 +87,7 @@ export const settlementService = {
   },
 
   async updateStatus(settlementId: string, status: SettlementStatus): Promise<void> {
+    assertMotherCoreServerMutation();
     const client = getMCClient();
     const settledAt = status === 'COMPLETED' ? new Date().toISOString() : null;
 
