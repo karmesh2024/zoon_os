@@ -3,6 +3,7 @@
  * إدارة Dual Approvals (Business Need + Connection Approvals)
  */
 
+import { assertMotherCoreServerMutation } from './mc-mutation-boundary';
 import { getMCClient } from './mc-supabase-client';
 import { logMCEvent } from './mc-event-service';
 
@@ -83,6 +84,7 @@ export const approvalService = {
     justification?: string;
     deploymentId?: string;
   }): Promise<BusinessNeedApproval> {
+    assertMotherCoreServerMutation();
     const client = getMCClient();
     const approvalId = `bn_${Date.now()}_${crypto.randomUUID().slice(0, 8)}`;
 
@@ -115,6 +117,7 @@ export const approvalService = {
   },
 
   async updateBusinessNeedStatus(approvalId: string, status: 'APPROVED' | 'REJECTED', actorId: string): Promise<void> {
+    assertMotherCoreServerMutation();
     const client = getMCClient();
     const approvedAt = status === 'APPROVED' ? new Date().toISOString() : null;
 
@@ -142,6 +145,7 @@ export const approvalService = {
     connectionType: ConnectionType;
     credentialReference?: string;
   }): Promise<ConnectionApproval> {
+    assertMotherCoreServerMutation();
     const client = getMCClient();
     const approvalId = `conn_${Date.now()}_${crypto.randomUUID().slice(0, 8)}`;
 
@@ -173,6 +177,7 @@ export const approvalService = {
   },
 
   async updateConnectionStatus(approvalId: string, status: 'APPROVED' | 'REJECTED' | 'REVOKED', actorId: string): Promise<void> {
+    assertMotherCoreServerMutation();
     const client = getMCClient();
     const approvedAt = status === 'APPROVED' ? new Date().toISOString() : null;
 
