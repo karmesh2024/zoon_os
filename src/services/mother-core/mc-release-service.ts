@@ -3,6 +3,7 @@
  * التعامل مع mc_product_releases (الإصدارات الرسمية للمنظومة)
  */
 
+import { assertMotherCoreServerMutation } from './mc-mutation-boundary';
 import { getMCClient } from './mc-supabase-client';
 import { logMCEvent } from './mc-event-service';
 
@@ -41,6 +42,7 @@ export const releaseService = {
     releaseNotes: string;
     isCurrentLts?: boolean;
   }): Promise<ProductRelease> {
+    assertMotherCoreServerMutation();
     const client = getMCClient();
     const releaseId = `rel_${Date.now()}_${crypto.randomUUID().slice(0, 8)}`;
 
@@ -73,6 +75,7 @@ export const releaseService = {
   },
 
   async updateGovernanceState(releaseId: string, state: ReleaseGovernanceState, reason: string): Promise<void> {
+    assertMotherCoreServerMutation();
     const client = getMCClient();
     const { error } = await client
       .from('mc_product_releases')
