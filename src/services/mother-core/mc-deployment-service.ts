@@ -3,7 +3,7 @@
  * إدارة عقد التشغيل الموزعة لدى العملاء (Fleet Management)
  */
 
-import { assertMotherCoreServerMutation } from './mc-mutation-boundary';
+import { assertMotherCoreServerRead, assertMotherCoreServerMutation } from './mc-mutation-boundary';
 import { getMCClient } from './mc-supabase-client';
 import { logMCEvent } from './mc-event-service';
 
@@ -30,6 +30,7 @@ export interface DeploymentNode {
 
 export const deploymentService = {
   async listAll(): Promise<DeploymentNode[]> {
+    assertMotherCoreServerRead();
     const client = getMCClient();
     const { data, error } = await client
       .from('mc_deployment_nodes')
