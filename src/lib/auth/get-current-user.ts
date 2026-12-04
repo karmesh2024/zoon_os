@@ -1,6 +1,8 @@
 import { NextRequest } from "next/server";
 import { createClient } from "@supabase/supabase-js";
 import { apiLogger } from "../logger-safe";
+import { getZoonPublicSupabaseConfig } from "@/lib/supabase/zoon-config";
+import { getSupabaseAdmin } from "@/lib/supabase/admin";
 
 interface VerifiedAuthUser {
   id: string;
@@ -81,40 +83,44 @@ function getCookieValues(cookieHeader: string): Map<string, string> {
   return values;
 }
 
+/**
+ * Reads only the cookie namespace belonging to the configured Zoon project.
+ * Generic legacy cookie names are intentionally not accepted: they could
+ * carry a session from Remony or another Supabase project.
+ */
 function getAccessTokenFromCookies(request: NextRequest): string | null {
+  let projectRef: string;
+  try {
+    const { url } = getZoonPublicSupabaseConfig();
+    projectRef = new URL(url).hostname.split(".")[0];
+  } catch {
+    return null;
+  }
+
   const cookies = getCookieValues(request.headers.get("cookie") || "");
-  const projectRef = process.env.NEXT_PUBLIC_SUPABASE_URL
-    ?.split("//")[1]
-    ?.split(".")[0];
+  const cookieName = `sb-${projectRef}-auth-token`;
+  const directValue = cookies.get(cookieName);
 
-  const candidateNames = [
-    ...(projectRef ? [`sb-${projectRef}-auth-token`] : []),
-    "sb-access-token",
-    "sb-auth-token",
-    "supabase.auth.token",
-  ];
+  if (directValue) {
+    const token = extractAccessToken(directValue);
+    if (token) return token;
+  }
 
-  for (const name of candidateNames) {
-    const directValue = cookies.get(name);
-    if (directValue) {
-      const token = extractAccessToken(directValue);
-      if (token) return token;
-    }
+  // Supabase SSR may split large session cookies into numbered chunks.
+  const chunks = [...cookies.entries()]
+    .filter(([name]) => name.startsWith(`${cookieName}.`))
+    .map(([name, value]) => ({
+      index: Number(name.slice(cookieName.length + 1)),
+      value,
+    }))
+    .filter((chunk) => Number.isInteger(chunk.index) && chunk.index >= 0)
+    .sort((a, b) => a.index - b.index);
 
-    // Supabase SSR may split large session cookies into numbered chunks.
-    const chunks = [...cookies.entries()]
-      .filter(([cookieName]) => cookieName.startsWith(`${name}.`))
-      .map(([cookieName, value]) => ({
-        index: Number(cookieName.slice(name.length + 1)),
-        value,
-      }))
-      .filter((chunk) => Number.isInteger(chunk.index) && chunk.index >= 0)
-      .sort((a, b) => a.index - b.index);
-
-    if (chunks.length > 0 && chunks.every((chunk, index) => chunk.index === index)) {
-      const token = extractAccessToken(chunks.map((chunk) => chunk.value).join(""));
-      if (token) return token;
-    }
+  if (
+    chunks.length > 0 &&
+    chunks.every((chunk, index) => chunk.index === index)
+  ) {
+    return extractAccessToken(chunks.map((chunk) => chunk.value).join(""));
   }
 
   return null;
@@ -127,9 +133,9 @@ async function verifyRequestUser(
   let token: string | null = null;
 
   if (authorization !== null) {
-    // An explicitly supplied but malformed/invalid Authorization header must
-    // not silently fall back to a different identity from browser cookies.
-    const match = authorization.match(/^\s*Bearer\s+(.+?)\s*$/i);
+    // A malformed or invalid explicit Authorization header must not fall back
+    // to a different identity from browser cookies.
+    const match = authorization.match(/^\\s*Bearer\\s+(.+?)\\s*$/i);
     if (!match) return null;
     token = match[1].trim();
   } else {
@@ -138,14 +144,17 @@ async function verifyRequestUser(
 
   if (!token || token === "null" || token === "undefined") return null;
 
-  const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
-  const anonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
-  if (!supabaseUrl || !anonKey) {
-    apiLogger.error("[auth] Supabase public authentication configuration is missing");
+  let config;
+  try {
+    config = getZoonPublicSupabaseConfig();
+  } catch (error) {
+    apiLogger.error("[auth] Zoon Supabase authentication configuration is missing", {
+      error,
+    });
     return null;
   }
 
-  const supabase = createClient(supabaseUrl, anonKey, {
+  const zoonAuthClient = createClient(config.url, config.anonKey, {
     auth: {
       persistSession: false,
       autoRefreshToken: false,
@@ -153,10 +162,10 @@ async function verifyRequestUser(
     },
   });
 
-  const { data, error } = await supabase.auth.getUser(token);
+  const { data, error } = await zoonAuthClient.auth.getUser(token);
   if (error || !data.user?.id) {
     if (error) {
-      apiLogger.warn("[auth] Supabase rejected the supplied access token", {
+      apiLogger.warn("[auth] Zoon Supabase rejected the supplied access token", {
         error: error.message,
       });
     }
@@ -173,7 +182,7 @@ function getVerifiedUser(
   if (cached) return cached;
 
   const verification = verifyRequestUser(request).catch((error) => {
-    apiLogger.error("[auth] Failed to verify request identity", { error });
+    apiLogger.error("[auth] Failed to verify Zoon request identity", { error });
     return null;
   });
 
@@ -182,8 +191,9 @@ function getVerifiedUser(
 }
 
 /**
- * Returns the authenticated Supabase user ID.
- * Identity is always verified by Supabase Auth; request headers are not identity claims.
+ * Returns the authenticated user ID from Zoon Supabase Auth only.
+ * Generic Supabase/Remony environment variables and legacy cookie names
+ * are deliberately ignored.
  */
 export async function getCurrentUserId(
   request: NextRequest
@@ -192,17 +202,14 @@ export async function getCurrentUserId(
     const user = await getVerifiedUser(request);
     return user?.id ?? null;
   } catch (error) {
-    apiLogger.error("[getCurrentUserId] Failed to resolve authenticated user", {
-      error,
-    });
+    apiLogger.error("[getCurrentUserId] Failed to resolve Zoon user", { error });
     return null;
   }
 }
 
 /**
- * Returns the active admin record ID for the already authenticated Supabase user.
- * The same verified identity is reused when this function follows getCurrentUserId
- * in the same request, avoiding a second Auth token verification.
+ * Resolves an active Zoon admin record for the already verified Zoon user.
+ * The lookup uses the server-only Zoon admin client, never generic credentials.
  */
 export async function getCurrentAdminId(
   request: NextRequest
@@ -211,40 +218,8 @@ export async function getCurrentAdminId(
     const user = await getVerifiedUser(request);
     if (!user) return null;
 
-    const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
-    const serviceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
-
-    if (!supabaseUrl) {
-      apiLogger.error("[getCurrentAdminId] Supabase URL is not configured");
-      return null;
-    }
-
-    const adminClient = serviceRoleKey
-      ? createClient(supabaseUrl, serviceRoleKey, {
-          auth: {
-            persistSession: false,
-            autoRefreshToken: false,
-            detectSessionInUrl: false,
-          },
-        })
-      : createClient(
-          supabaseUrl,
-          process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,
-          {
-            auth: {
-              persistSession: false,
-              autoRefreshToken: false,
-              detectSessionInUrl: false,
-            },
-            global: {
-              headers: {
-                Authorization: `Bearer ${extractRequestToken(request)}`,
-              },
-            },
-          }
-        );
-
-    const { data: adminData, error } = await adminClient
+    const adminClient = getSupabaseAdmin();
+    const { data, error } = await adminClient
       .from("admins")
       .select("id")
       .eq("user_id", user.id)
@@ -252,26 +227,17 @@ export async function getCurrentAdminId(
       .maybeSingle();
 
     if (error) {
-      apiLogger.warn("[getCurrentAdminId] Unable to verify active admin record", {
+      apiLogger.warn("[getCurrentAdminId] Unable to verify active Zoon admin record", {
         error: error.message,
       });
       return null;
     }
 
-    return adminData?.id ?? null;
+    return data?.id ?? null;
   } catch (error) {
-    apiLogger.error("[getCurrentAdminId] Failed to resolve active admin record", {
+    apiLogger.error("[getCurrentAdminId] Failed to resolve Zoon admin record", {
       error,
     });
     return null;
   }
-}
-
-function extractRequestToken(request: NextRequest): string {
-  const authorization = request.headers.get("authorization");
-  if (authorization) {
-    const match = authorization.match(/^\s*Bearer\s+(.+?)\s*$/i);
-    return match?.[1]?.trim() || "";
-  }
-  return getAccessTokenFromCookies(request) || "";
 }
