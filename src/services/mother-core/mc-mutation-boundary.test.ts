@@ -6,7 +6,7 @@ import { runtimeService } from './mc-runtime-service';
 import { revocationService } from './mc-revocation-service';
 import { releaseService } from './mc-release-service';
 import { settlementService } from './mc-settlement-service';
-import { logMCEvent } from './mc-event-service';
+import { logMCEvent, getMCTimeline } from './mc-event-service';
 
 jest.mock('./mc-supabase-client', () => ({
   getMCClient: jest.fn(() => {
@@ -15,6 +15,18 @@ jest.mock('./mc-supabase-client', () => ({
 }));
 
 const mutations: Array<[string, () => Promise<unknown>]> = [
+  ['developer.listAll', () => developerService.listAll()],
+  ['developer.getById', () => developerService.getById('dev-x')],
+  ['approval.listPendingBusinessNeeds', () => approvalService.listPendingBusinessNeeds()],
+  ['approval.listPendingConnections', () => approvalService.listPendingConnections()],
+  ['approval.getPendingInboxCount', () => approvalService.getPendingInboxCount()],
+  ['artifact.listAll', () => artifactService.listAll()],
+  ['deployment.listAll', () => deploymentService.listAll()],
+  ['runtime.listTickets', () => runtimeService.listTickets()],
+  ['revocation.listActive', () => revocationService.listActive()],
+  ['release.listAll', () => releaseService.listAll()],
+  ['settlement.listAll', () => settlementService.listAll()],
+  ['event.getMCTimeline', () => getMCTimeline()],
   ['event.logMCEvent', () => logMCEvent({ event_type: 'TEST', entity_type: 'DEVELOPER', entity_id: 'dev-x', summary: 'test' })],
   ['developer.register', () => developerService.register({ companyName: 'x', contactEmail: 'x@example.invalid', developerType: 'ACADEMIC', planType: 'COMMUNITY' })],
   ['developer.updateStatus', () => developerService.updateStatus('dev-x', 'SUSPENDED', 'test')],
