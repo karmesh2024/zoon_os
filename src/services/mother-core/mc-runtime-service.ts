@@ -3,7 +3,7 @@
  * تقييم السياسات الصارمة وإصدار تذاكر التشغيل الموقعة (Runtime Tickets)
  */
 
-import { assertMotherCoreServerMutation } from './mc-mutation-boundary';
+import { assertMotherCoreServerRead, assertMotherCoreServerMutation } from './mc-mutation-boundary';
 import { getMCClient } from './mc-supabase-client';
 import { logMCEvent } from './mc-event-service';
 import { FeatureKey } from './mc-developer-service';
@@ -30,6 +30,7 @@ export interface RuntimeTicket {
 
 export const runtimeService = {
   async listTickets(limit = 50): Promise<RuntimeTicket[]> {
+    assertMotherCoreServerRead();
     const client = getMCClient();
     const { data, error } = await client
       .from('mc_runtime_tickets')
