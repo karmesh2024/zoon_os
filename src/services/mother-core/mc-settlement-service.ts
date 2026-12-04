@@ -3,7 +3,7 @@
  * التسويات المالية التجارية بنسبة (80% للمطور / 20% لـ Zoon OS)
  */
 
-import { assertMotherCoreServerMutation } from './mc-mutation-boundary';
+import { assertMotherCoreServerRead, assertMotherCoreServerMutation } from './mc-mutation-boundary';
 import { getMCClient } from './mc-supabase-client';
 import { logMCEvent } from './mc-event-service';
 
@@ -27,6 +27,7 @@ export interface CommercialSettlement {
 
 export const settlementService = {
   async listAll(): Promise<CommercialSettlement[]> {
+    assertMotherCoreServerRead();
     const client = getMCClient();
     const { data, error } = await client
       .from('mc_settlements')
