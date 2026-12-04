@@ -26,6 +26,17 @@ export async function GET(req: NextRequest) {
     }
 
     const scope = actorResult.scope;
+    if (
+      scope.projectId &&
+      scope.projectId !== 'SYSTEM_GLOBAL' &&
+      !/^[A-Za-z0-9_-]+$/.test(scope.projectId)
+    ) {
+      return NextResponse.json(
+        { error: 'معرف المشروع غير صالح.', code: 'INVALID_PROJECT_SCOPE' },
+        { status: 400 }
+      );
+    }
+
     const client = getSupabaseAdmin();
     let query = client
       .from('zoon_agents')
