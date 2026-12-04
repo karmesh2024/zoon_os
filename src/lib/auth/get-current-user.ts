@@ -135,7 +135,7 @@ async function verifyRequestUser(
   if (authorization !== null) {
     // A malformed or invalid explicit Authorization header must not fall back
     // to a different identity from browser cookies.
-    const match = authorization.match(/^\\s*Bearer\\s+(.+?)\\s*$/i);
+    const match = authorization.match(/^\s*Bearer\s+(.+?)\s*$/i);
     if (!match) return null;
     token = match[1].trim();
   } else {
