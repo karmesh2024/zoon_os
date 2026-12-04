@@ -1,47 +1,36 @@
 /**
- * Mother Core — Supabase Client
- * يستخدم Singleton Client لـ Client & Server Components
- * أمان كامل متوافق مع Turbopack والمتصفح و Node/Jest CLI.
+ * Mother Core — browser-safe Supabase client.
+ *
+ * This client intentionally uses only Zoon's public anon credentials.
+ * Privileged operations must be moved behind authenticated server APIs;
+ * a service-role key must never be bundled into a client-consumable module.
  */
+import { createClient, SupabaseClient } from "@supabase/supabase-js";
+import { getZoonPublicSupabaseConfig } from "@/lib/supabase/zoon-config";
 
-import { createClient, SupabaseClient } from '@supabase/supabase-js';
+let client: SupabaseClient | null = null;
 
-// Safe environment loading for Node.js / Jest CLI environments only (prevents Turbopack/Browser crashes)
-if (typeof window === 'undefined') {
-  try {
-    // eslint-disable-next-line @typescript-eslint/no-require-imports
-    const dotenv = require('dotenv');
-    // eslint-disable-next-line @typescript-eslint/no-require-imports
-    const path = require('path');
-    if (dotenv && typeof dotenv.config === 'function' && path) {
-      dotenv.config({ path: path.resolve(process.cwd(), '.env.local') });
-    }
-  } catch {
-    // Browser bundle fallback silently ignores Node-only imports
-  }
-}
-
-let _client: SupabaseClient | null = null;
-
-/**
- * Singleton Client لـ Mother Core Console
- */
 export function getMCClient(): SupabaseClient {
-  if (_client) return _client;
-  const url =
-    process.env.NEXT_PUBLIC_SUPABASE_URL ||
-    process.env.ZOON_SUPABASE_URL ||
-    'https://yytjguijpbahrltqjdks.supabase.co';
-  const key =
-    process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY ||
-    process.env.ZOON_SUPABASE_SERVICE_ROLE_KEY ||
-    'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Inl5dGpndWlqcGJhaHJsdHFqZGtzIiwicm9sZSI6ImFub24iLCJpYXQiOjE3MTk3NjUxNzYsImV4cCI6MjAzNTM0MTE3Nn0.TcI0xpwyVzppPjwjMHdqEKVibHji_nJMSiMB66oFlA0';
+  if (typeof window === "undefined") {
+    // This service is currently imported by client components. Keep it
+    // restricted to public credentials even when invoked during SSR.
+  }
 
-  _client = createClient(url, key, {
+  if (client) return client;
+
+  const { url, anonKey } = getZoonPublicSupabaseConfig();
+  client = createClient(url, anonKey, {
     auth: {
       persistSession: false,
       autoRefreshToken: false,
+      detectSessionInUrl: false,
     },
   });
-  return _client;
+
+  return client;
+}
+
+/** Test-only reset hook; does not expose credentials. */
+export function resetMCClientForTests(): void {
+  client = null;
 }
