@@ -4,7 +4,7 @@
  * Append-only — لا يوجد UPDATE أو DELETE
  */
 
-import { assertMotherCoreServerMutation } from './mc-mutation-boundary';
+import { assertMotherCoreServerMutation, assertMotherCoreServerRead } from './mc-mutation-boundary';
 import { getMCClient } from './mc-supabase-client';
 
 export type MCEntityType =
@@ -64,6 +64,7 @@ export async function getMCTimeline(
   entityType?: MCEntityType,
   entityId?: string
 ): Promise<MCEvent[]> {
+  assertMotherCoreServerRead();
   const client = getMCClient();
 
   let query = client
