@@ -37,11 +37,17 @@ Added the guard to all 19 identified mutating methods across:
 
 Also guarded `logMCEvent` in `mc-event-service.ts`, so the browser service cannot append events with a forged/default actor.
 
+### Read-path containment added during follow-up
+
+A second review found that `MotherCoreConsole.refreshData()` concurrently loaded developer/license/entitlement data, releases, deployments, settlements, active revocations, the event timeline, approval inboxes, and signed artifacts directly from the browser. No repository-side Mother Core RLS schema artifact was found to prove those reads are properly scoped. Therefore, the same fail-closed boundary was extended to the 12 read entry points used by the Console and its service layer: developer list/detail, approval pending lists/count, artifact list, deployment list, runtime ticket list, revocation list, release list, settlement list, and event timeline. The Console now displays an explicit Arabic warning toast when the protected refresh fails instead of silently leaving the operator with an apparently empty dashboard.
+
+This intentionally makes the legacy browser-based Mother Core dashboard data unavailable until authenticated server-side read APIs and verified RLS/data-scope controls are implemented. It is a temporary security containment measure, not the target user experience.
+
 Read methods remain unchanged for now. This is containment, not a completed server-side migration.
 
 ## 3. Tests added
 
-Added `src/services/mother-core/mc-mutation-boundary.test.ts` covering all 20 guarded operations. The Supabase client mock throws if reached; each operation is expected to reject with `MOTHER_CORE_SERVER_AUTHORITY_REQUIRED`.
+Added `src/services/mother-core/mc-mutation-boundary.test.ts` covering 32 guarded operations (20 writes/audit append and 12 read entry points). The Supabase client mock throws if reached; each operation is expected to reject with `MOTHER_CORE_SERVER_AUTHORITY_REQUIRED`.
 
 **Execution status:** tests were added but have not been run in a local environment. No CI result has been verified. Do not interpret test presence as a passing test run.
 
@@ -84,6 +90,8 @@ The repository tree reviewed on this branch contains no dedicated Mother Core sc
 |---|---|
 | Inventory of critical client mutations | Completed for the Mother Core service files reviewed |
 | Browser-side mutation fail-closed boundary | Implemented |
+| Browser-side read fail-closed boundary | Implemented |
+| Console warning on protected read failure | Implemented |
 | Audit timeline browser-write boundary | Implemented |
 | Guard tests authored | 20 operation cases |
 | Local Jest/build | Not run |
