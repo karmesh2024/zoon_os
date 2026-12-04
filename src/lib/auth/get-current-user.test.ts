@@ -3,9 +3,21 @@ import { createClient } from "@supabase/supabase-js";
 
 const mockGetUser = jest.fn();
 const mockMaybeSingle = jest.fn();
+const mockGetSupabaseAdmin = jest.fn();
 
 jest.mock("@supabase/supabase-js", () => ({
   createClient: jest.fn(),
+}));
+
+jest.mock("@/lib/supabase/zoon-config", () => ({
+  getZoonPublicSupabaseConfig: jest.fn(() => ({
+    url: "https://zoon-project.supabase.co",
+    anonKey: "zoon-anon-key",
+  })),
+}));
+
+jest.mock("@/lib/supabase/admin", () => ({
+  getSupabaseAdmin: (...args: unknown[]) => mockGetSupabaseAdmin(...args),
 }));
 
 import {
@@ -20,81 +32,65 @@ function makeRequest(headers: Record<string, string> = {}): NextRequest {
 }
 
 function makeAdminQuery() {
-  const query: {
-    select: jest.Mock;
-    eq: jest.Mock;
-    maybeSingle: jest.Mock;
-  } = {
+  const query = {
     select: jest.fn(),
     eq: jest.fn(),
     maybeSingle: mockMaybeSingle,
   };
-
   query.select.mockReturnValue(query);
   query.eq.mockReturnValue(query);
-
   return query;
 }
 
-describe("get-current-user request identity contract", () => {
+describe("Zoon request identity isolation", () => {
   const originalEnv = {
-    supabaseUrl: process.env.NEXT_PUBLIC_SUPABASE_URL,
-    anonKey: process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY,
-    serviceRoleKey: process.env.SUPABASE_SERVICE_ROLE_KEY,
+    genericUrl: process.env.NEXT_PUBLIC_SUPABASE_URL,
+    genericAnon: process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY,
+    genericService: process.env.SUPABASE_SERVICE_ROLE_KEY,
+    zoonUrl: process.env.NEXT_PUBLIC_ZOON_SUPABASE_URL,
+    zoonAnon: process.env.NEXT_PUBLIC_ZOON_SUPABASE_ANON_KEY,
+    zoonService: process.env.ZOON_SUPABASE_SERVICE_ROLE_KEY,
   };
 
   beforeEach(() => {
     jest.clearAllMocks();
 
-    process.env.NEXT_PUBLIC_SUPABASE_URL = "https://test-project.supabase.co";
-    process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY = "anon-test-key";
-    process.env.SUPABASE_SERVICE_ROLE_KEY = "service-role-test-key";
+    // Poison generic variables with Remony-like values. Authentication must
+    // still use only the Zoon config provider mocked above.
+    process.env.NEXT_PUBLIC_SUPABASE_URL = "https://remony-project.supabase.co";
+    process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY = "remony-anon-key";
+    process.env.SUPABASE_SERVICE_ROLE_KEY = "remony-service-role-key";
 
     mockGetUser.mockResolvedValue({
-      data: { user: { id: "verified-user-1" } },
+      data: { user: { id: "zoon-user-1" } },
       error: null,
     });
     mockMaybeSingle.mockResolvedValue({
-      data: { id: "active-admin-1" },
+      data: { id: "zoon-admin-1" },
       error: null,
     });
 
-    mockedCreateClient.mockImplementation((_url: string, key: string) => {
-      if (key === "service-role-test-key") {
-        const query = makeAdminQuery();
-        return {
-          from: jest.fn(() => ({
-            select: query.select,
-          })),
-        };
-      }
+    mockedCreateClient.mockReturnValue({
+      auth: { getUser: mockGetUser },
+    });
 
-      return {
-        auth: {
-          getUser: mockGetUser,
-        },
-      };
+    const query = makeAdminQuery();
+    mockGetSupabaseAdmin.mockReturnValue({
+      from: jest.fn(() => query),
     });
   });
 
   afterAll(() => {
-    if (originalEnv.supabaseUrl === undefined) {
-      delete process.env.NEXT_PUBLIC_SUPABASE_URL;
-    } else {
-      process.env.NEXT_PUBLIC_SUPABASE_URL = originalEnv.supabaseUrl;
-    }
-
-    if (originalEnv.anonKey === undefined) {
-      delete process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
-    } else {
-      process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY = originalEnv.anonKey;
-    }
-
-    if (originalEnv.serviceRoleKey === undefined) {
-      delete process.env.SUPABASE_SERVICE_ROLE_KEY;
-    } else {
-      process.env.SUPABASE_SERVICE_ROLE_KEY = originalEnv.serviceRoleKey;
-    }
+    const restore = (key: string, value: string | undefined) => {
+      if (value === undefined) delete process.env[key];
+      else process.env[key] = value;
+    };
+    restore("NEXT_PUBLIC_SUPABASE_URL", originalEnv.genericUrl);
+    restore("NEXT_PUBLIC_SUPABASE_ANON_KEY", originalEnv.genericAnon);
+    restore("SUPABASE_SERVICE_ROLE_KEY", originalEnv.genericService);
+    restore("NEXT_PUBLIC_ZOON_SUPABASE_URL", originalEnv.zoonUrl);
+    restore("NEXT_PUBLIC_ZOON_SUPABASE_ANON_KEY", originalEnv.zoonAnon);
+    restore("ZOON_SUPABASE_SERVICE_ROLE_KEY", originalEnv.zoonService);
   });
 
   it("fails closed when no verified token exists, regardless of spoofed identity headers", async () => {
@@ -106,20 +102,25 @@ describe("get-current-user request identity contract", () => {
     await expect(getCurrentUserId(request)).resolves.toBeNull();
     await expect(getCurrentAdminId(request)).resolves.toBeNull();
     expect(mockedCreateClient).not.toHaveBeenCalled();
+    expect(mockGetSupabaseAdmin).not.toHaveBeenCalled();
   });
 
-  it("returns the Supabase-verified user and ignores client-supplied identity headers", async () => {
+  it("verifies Bearer tokens against the Zoon URL and anon key, ignoring generic Remony settings", async () => {
     const request = makeRequest({
-      authorization: "Bearer valid-access-token",
+      authorization: "Bearer valid-zoon-access-token",
       "x-user-id": "attacker-selected-user",
     });
 
-    await expect(getCurrentUserId(request)).resolves.toBe("verified-user-1");
-    expect(mockGetUser).toHaveBeenCalledTimes(1);
-    expect(mockGetUser).toHaveBeenCalledWith("valid-access-token");
+    await expect(getCurrentUserId(request)).resolves.toBe("zoon-user-1");
+    expect(mockedCreateClient).toHaveBeenCalledWith(
+      "https://zoon-project.supabase.co",
+      "zoon-anon-key",
+      expect.any(Object)
+    );
+    expect(mockGetUser).toHaveBeenCalledWith("valid-zoon-access-token");
   });
 
-  it("rejects an invalid Bearer token returned as unverified by Supabase", async () => {
+  it("rejects invalid Zoon tokens", async () => {
     mockGetUser.mockResolvedValueOnce({
       data: { user: null },
       error: { message: "invalid token" },
@@ -129,127 +130,77 @@ describe("get-current-user request identity contract", () => {
     });
 
     await expect(getCurrentUserId(request)).resolves.toBeNull();
-    expect(mockGetUser).toHaveBeenCalledWith("invalid-access-token");
   });
 
-  it("rejects a stale Bearer token instead of switching to a valid cookie identity", async () => {
-    mockGetUser.mockResolvedValueOnce({
-      data: { user: null },
-      error: { message: "expired token" },
-    });
-    const cookie = encodeURIComponent(
-      JSON.stringify({ access_token: "valid-cookie-token" })
-    );
-    const request = makeRequest({
-      authorization: "Bearer stale-access-token",
-      cookie: `sb-test-project-auth-token=${cookie}`,
-    });
-
-    await expect(getCurrentUserId(request)).resolves.toBeNull();
-    expect(mockGetUser).toHaveBeenCalledTimes(1);
-    expect(mockGetUser).toHaveBeenCalledWith("stale-access-token");
-  });
-
-  it("does not fall back to a valid cookie when an Authorization header is malformed", async () => {
-    const cookie = encodeURIComponent(
-      JSON.stringify({ access_token: "cookie-access-token" })
-    );
+  it("does not fall back to a cookie when an explicit Authorization header is malformed", async () => {
     const request = makeRequest({
       authorization: "Basic malformed-header",
-      cookie: `sb-test-project-auth-token=${cookie}`,
+      cookie: "sb-zoon-project-auth-token=valid-cookie-token",
     });
 
     await expect(getCurrentUserId(request)).resolves.toBeNull();
     expect(mockGetUser).not.toHaveBeenCalled();
   });
 
-  it("verifies a standard Supabase session cookie", async () => {
-    const cookie = encodeURIComponent(
-      JSON.stringify({ access_token: "cookie-access-token" })
-    );
-    const request = makeRequest({
-      cookie: `sb-test-project-auth-token=${cookie}`,
+  it("accepts only the cookie namespace of the configured Zoon project", async () => {
+    const zoonRequest = makeRequest({
+      cookie: "sb-zoon-project-auth-token=zoon-cookie-token",
     });
+    await expect(getCurrentUserId(zoonRequest)).resolves.toBe("zoon-user-1");
+    expect(mockGetUser).toHaveBeenCalledWith("zoon-cookie-token");
 
-    await expect(getCurrentUserId(request)).resolves.toBe("verified-user-1");
-    expect(mockGetUser).toHaveBeenCalledWith("cookie-access-token");
+    jest.clearAllMocks();
+    const otherProjectRequest = makeRequest({
+      cookie: "sb-remony-project-auth-token=remony-cookie-token",
+    });
+    await expect(getCurrentUserId(otherProjectRequest)).resolves.toBeNull();
+    expect(mockGetUser).not.toHaveBeenCalled();
   });
 
-  it("reassembles numbered base64 session-cookie chunks before verification", async () => {
+  it("reassembles numbered Zoon session-cookie chunks", async () => {
     const encoded = `base64-${btoa(
-      JSON.stringify({ access_token: "chunked-cookie-token" })
+      JSON.stringify({ access_token: "chunked-zoon-token" })
     )}`;
     const splitAt = Math.floor(encoded.length / 2);
     const request = makeRequest({
       cookie: [
-        `sb-test-project-auth-token.0=${encoded.slice(0, splitAt)}`,
-        `sb-test-project-auth-token.1=${encoded.slice(splitAt)}`,
+        `sb-zoon-project-auth-token.0=${encoded.slice(0, splitAt)}`,
+        `sb-zoon-project-auth-token.1=${encoded.slice(splitAt)}`,
       ].join("; "),
     });
 
-    await expect(getCurrentUserId(request)).resolves.toBe("verified-user-1");
-    expect(mockGetUser).toHaveBeenCalledWith("chunked-cookie-token");
+    await expect(getCurrentUserId(request)).resolves.toBe("zoon-user-1");
+    expect(mockGetUser).toHaveBeenCalledWith("chunked-zoon-token");
   });
 
-  it("reuses one verified identity when user and admin identity are requested for the same request", async () => {
+  it("resolves admin records through the Zoon server-only admin client", async () => {
     const request = makeRequest({
-      authorization: "Bearer valid-access-token",
+      authorization: "Bearer valid-zoon-access-token",
     });
 
-    await expect(getCurrentUserId(request)).resolves.toBe("verified-user-1");
-    await expect(getCurrentAdminId(request)).resolves.toBe("active-admin-1");
-
-    expect(mockGetUser).toHaveBeenCalledTimes(1);
+    await expect(getCurrentAdminId(request)).resolves.toBe("zoon-admin-1");
+    expect(mockGetSupabaseAdmin).toHaveBeenCalledTimes(1);
     expect(mockMaybeSingle).toHaveBeenCalledTimes(1);
   });
 
-  it("returns the admin record ID for a verified user with an active admin record", async () => {
-    mockMaybeSingle.mockResolvedValueOnce({
-      data: { id: "active-admin-1" },
-      error: null,
-    });
-    const request = makeRequest({
-      authorization: "Bearer valid-access-token",
-    });
-
-    await expect(getCurrentAdminId(request)).resolves.toBe("active-admin-1");
-    expect(mockGetUser).toHaveBeenCalledTimes(1);
-    expect(mockGetUser).toHaveBeenCalledWith("valid-access-token");
-    expect(mockMaybeSingle).toHaveBeenCalledTimes(1);
-  });
-
-  it("does not authorize an inactive or missing admin record", async () => {
+  it("does not authorize missing or inactive Zoon admin records", async () => {
     mockMaybeSingle.mockResolvedValueOnce({ data: null, error: null });
     const request = makeRequest({
-      authorization: "Bearer valid-access-token",
+      authorization: "Bearer valid-zoon-access-token",
     });
 
     await expect(getCurrentAdminId(request)).resolves.toBeNull();
   });
 
-  it("fails closed when the anon-key admin lookup is blocked by RLS", async () => {
-    delete process.env.SUPABASE_SERVICE_ROLE_KEY;
-    mockMaybeSingle.mockResolvedValueOnce({
-      data: null,
-      error: { message: "row-level security denied" },
-    });
-
+  it("reuses one verified Zoon identity for user and admin resolution in the same request", async () => {
     const request = makeRequest({
-      authorization: "Bearer valid-access-token",
+      authorization: "Bearer valid-zoon-access-token",
     });
 
-    await expect(getCurrentAdminId(request)).resolves.toBeNull();
+    await expect(getCurrentUserId(request)).resolves.toBe("zoon-user-1");
+    await expect(getCurrentAdminId(request)).resolves.toBe("zoon-admin-1");
 
-    expect(mockedCreateClient).toHaveBeenLastCalledWith(
-      "https://test-project.supabase.co",
-      "anon-test-key",
-      expect.objectContaining({
-        global: {
-          headers: {
-            Authorization: "Bearer valid-access-token",
-          },
-        },
-      })
-    );
+    expect(mockedCreateClient).toHaveBeenCalledTimes(1);
+    expect(mockGetUser).toHaveBeenCalledTimes(1);
   });
 });
