@@ -1,10 +1,8 @@
 import { NextRequest } from 'next/server';
 
 const mockResolveScope = jest.fn();
-const mockOr = jest.fn();
-const mockEq = jest.fn();
-const mockOrder = jest.fn();
 const mockFrom = jest.fn();
+let mockQuery: any;
 
 jest.mock('@/domains/developer-platform/trusted-actor-context', () => ({
   resolveTrustedActorScope: (...args: unknown[]) => mockResolveScope(...args),
@@ -36,9 +34,7 @@ function makeQuery(data: unknown[] = []) {
     eq: jest.fn(() => query),
     then: (resolve: (value: unknown) => void) => resolve({ data, error: null }),
   };
-  mockOrder.mockImplementation(() => query);
-  mockOr.mockImplementation(() => query);
-  mockEq.mockImplementation(() => query);
+  mockQuery = query;
   return query;
 }
 
@@ -74,7 +70,7 @@ describe('A4: Zoon Agents API security boundary', () => {
 
     expect(response.status).toBe(200);
     expect(mockFrom).toHaveBeenCalledWith('zoon_agents');
-    expect(mockOr).toHaveBeenCalledWith('project_id.eq.project-a,is_system.eq.true');
+    expect(mockQuery.or).toHaveBeenCalledWith('project_id.eq.project-a,is_system.eq.true');
   });
 
   it('returns only system catalog when project context is merely declared', async () => {
@@ -88,8 +84,8 @@ describe('A4: Zoon Agents API security boundary', () => {
     }));
 
     expect(response.status).toBe(200);
-    expect(mockEq).toHaveBeenCalledWith('is_system', true);
-    expect(mockOr).not.toHaveBeenCalled();
+    expect(mockQuery.eq).toHaveBeenCalledWith('is_system', true);
+    expect(mockQuery.or).not.toHaveBeenCalled();
   });
 
   it('does not create or upsert agents before canonical membership is ready', async () => {
