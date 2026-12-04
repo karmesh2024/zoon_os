@@ -12,7 +12,7 @@
  *   mc_event_timeline (كل حدث يُسجَّل)
  */
 
-import { assertMotherCoreServerMutation } from './mc-mutation-boundary';
+import { assertMotherCoreServerRead, assertMotherCoreServerMutation } from './mc-mutation-boundary';
 import { getMCClient } from './mc-supabase-client';
 import { logMCEvent } from './mc-event-service';
 
@@ -104,6 +104,7 @@ export const developerService = {
    * جلب كل المطورين مع تراخيصهم واستحقاقاتهم
    */
   async listAll(): Promise<DeveloperCompany[]> {
+    assertMotherCoreServerRead();
     const client = getMCClient();
     const { data, error } = await client
       .from('mc_developer_companies')
@@ -127,6 +128,7 @@ export const developerService = {
    * جلب مطور واحد بالتفصيل الكامل
    */
   async getById(developerId: string): Promise<DeveloperCompany | null> {
+    assertMotherCoreServerRead();
     const client = getMCClient();
     const { data, error } = await client
       .from('mc_developer_companies')
