@@ -17,7 +17,7 @@
 
 import { NextRequest } from 'next/server';
 import { getCurrentUserId, getCurrentAdminId } from '@/lib/auth/get-current-user';
-import { getSupabaseAdmin } from '@/lib/supabase/admin';
+import { getSupabaseAdmin } from '@/lib/supabase/zoon-admin';
 
 export type UserRole = 'OWNER' | 'ADMIN' | 'DEVELOPER';
 
