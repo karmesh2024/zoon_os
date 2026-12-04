@@ -181,3 +181,76 @@ A failed server request must render an unavailable/error state, not an empty lis
 **Tests/build: not run.**
 
 Next recommended track: **A12 — Mother Core Screen-to-API-to-Entity Traceability**, expanding the existing 11-center/32-sub-tab map into a callback-level contract and explicitly identifying screens that are still static, simulated, unavailable, or not yet connected.
+
+
+---
+
+## 10. Additional implementation surfaces inspected in A11 follow-up
+
+The following files were inspected after the initial inventory draft:
+
+- `src/core/mother-core/sovereign-repository-service.ts`
+- `src/core/mother-core/sovereign-distribution-service.ts`
+- `src/core/mother-core/signed-entitlement-token-service.ts`
+- `src/domains/mother-core/FieldPilotHarness.tsx`
+
+### Additional local stores
+
+`sovereign-repository-service.ts` defines independent static in-memory stores:
+- `MotherCoreSovereignStore`: companies, identities, developer licenses/entitlements, products/releases, artifact licenses, customer organizations, deployment authorities, artifact registry, client entitlement tokens, signed CRLs, telemetry events, and deployment bindings.
+- `DeveloperWorkspaceStore`: developer drafts in a Map.
+- `BusinessDomainStore`: business requirements/domain intents in a Map.
+- `ConnectIntegrationStore`: connection metadata in a Map with schema validation for vault-reference isolation.
+
+These are separate stores, not aliases for `MotherCoreService` and not durable repositories. Their validation helpers may be reusable, but Map persistence does not establish authorization, tenant isolation, transactionality, or production secret-vault integration.
+
+`sovereign-distribution-service.ts` adds two more independent in-memory registries:
+- `ScopedRevocationService.revocationLedger`
+- `SovereignDistributionService.releasesRegistry`
+
+The release flow calls signature verification but the inspected implementation stores the release in a local Map and does not establish durable distribution, transactional governance, or a complete production trust chain. These registries must not be conflated with the legacy CRL Map or the Supabase-intended `mc_*` services.
+
+### Field Pilot Harness classification
+
+`FieldPilotHarness.tsx` is a local interactive simulation. It initializes fixed developer/product/artifact/customer/tenant/connection identifiers, creates a hash from a fixed sample payload, invokes local signing/token services, saves connection metadata to `ConnectIntegrationStore`, and evaluates a local PDP/PEP decision.
+
+This demonstrates a code path through prototypes, not a real customer pilot. The inspected flow does not prove:
+- a protected production private-key custody boundary;
+- an authorized server-issued entitlement or release;
+- an actual customer-controlled secret vault;
+- a production customer runtime PEP deployment;
+- a real business owner and connection owner approval;
+- a durable server-side audit/evidence record.
+
+The UI copy must be understood as a harness narrative, not operational evidence.
+
+### Signed token service classification
+
+`SignedEntitlementTokenService` defines a strict Zod payload schema and local Ed25519 issue/verify routines through `RealCryptoEngine`. This is a potentially useful cryptographic component, but local issuance from a client harness is not a production Mother Core signing ceremony. Production use requires server-only signing, protected key custody, key rotation/revocation, operator authorization, durable audit, and strict issuance policy. Do not infer key custody from the existence of a signing method.
+
+## 11. Call-site coverage limitation
+
+The GitHub code-search integration returned no indexed results for targeted symbols such as `MotherCoreService`, `listDeveloperCompanies`, `zoon_mother_core_store_v3`, and `CrlRevocationService.listRevocations` when scoped to this repository. Therefore this report does **not** certify that all call sites across the repository have been discovered. The imported `MotherCoreService` symbol in the Console does not by itself prove active data flow.
+
+A local repository-wide search remains a mandatory A11.1 gate before deleting, deprecating, or rewiring any of these classes. Suggested PowerShell scan (run from the repository root):
+
+```powershell
+$patterns = @(
+  'MotherCoreService',
+  'CrlRevocationService',
+  'RuntimeEnforcementGate',
+  'MotherCoreSovereignStore',
+  'DeveloperWorkspaceStore',
+  'BusinessDomainStore',
+  'ConnectIntegrationStore',
+  'ScopedRevocationService',
+  'SovereignDistributionService',
+  'zoon_mother_core_store_v3',
+  'zoon_crl_revocation_store_v1'
+)
+Get-ChildItem -Path .\src -Recurse -File |
+  Select-String -Pattern $patterns |
+  Select-Object Path, LineNumber, Line
+```
+
+No claim is made that this scan was run. A12 should use the verified output to bind each screen callback to the exact service, API, entity, permission, scope, and audit event.
