@@ -3,7 +3,7 @@
  * إدارة Dual Approvals (Business Need + Connection Approvals)
  */
 
-import { assertMotherCoreServerMutation } from './mc-mutation-boundary';
+import { assertMotherCoreServerRead, assertMotherCoreServerMutation } from './mc-mutation-boundary';
 import { getMCClient } from './mc-supabase-client';
 import { logMCEvent } from './mc-event-service';
 
@@ -37,6 +37,7 @@ export interface ConnectionApproval {
 
 export const approvalService = {
   async listPendingBusinessNeeds(): Promise<BusinessNeedApproval[]> {
+    assertMotherCoreServerRead();
     const client = getMCClient();
     const { data, error } = await client
       .from('mc_business_need_approvals')
@@ -51,6 +52,7 @@ export const approvalService = {
   },
 
   async listPendingConnections(): Promise<ConnectionApproval[]> {
+    assertMotherCoreServerRead();
     const client = getMCClient();
     const { data, error } = await client
       .from('mc_connection_approvals')
@@ -65,6 +67,7 @@ export const approvalService = {
   },
 
   async getPendingInboxCount(): Promise<number> {
+    assertMotherCoreServerRead();
     const client = getMCClient();
     const [bnRes, connRes] = await Promise.all([
       client.from('mc_business_need_approvals').select('approval_id', { count: 'exact' }).eq('status', 'PENDING'),
