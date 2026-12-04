@@ -42,7 +42,7 @@
 ## Regression tests added
 
 `src/tests/developer-platform/agents-api-security.test.ts` covers:
-- unauthenticated GET rejection before database access;
+- unauthenticated GET, POST, and DELETE rejection before database access;
 - project read bounded to verified project plus system catalog;
 - unverified declared project sees system catalog only;
 - POST blocked before any database write;
