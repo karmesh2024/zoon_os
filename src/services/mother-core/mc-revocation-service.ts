@@ -3,6 +3,7 @@
  * السجل المركزي لتعطيل وسحب التراخيص والمكونات وعقد التشغيل (CRL / Kill Switches)
  */
 
+import { assertMotherCoreServerMutation } from './mc-mutation-boundary';
 import { getMCClient } from './mc-supabase-client';
 import { logMCEvent } from './mc-event-service';
 
@@ -51,6 +52,7 @@ export const revocationService = {
     reason: string;
     actorId?: string;
   }): Promise<RevocationRecord> {
+    assertMotherCoreServerMutation();
     const client = getMCClient();
     const revocationId = `rev_${Date.now()}_${crypto.randomUUID().slice(0, 8)}`;
 
@@ -84,6 +86,7 @@ export const revocationService = {
   },
 
   async deactivateKillSwitch(revocationId: string, actorId?: string): Promise<void> {
+    assertMotherCoreServerMutation();
     const client = getMCClient();
     const { error } = await client
       .from('mc_revocations')
