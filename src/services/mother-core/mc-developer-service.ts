@@ -12,6 +12,7 @@
  *   mc_event_timeline (كل حدث يُسجَّل)
  */
 
+import { assertMotherCoreServerMutation } from './mc-mutation-boundary';
 import { getMCClient } from './mc-supabase-client';
 import { logMCEvent } from './mc-event-service';
 
@@ -156,6 +157,7 @@ export const developerService = {
     developerType: DeveloperType;
     planType: PlanType;
   }): Promise<{ developer: DeveloperCompany; license: DeveloperLicense }> {
+    assertMotherCoreServerMutation();
     const client = getMCClient();
     const developerId = `dev_${Date.now()}_${crypto.randomUUID().slice(0, 8)}`;
     const licenseId   = `lic_${Date.now()}_${crypto.randomUUID().slice(0, 8)}`;
@@ -224,6 +226,7 @@ export const developerService = {
     newStatus: DeveloperStatus,
     reason: string
   ): Promise<void> {
+    assertMotherCoreServerMutation();
     const client = getMCClient();
     const { error } = await client
       .from('mc_developer_companies')
@@ -249,6 +252,7 @@ export const developerService = {
     newStatus:   LicenseStatus,
     reason:      string
   ): Promise<void> {
+    assertMotherCoreServerMutation();
     const client = getMCClient();
     const { error } = await client
       .from('mc_developer_licenses')
@@ -274,6 +278,7 @@ export const developerService = {
     featureKey:    FeatureKey,
     isEnabled:     boolean
   ): Promise<void> {
+    assertMotherCoreServerMutation();
     const client = getMCClient();
     const { error } = await client
       .from('mc_entitlement_grants')
