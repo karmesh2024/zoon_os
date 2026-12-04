@@ -433,6 +433,7 @@ export const MotherCoreConsole: React.FC = () => {
       });
     } catch (err: any) {
       console.error('[MotherCoreConsole.refreshData]', err);
+      toast.error('تم إيقاف قراءة بيانات Mother Core مؤقتاً حتى اكتمال التحقق من صلاحيات المشغّل وسياسات عزل البيانات.');
     }
   };
 
