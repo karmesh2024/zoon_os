@@ -16,7 +16,7 @@ jest.mock("@/lib/supabase/zoon-config", () => ({
   })),
 }));
 
-jest.mock("@/lib/supabase/admin", () => ({
+jest.mock("@/lib/supabase/zoon-admin", () => ({
   getSupabaseAdmin: (...args: unknown[]) => mockGetSupabaseAdmin(...args),
 }));
 
