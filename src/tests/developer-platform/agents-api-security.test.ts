@@ -88,6 +88,46 @@ describe('A4: Zoon Agents API security boundary', () => {
     expect(mockQuery.or).not.toHaveBeenCalled();
   });
 
+
+  it('rejects unauthenticated POST before the containment response', async () => {
+    mockResolveScope.mockResolvedValue({
+      success: false,
+      status: 401,
+      code: 'AUTH_REQUIRED',
+      message: 'Authentication required',
+    });
+
+    const response = await POST(new NextRequest('http://localhost/api/zoon/agents', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ agent_key: 'unauthorized-agent' }),
+    }));
+    const body = await response.json();
+
+    expect(response.status).toBe(401);
+    expect(body.code).toBe('AUTH_REQUIRED');
+    expect(mockFrom).not.toHaveBeenCalled();
+  });
+
+  it('rejects unauthenticated DELETE before any ownership lookup', async () => {
+    mockResolveScope.mockResolvedValue({
+      success: false,
+      status: 401,
+      code: 'AUTH_REQUIRED',
+      message: 'Authentication required',
+    });
+
+    const response = await DELETE(
+      new NextRequest('http://localhost/api/zoon/agents/agent-a', { method: 'DELETE' }),
+      { params: Promise.resolve({ id: 'agent-a' }) },
+    );
+    const body = await response.json();
+
+    expect(response.status).toBe(401);
+    expect(body.code).toBe('AUTH_REQUIRED');
+    expect(mockFrom).not.toHaveBeenCalled();
+  });
+
   it('does not create or upsert agents before canonical membership is ready', async () => {
     mockResolveScope.mockResolvedValue({ success: true, scope: verifiedProjectScope });
 
