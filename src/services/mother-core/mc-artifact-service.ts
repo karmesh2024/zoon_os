@@ -3,6 +3,7 @@
  * التعامل مع mc_signed_artifacts (الحزم الموقعة رقمياً من المطورين)
  */
 
+import { assertMotherCoreServerMutation } from './mc-mutation-boundary';
 import { getMCClient } from './mc-supabase-client';
 import { logMCEvent } from './mc-event-service';
 
@@ -66,6 +67,7 @@ export const artifactService = {
     contentSha256: string;
     devSigValue?: string;
   }): Promise<SignedArtifact> {
+    assertMotherCoreServerMutation();
     const client = getMCClient();
     const artifactId = `art_${Date.now()}_${crypto.randomUUID().slice(0, 8)}`;
 
@@ -108,6 +110,7 @@ export const artifactService = {
   },
 
   async updateGovernanceState(artifactId: string, state: ArtifactGovernanceState, reason: string): Promise<void> {
+    assertMotherCoreServerMutation();
     const client = getMCClient();
     const { error } = await client
       .from('mc_signed_artifacts')
