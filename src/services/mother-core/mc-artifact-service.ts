@@ -3,7 +3,7 @@
  * التعامل مع mc_signed_artifacts (الحزم الموقعة رقمياً من المطورين)
  */
 
-import { assertMotherCoreServerMutation } from './mc-mutation-boundary';
+import { assertMotherCoreServerRead, assertMotherCoreServerMutation } from './mc-mutation-boundary';
 import { getMCClient } from './mc-supabase-client';
 import { logMCEvent } from './mc-event-service';
 
@@ -41,6 +41,7 @@ export interface SignedArtifact {
 
 export const artifactService = {
   async listAll(): Promise<SignedArtifact[]> {
+    assertMotherCoreServerRead();
     const client = getMCClient();
     const { data, error } = await client
       .from('mc_signed_artifacts')
