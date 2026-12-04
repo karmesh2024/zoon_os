@@ -3,7 +3,7 @@
  * التعامل مع mc_product_releases (الإصدارات الرسمية للمنظومة)
  */
 
-import { assertMotherCoreServerMutation } from './mc-mutation-boundary';
+import { assertMotherCoreServerRead, assertMotherCoreServerMutation } from './mc-mutation-boundary';
 import { getMCClient } from './mc-supabase-client';
 import { logMCEvent } from './mc-event-service';
 
@@ -23,6 +23,7 @@ export interface ProductRelease {
 
 export const releaseService = {
   async listAll(): Promise<ProductRelease[]> {
+    assertMotherCoreServerRead();
     const client = getMCClient();
     const { data, error } = await client
       .from('mc_product_releases')
