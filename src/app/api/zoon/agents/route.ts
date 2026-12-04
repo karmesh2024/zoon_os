@@ -1,25 +1,81 @@
-// @ts-nocheck
+/**
+ * Zoon Agents API — scoped read access and fail-closed write boundary.
+ *
+ * Writes remain disabled until A3 canonical organization/project membership
+ * is implemented and verified against the independent Zoon database.
+ */
 import { NextRequest, NextResponse } from 'next/server';
-export const dynamic = 'force-dynamic';
 import { getSupabaseAdmin } from '@/lib/supabase/zoon-admin';
+import { resolveTrustedActorScope } from '@/domains/developer-platform/trusted-actor-context';
 
-export async function GET() {
-    try {
-        const { data, error } = await getSupabaseAdmin().from('zoon_agents').select('*').order('created_at', { ascending: true });
-        if (error) throw error;
-        return NextResponse.json(data);
-    } catch (error: any) {
-        return NextResponse.json({ error: error.message }, { status: 500 });
+export const dynamic = 'force-dynamic';
+
+const SCOPE_UNAVAILABLE = {
+  error: 'تعذر إثبات نطاق المؤسسة والمشروع وفق نموذج العضويات المعتمد. تم إيقاف الكتابة مؤقتاً لحماية عزل المشاريع.',
+  code: 'CANONICAL_SCOPE_NOT_READY',
+};
+
+export async function GET(req: NextRequest) {
+  try {
+    const actorResult = await resolveTrustedActorScope(req, { operationType: 'READ' });
+    if (!actorResult.success) {
+      return NextResponse.json(
+        { error: actorResult.message, code: actorResult.code },
+        { status: actorResult.status }
+      );
     }
+
+    const scope = actorResult.scope;
+    const client = getSupabaseAdmin();
+    let query = client
+      .from('zoon_agents')
+      .select('*')
+      .order('created_at', { ascending: true });
+
+    // A project-owned agent is visible only when the server has verified
+    // project membership. A declared project header alone is not sufficient.
+    if (
+      scope.projectId &&
+      scope.projectId !== 'SYSTEM_GLOBAL' &&
+      scope.isProjectAuthorized &&
+      scope.provenance === 'DATABASE_VERIFIED_MEMBERSHIP'
+    ) {
+      query = query.or(`project_id.eq.${scope.projectId},is_system.eq.true`);
+    } else {
+      // No verified project membership: expose only the public system catalog.
+      query = query.eq('is_system', true);
+    }
+
+    const { data, error } = await query;
+    if (error) {
+      console.error('[GET /api/zoon/agents] database query failed', error);
+      return NextResponse.json(
+        { error: 'تعذر تحميل كتالوج الوكلاء.', code: 'AGENT_READ_FAILED' },
+        { status: 500 }
+      );
+    }
+
+    return NextResponse.json(data || []);
+  } catch (error) {
+    console.error('[GET /api/zoon/agents] unexpected failure', error);
+    return NextResponse.json(
+      { error: 'حدث خطأ داخلي أثناء تحميل الوكلاء.', code: 'AGENT_READ_INTERNAL_ERROR' },
+      { status: 500 }
+    );
+  }
 }
 
 export async function POST(req: NextRequest) {
-    try {
-        const agent = await req.json();
-        const { data, error } = await getSupabaseAdmin().from('zoon_agents').upsert(agent).select().single();
-        if (error) throw error;
-        return NextResponse.json(data);
-    } catch (error: any) {
-        return NextResponse.json({ error: error.message }, { status: 500 });
-    }
+  const actorResult = await resolveTrustedActorScope(req, { operationType: 'MUTATION' });
+  if (!actorResult.success) {
+    return NextResponse.json(
+      { error: actorResult.message, code: actorResult.code },
+      { status: actorResult.status }
+    );
+  }
+
+  // A3 has not yet established a database-backed canonical organization
+  // membership. Do not accept organization_id/project_id from request bodies,
+  // and do not upsert agent records until that contract exists.
+  return NextResponse.json(SCOPE_UNAVAILABLE, { status: 503 });
 }
