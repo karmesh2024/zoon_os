@@ -20,7 +20,7 @@
  */
 
 import { NextRequest, NextResponse } from 'next/server';
-import { getSupabaseAdmin } from '@/lib/supabase/admin';
+import { getSupabaseAdmin } from '@/lib/supabase/zoon-admin';
 import { resolveTrustedActorScope } from '@/domains/developer-platform/trusted-actor-context';
 import { resolveAllowedTenantScopes } from '@/domains/developer-platform/project-ownership-governance';
 
