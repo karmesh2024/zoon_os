@@ -331,3 +331,46 @@ V1 certification is not yet wired to the package persistence schema or the produ
 - No GitHub workflow run was available for the latest source commits.
 - No SQL, migrations, Supabase/Neon, secrets, environment files, production, merge, or deployment changes.
 - B0 remains OPEN.
+
+
+## 8.9 Legacy cryptography fallback retirement — 2026-12-05
+
+A wider crypto consumer audit found that the legacy `RealCryptoEngine` still fabricated Ed25519-shaped keys/signatures, accepted signatures based on string length, used a non-SHA-256 fallback digest, and substituted Base64 encoding for AES-GCM in unsupported environments. These fallbacks are now removed.
+
+Updated `src/core/security/real-crypto-engine.ts`:
+- Ed25519 key generation uses Node's actual `generateKeyPairSync('ed25519')`; failures propagate.
+- Duplicate key IDs are rejected rather than silently replacing an existing key.
+- `getActiveKeyPair()` no longer silently creates an implicit root key.
+- Signing requires an explicitly existing active key and checks that the supplied private key matches that active key's public key.
+- Verification requires a real 128-hex-character Ed25519 signature and a supplied public key or known active key ID; unknown/revoked keys fail closed.
+- SHA-256 uses Node's actual SHA-256 implementation only.
+- AES-256-GCM requires a 32-byte key, uses a random 12-byte nonce, and authenticates ciphertext; decrypt has no Base64 fallback.
+
+Updated `src/core/security/browser-crypto-adapter.ts`:
+- Removed the deterministic browser placeholder signature.
+- Browser signing now throws `SERVER_SIDE_ARTIFACT_SIGNING_REQUIRED`.
+- Server-side legacy signing requires a configured real active key; no fake catch/fallback.
+
+Updated Developer Platform:
+- `DeveloperPlatformService.exportAgentPackage` now fails with `SERVER_SIDE_ARTIFACT_CERTIFICATION_REQUIRED` until the server-side V1 certification pipeline is integrated. This prevents local/browser export from manufacturing a signed artifact.
+- `ArtifactLifecycleGovernanceEngine` blocks legacy transitions to SIGNED/PUBLISHED with `V1_CERTIFICATION_REQUIRED`; validation and revocation remain available.
+
+Tests added/updated:
+- `src/core/security/real-crypto-engine.test.ts`: 5 cases covering no implicit key, real Ed25519, tampering/malformed signature, unknown/revoked/mismatched keys, SHA-256, and AES-GCM key/authentication behavior.
+- `src/tests/security/c47i-artifact-lifecycle.test.ts`: rewritten to assert the V1 signing/publication gate and preserve terminal revocation tests.
+- `src/core/mother-core/__tests__/phase-k-product-lifecycle.test.ts`: export and publication expectations now fail closed.
+
+Important compatibility consequence:
+- Existing code that depended on implicit process-local signing keys, caller-provided unrelated private keys, or self-declared token public keys may now fail verification. This is intentional containment, not evidence that those old paths have been migrated.
+- `RealCryptoEngine` remains a legacy compatibility utility with process-local key storage; it is not the approved durable key-management provider. New certification work must use the provider-neutral `CryptoProvider` and independently pinned trust anchors.
+- The Desktop entitlement cache still derives a local AES key from a source literal; this remains a separate desktop key-custody issue.
+- The legacy secret vault still keeps its encryption key adjacent to ciphertext in process-local state; this remains a separate vault persistence issue.
+
+## 8.10 Updated verification status
+
+- Latest verified source commit before this report update: `80a11ac9e11820c53c11c3411ac1aa83fda6e0a8`.
+- Branch comparison before this report update: 227 ahead, 0 behind protected Phase 1.
+- GitHub workflow runs for that commit: none returned.
+- Tests have been authored/updated but **not executed**; no local test runner, typecheck, lint, or build was run.
+- No SQL/migrations, Supabase/Neon, credentials, environment files, production, merge, or deployment changes.
+- B0 remains OPEN.
