@@ -128,6 +128,7 @@ export class FeedbackLoopService {
    * فحص جميع الوكلاء — يُستدعى من Cron
    */
   async checkAllAgents(): Promise<FeedbackResult[]> {
+    throw new Error('ZOON_FEEDBACK_APPROVAL_REQUIRED');
     const results: FeedbackResult[] = [];
 
     const { data: agents } = await supabase
