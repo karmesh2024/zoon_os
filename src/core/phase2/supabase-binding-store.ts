@@ -298,31 +298,25 @@ export class SupabaseBindingStore implements AgentBindingStore {
    * البحث عن عقد نشط لوكيل معين ونطاق مستأجر محدد
    */
   async findActiveBindingForAgent(agentKey: string, tenantId?: string): Promise<AgentRuntimeBinding | null> {
-    for (const binding of this.memoryStore.values()) {
-      if (binding.agent_key === agentKey && binding.status === 'ACTIVE') {
-        if (!tenantId || binding.tenant_id === tenantId) {
-          return binding;
-        }
-      }
+    // A tenant scope is mandatory; never search across all tenants.
+    if (!tenantId) {
+      throw new Error('TENANT_SCOPE_REQUIRED: findActiveBindingForAgent requires a verified tenant ID.');
     }
 
-    if (this.client) {
-      try {
-        let query = (this.client as any)
-          .from('zoon_agent_bindings')
-          .select('*')
-          .eq('agent_key', agentKey)
-          .eq('status', 'ACTIVE');
-        if (tenantId) query = query.eq('tenant_id', tenantId);
+    try {
+      const { data, error } = await (this.client as any)
+        .from('zoon_agent_bindings')
+        .select('*')
+        .eq('agent_key', agentKey)
+        .eq('tenant_id', tenantId)
+        .eq('status', 'ACTIVE')
+        .maybeSingle();
 
-        const { data, error } = await query.maybeSingle();
-        if (!error && data) return data as AgentRuntimeBinding;
-      } catch {
-        return null;
-      }
+      if (error) throw new Error(`BINDING_LOOKUP_FAILED: ${error.message}`);
+      return data ? (data as AgentRuntimeBinding) : null;
+    } catch (err) {
+      throw err instanceof Error ? err : new Error(String(err));
     }
-
-    return null;
   }
 
   /**
