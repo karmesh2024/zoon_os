@@ -54,6 +54,8 @@ export async function PUT(
   req: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
+  const auth = await authorizeDatabaseAdmin(req);
+  if (!auth.ok) return NextResponse.json({ error: 'غير مصرح بإدارة برومبتات النظام.', code: auth.code }, { status: auth.status });
   const { id } = await params;
 
   try {
