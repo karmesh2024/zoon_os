@@ -203,7 +203,7 @@ export function DatabaseConnectorsTab() {
       dbName: 'postgres',
       username: 'managed_server_credential',
       password: '',
-      sslMode: 'require (SSL Active)',
+      sslMode: 'require',
       customDsn: '',
     });
     toast.success('تم تحميل التكوين الافتراضي لقاعدة بيانات Supabase PostgreSQL الحالية بنجاح! 🟢');
