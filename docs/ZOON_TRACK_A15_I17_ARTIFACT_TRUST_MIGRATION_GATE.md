@@ -295,3 +295,39 @@ These are containment changes, not a completed V1 distribution integration. Exis
 - No workflow runs were returned for the latest commit.
 - No tests/typecheck/lint/build were executed.
 - The V1 service and trust bundle are implementation foundations only. No key, trust bundle, production configuration, durable certification table, or V1 package persistence has been provisioned.
+
+
+## 8.6 Additional legacy publication bypass containment — 2026-12-05
+
+A second callsite pass found additional synchronous/local registration paths that could create product state using a non-empty signature string rather than V1 pinned trust. They are now contained:
+
+- `DeveloperPlatformService.publishPackageToMotherCore` throws `MOTHER_CORE_V1_ARTIFACT_CERTIFICATION_REQUIRED`; it no longer creates an ACTIVE sovereign product or calls the legacy master lifecycle signer.
+- `SovereignProductLifecycleContract.registerProduct` rejects all legacy direct registrations. A signature-shaped string is not treated as proof of trust.
+- `ZoonMasterLifecycleEngine.signAndRegisterPackage` throws `MOTHER_CORE_V1_ARTIFACT_CERTIFICATION_REQUIRED`; its old caller-supplied developer key path cannot register artifacts.
+- `SovereignDistributionService.publishRelease` rejects legacy digest-only release records with `ARTIFACT_CERTIFICATION_V1_REQUIRED`.
+- `ArtifactDistributionPackageEngine.createDistributionPackage` throws `LEGACY_DISTRIBUTION_PACKAGING_DISABLED_USE_CERTIFICATION_V1`; legacy package verification always returns false.
+- The old M3.3 vertical slice throws `V1_CERTIFICATION_SERVICE_AND_TRUST_BUNDLE_REQUIRED` until its inputs and persistence are migrated to V1 envelopes.
+
+Regression coverage updated/added:
+- `src/tests/mother-core/sovereign-distribution-revocation.test.ts`: forged direct product registration and legacy release publication are denied.
+- `src/tests/mother-core/m3-distribution-registry.test.ts`: legacy package creation, registry publication, and customer installation are denied.
+- `src/tests/mother-core/m3-3-distribution-vertical-slice.test.ts`: legacy vertical slice cannot mutate registry or installation state.
+- `src/tests/mother-core/constitutional-e2e-certification.test.ts`: legacy release publication expectation updated to denial.
+- `src/core/mother-core/__tests__/phase-k-product-lifecycle.test.ts`: K3-K5 now assert that local/browser-exported packages cannot become sovereign products or runtime products without V1 certification.
+
+The synchronous legacy `ArtifactTrustEngine.evaluateArtifactTrust` explicitly sets `signature_valid=false` and returns DENY; only `evaluateArtifactTrustV1` can evaluate the new envelope asynchronously.
+
+## 8.7 Remaining caution
+
+The developer export flow still produces a local package record and legacy-shaped signature metadata for preview/backward compatibility. That metadata is **not** trusted and cannot pass any of the contained Mother Core publication, package verification, or runtime admission paths. A separate developer export schema cleanup is still required to stop representing this local placeholder as a signed artifact.
+
+V1 certification is not yet wired to the package persistence schema or the product/release registry. This is intentional: no caller should receive a successful publish result until the envelope is persisted and verified at each admission boundary.
+
+## 8.8 Updated execution status
+
+- Latest source commit before this report update: `b1a0e496a283fd6094a4c8f55b12ae1d339b0e68`.
+- Branch comparison before this report update: 217 ahead, 0 behind the protected Phase 1 branch.
+- No tests, typecheck, lint, or build have been executed. Tests are authored/updated only.
+- No GitHub workflow run was available for the latest source commits.
+- No SQL, migrations, Supabase/Neon, secrets, environment files, production, merge, or deployment changes.
+- B0 remains OPEN.
