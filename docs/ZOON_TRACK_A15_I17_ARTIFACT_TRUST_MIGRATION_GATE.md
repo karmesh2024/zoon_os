@@ -374,3 +374,32 @@ Important compatibility consequence:
 - Tests have been authored/updated but **not executed**; no local test runner, typecheck, lint, or build was run.
 - No SQL/migrations, Supabase/Neon, credentials, environment files, production, merge, or deployment changes.
 - B0 remains OPEN.
+
+
+## 8.9 Legacy cryptographic engine containment — 2026-12-05
+
+The legacy `RealCryptoEngine` was rewritten to remove mock/fallback cryptography:
+
+- Ed25519 signing uses Node.js `crypto.sign` with an Ed25519 private key; malformed signatures are rejected and verification uses `crypto.verify`.
+- SHA-256 uses Node.js `createHash('sha256')` over UTF-8 input.
+- AES encryption/decryption uses authenticated AES-256-GCM with a 32-byte key, random 12-byte nonce, and 16-byte authentication tag. Invalid keys/payloads throw; no Base64-as-encryption fallback remains.
+- Key generation no longer activates or replaces the active signing key implicitly. Explicit `activateKey(keyId)` is required; duplicate IDs are rejected. Signing rejects caller-supplied private keys that do not match the explicitly active key. Revoked keys cannot sign or verify; rotated non-revoked keys remain verifiable.
+- The legacy engine remains process-local and is not a durable production key store. New code must use the provider-neutral `CryptoProvider` and pinned trust bundle.
+
+Added `src/core/security/real-crypto-engine.test.ts` covering no implicit key activation, Ed25519 signing/verification, tampering, mismatched keys, duplicate/revoked keys, and AES-GCM authentication. Tests are authored but not executed.
+
+## 8.10 Secret Vault and entitlement trust containment — 2026-12-05
+
+- `SecretVaultEngine` is disabled. Its old process-local record stored `key_hex` beside ciphertext, so it was not an acceptable key-isolation boundary. Store/decrypt calls now throw `LEGACY_SECRET_VAULT_DISABLED_USE_SECRET_PROVIDER`; it must be migrated to the provider-neutral secret provider and durable secret references before re-enabling.
+- `SignedEntitlementTokenService` no longer signs using implicit process-local keys or trusts a public key embedded in the token. Issuance throws `PINNED_MOTHER_CORE_TRUST_PROVIDER_REQUIRED`; local verification returns `TRUST_ANCHOR_REQUIRED` for otherwise valid, non-revoked tokens until a pinned independent trust bundle is available. Revoked tokens remain denied.
+- Added `src/core/mother-core/signed-entitlement-token-service.test.ts` for the pinned trust requirement.
+- These are intentional fail-closed behavior changes. Legacy desktop mock auth bridge, developer artifact signing, entitlement snapshot issuance, and other consumers may now throw because they rely on implicit keys or caller-supplied private keys. They must be migrated or explicitly marked as non-authoritative test fixtures; do not restore implicit key activation to preserve demo behavior.
+
+## 8.11 Updated execution status
+
+- Source head before this report append: `7a643837b176296a0e7ffb9cebea26f3927b1d6b`.
+- Branch comparison before this report append: 235 ahead, 0 behind the protected Phase 1 branch.
+- Tests added/updated only; no Jest, typecheck, lint, or build execution has been performed.
+- No verified workflow run is available for this source head.
+- No SQL, migrations, database, Supabase/Neon, environment file, credential, Production, merge, or deployment changes.
+- B0 remains OPEN. V1 artifact certification is not yet wired to durable artifact/package/product/release persistence or all runtime admission paths.
