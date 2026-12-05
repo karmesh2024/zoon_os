@@ -73,9 +73,9 @@ export class SignedEntitlementTokenService {
 
   public static verifySignedTokenLocally(
     token: SignedEntitlementToken,
-    currentIsoTime: string = new Date().toISOString(),
-    isOffline: boolean = false
-  ): VerificationResult  ): VerificationResult {
+    _currentIsoTime: string = new Date().toISOString(),
+    _isOffline: boolean = false
+  ): VerificationResult {
     const parseRes = EntitlementTokenPayloadSchema.safeParse(token.payload);
     if (!parseRes.success) {
       return {
