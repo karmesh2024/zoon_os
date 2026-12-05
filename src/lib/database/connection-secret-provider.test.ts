@@ -1,27 +1,27 @@
 jest.mock("server-only", () => ({}));
 
-const secretRows = new Map<string, any>();
-let selectedSecretRef: string | null = null;
+const mockSecretRows = new Map<string, any>();
+let mockSelectedSecretRef: string | null = null;
 
-const queryBuilder: any = {
+const mockQueryBuilder: any = {
   insert: jest.fn(async (row: any) => {
-    secretRows.set(row.secret_ref, row);
+    mockSecretRows.set(row.secret_ref, row);
     return { error: null };
   }),
-  select: jest.fn(() => queryBuilder),
+  select: jest.fn(() => mockQueryBuilder),
   eq: jest.fn((_column: string, value: string) => {
-    selectedSecretRef = value;
-    return queryBuilder;
+    mockSelectedSecretRef = value;
+    return mockQueryBuilder;
   }),
   maybeSingle: jest.fn(async () => ({
-    data: selectedSecretRef ? secretRows.get(selectedSecretRef) || null : null,
+    data: mockSelectedSecretRef ? mockSecretRows.get(mockSelectedSecretRef) || null : null,
     error: null,
   })),
-  delete: jest.fn(() => queryBuilder),
+  delete: jest.fn(() => mockQueryBuilder),
 };
 
 jest.mock("@/lib/supabase/zoon-admin", () => ({
-  getSupabaseAdmin: () => ({ from: () => queryBuilder }),
+  getSupabaseAdmin: () => ({ from: () => mockQueryBuilder }),
 }));
 
 import { LocalDevelopmentConnectionSecretProvider } from "./connection-secret-provider";
@@ -33,8 +33,8 @@ describe("saved database connection secret boundary", () => {
   const originalNodeEnv = process.env.NODE_ENV;
 
   beforeEach(() => {
-    secretRows.clear();
-    selectedSecretRef = null;
+    mockSecretRows.clear();
+    mockSelectedSecretRef = null;
     process.env.NODE_ENV = "test";
     process.env.ZOON_SECRET_PROVIDER = "local-development";
     process.env.ZOON_LOCAL_SECRET_ENCRYPTION_KEY = Buffer.alloc(32, 7).toString("base64");
@@ -54,7 +54,7 @@ describe("saved database connection secret boundary", () => {
     const dsn = "postgresql://test_user:do-not-leak@db.example.test:5432/testdb?sslmode=require";
     const provider = new LocalDevelopmentConnectionSecretProvider();
     const secretRef = await provider.storeSecret(dsn);
-    const stored = secretRows.get(secretRef);
+    const stored = mockSecretRows.get(secretRef);
 
     expect(secretRef).toBeTruthy();
     expect(stored.ciphertext).not.toContain("do-not-leak");
