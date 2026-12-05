@@ -99,7 +99,7 @@ describe("RealCryptoEngine legacy fail-closed cryptography", () => {
 
     const tampered = {
       ...encrypted,
-      cipher_text_hex: encrypted.cipher_text_hex.replace(/^./, "f"),
+      cipher_text_hex: (encrypted.cipher_text_hex[0] === "0" ? "1" : "0") + encrypted.cipher_text_hex.slice(1),
     };
     expect(() => RealCryptoEngine.decryptAes256Gcm(tampered, key)).toThrow();
   });
