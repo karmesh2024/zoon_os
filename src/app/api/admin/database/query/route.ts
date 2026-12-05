@@ -15,13 +15,13 @@
 
 import { NextRequest, NextResponse } from 'next/server';
 import { createAdapter } from '@/core/database/adapters/connection-factory';
+import { resolveServerDsn } from '@/lib/database/resolve-server-dsn';
+import { authorizeDatabaseAdmin } from '@/lib/database/require-database-admin';
 import { z } from 'zod';
 
 const QuerySchema = z.object({
-  /** DSN المباشر لقاعدة البيانات المستهدفة */
-  customUrl: z.string().optional(),
   /** معرف الاتصال المحفوظ (يُستخدم كـ fallback label) */
-  connectionId: z.string().optional().default('default'),
+  connectionId: z.string().min(2).max(100).optional().default('supabase_primary'),
   /** استعلام SQL — SELECT فقط */
   sql: z.string().min(7, 'الاستعلام مطلوب'),
   /** مُعاملات الاستعلام الديناميكية */
@@ -32,6 +32,8 @@ const QuerySchema = z.object({
 
 export async function POST(req: NextRequest) {
   const startTime = Date.now();
+  const auth = await authorizeDatabaseAdmin(req);
+  if (!auth.ok) return NextResponse.json({ success: false, error: 'غير مصرح بالاستعلام من قواعد البيانات.', code: auth.code }, { status: auth.status });
 
   try {
     const body = await req.json();
@@ -45,16 +47,14 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    const { customUrl, connectionId, sql, params, limit } = parseResult.data;
+    const { connectionId, sql, params, limit } = parseResult.data;
 
     // ── تحديد DSN ──────────────────────────────────────────────
-    const dsn = (customUrl && customUrl.trim().length > 5)
-      ? customUrl
-      : (process.env.DATABASE_URL || process.env.DIRECT_URL);
+    const dsn = await resolveServerDsn({ connectionId });
 
     if (!dsn) {
       return NextResponse.json(
-        { success: false, error: 'لم يُوفَّر نص الاتصال (DSN). أضف DATABASE_URL في .env.local' },
+        { success: false, error: 'لم يُوفَّر نص الاتصال (DSN). تأكد من إعداد الاتصال المحفوظ أو مرجع السر الخاص به' },
         { status: 400 }
       );
     }
@@ -99,7 +99,7 @@ export async function POST(req: NextRequest) {
     return NextResponse.json(
       {
         success: false,
-        error: `فشل تنفيذ الاستعلام: ${err.message}`,
+        error: 'فشل تنفيذ الاستعلام على الاتصال المحفوظ.',
         latencyMs,
       },
       { status: 500 }
