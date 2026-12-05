@@ -35,6 +35,7 @@ export async function POST(req: NextRequest) {
   const auth = await authorizeDatabaseAdmin(req);
   if (!auth.ok) return NextResponse.json({ success: false, error: 'غير مصرح بالاستعلام من قواعد البيانات.', code: auth.code }, { status: auth.status });
 
+  let adapter: Awaited<ReturnType<typeof createAdapter>> | null = null;
   try {
     const body = await req.json();
     const parseResult = QuerySchema.safeParse(body);
@@ -67,9 +68,8 @@ export async function POST(req: NextRequest) {
     }
 
     // ── إنشاء المحول وتنفيذ الاستعلام ───────────────────────────
-    const adapter = await createAdapter(dsn);
+    adapter = await createAdapter(dsn);
     const rows = await adapter.executeReadOnly(finalSql, params as unknown[]);
-    await adapter.disconnect();
 
     const latencyMs = Date.now() - startTime;
 
@@ -104,5 +104,7 @@ export async function POST(req: NextRequest) {
       },
       { status: 500 }
     );
+  } finally {
+    if (adapter) await adapter.disconnect().catch(() => undefined);
   }
 }
