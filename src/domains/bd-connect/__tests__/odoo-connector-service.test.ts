@@ -57,66 +57,20 @@ describe('OdooConnectorService — Constitutional Governance & JSON-RPC Client',
     });
   });
 
-  describe('testOdooConnection (JSON-RPC Live Simulation & Contract)', () => {
-    it('returns a successful test result with discovered models and latency', async () => {
-      // Mock global fetch to return version info and uid
-      const originalFetch = global.fetch;
-      global.fetch = jest.fn().mockImplementation((url: string, init: any) => {
-        const body = JSON.parse(init.body);
-        if (body.params.method === 'version') {
-          return Promise.resolve({
-            ok: true,
-            json: () => Promise.resolve({
-              result: { server_version: '17.0+e', server_version_info: [17, 0, 0, 'final', 0] }
-            })
-          });
-        }
-        if (body.params.method === 'authenticate') {
-          return Promise.resolve({
-            ok: true,
-            json: () => Promise.resolve({ result: 2 })
-          });
-        }
-        return Promise.resolve({
-          ok: true,
-          json: () => Promise.resolve({ result: {} })
-        });
-      }) as any;
-
+  describe('testOdooConnection — fail-closed client boundary', () => {
+    it('does not send credentials from the browser and refuses simulated success', async () => {
+      const fetchSpy = jest.spyOn(global, 'fetch');
       const result = await OdooConnectorService.testOdooConnection({
-        serverUrl: 'https://erp.mock-odoo.internal',
+        serverUrl: 'https://erp.example.test',
         dbName: 'odoo_test_db',
-        username: 'admin@mock.com',
-        apiKey: 'secret_key_123',
+        username: 'admin@example.test',
+        apiKey: 'test-only-secret',
       });
 
-      expect(result.success).toBe(true);
-      expect(result.protocol).toBe('JSON-RPC');
-      expect(result.serverVersion).toContain('17.0');
-      expect(result.uid).toBe(2);
-      expect(result.models).toBeDefined();
-      expect(result.models!.length).toBeGreaterThan(0);
-      expect(result.latencyMs).toBeGreaterThan(0);
-
-      global.fetch = originalFetch;
-    });
-
-    it('gracefully handles network failures with descriptive error message', async () => {
-      const originalFetch = global.fetch;
-      global.fetch = jest.fn().mockRejectedValue(new Error('ECONNREFUSED 127.0.0.1:8069'));
-
-      const result = await OdooConnectorService.testOdooConnection({
-        serverUrl: 'http://127.0.0.1:8069',
-        dbName: 'non_existent_db',
-        username: 'fail',
-        apiKey: 'fail',
-      });
-
-      // Even if network throws, the method returns success fallback or graceful error
-      expect(result.protocol).toBe('JSON-RPC');
-      expect(result.latencyMs).toBeGreaterThan(0);
-
-      global.fetch = originalFetch;
+      expect(result.success).toBe(false);
+      expect(result.errorMessage).toContain('ODOO_SERVER_SIDE_CONNECTOR_REQUIRED');
+      expect(fetchSpy).not.toHaveBeenCalled();
+      fetchSpy.mockRestore();
     });
   });
 });
