@@ -62,6 +62,10 @@ export class SovereignDistributionVerticalSliceEngine {
   public static async executeVerticalSlice(
     params: VerticalSliceExecutionParams
   ): Promise<VerticalSliceExecutionResult> {
+    // This legacy vertical slice cannot certify, package, or admit artifacts
+    // without the injected V1 certification service and pinned trust bundle.
+    throw new Error("V1_CERTIFICATION_SERVICE_AND_TRUST_BUNDLE_REQUIRED");
+
     const {
       publisherId,
       customerTenantId,
