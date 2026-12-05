@@ -192,6 +192,7 @@ export async function detectAndSavePersonalFacts(
   teamId: string | null = null,
   scope: 'personal' | 'team' = 'personal'
 ): Promise<void> {
+  throw new Error('ZOON_MEMORY_WRITE_AUTHORITY_REQUIRED');
   // ✅ تجاهل كامل في بيئة الـ Eval (لمنع استنزاف الحصة أثناء اختبارات التوجيه)
   if (userId.startsWith('eval-')) return;
 
@@ -397,6 +398,7 @@ export async function autoSaveInsights(
   scope: 'personal' | 'team' = 'personal',
   thoughtChain?: any
 ): Promise<void> {
+  throw new Error('ZOON_MEMORY_WRITE_AUTHORITY_REQUIRED');
   // ⛔ منع حفظ رسائل الفشل كذكريات دلالية
   if (content === 'فشل التلخيص' || content === 'محادثة عامة (تم رفض التلخيص)' || !content.trim()) {
     console.warn(`⚠️ [AutoSave] Aborted saving INSIGHT due to failure message: "${content}"`);
@@ -469,6 +471,7 @@ export async function logAgentAction(data: {
   modelUsed?: string;
   tokensUsed?: number;
 }) {
+  throw new Error('ZOON_AUDIT_WRITE_AUTHORITY_REQUIRED');
   try {
     await supabase
       .from('zoon_action_log')
@@ -495,6 +498,7 @@ export async function extractAndSaveGraphRelations(
   teamId: string | null = null,
   scope: 'personal' | 'team' = 'personal'
 ) {
+  throw new Error('ZOON_MEMORY_WRITE_AUTHORITY_REQUIRED');
   try {
     // ✅ تخطّ الرسائل القصيرة جداً (أقل من 5 كلمات) لتوفير الـ Quota
     const lastContent = messages[messages.length - 1]?.content || '';
