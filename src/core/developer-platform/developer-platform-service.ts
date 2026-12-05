@@ -594,57 +594,14 @@ tools:
   /**
    * Publishes an exported artifact package to Mother Core Sovereign Product Registry.
    */
-  public static publishPackageToMotherCore(packageId: string): SovereignProductRecord {
-    this.init();
-    const pkg = this.packagesMap.get(packageId);
-    if (!pkg) throw new Error(`Package not found: ${packageId}`);
-
-    const lifecycleRec = this.artifactRecordsMap.get(packageId);
-    if (!lifecycleRec) throw new Error(`Artifact Lifecycle Record not found for package ${packageId}`);
-
-    const manifest = JSON.parse(pkg.manifest_json);
-    const productRecord: SovereignProductRecord = {
-      productId: lifecycleRec.product_id,
-      artifactId: pkg.package_id,
-      developerId: lifecycleRec.developer_id,
-      name: pkg.package_name,
-      version: pkg.version,
-      sha256Hash: pkg.sha256_hash,
-      ed25519Signature: pkg.ed25519_signature,
-      registeredAt: new Date().toISOString(),
-      status: 'ACTIVE',
-      capabilities: manifest.requirements?.skills || [],
-      requiredConnections: manifest.requirements?.tools || [],
-    };
-
-    SovereignProductLifecycleContract.registerProduct(productRecord);
-
-    ZoonMasterLifecycleEngine.signAndRegisterPackage({
-      developerId: lifecycleRec.developer_id,
-      artifactId: pkg.package_id,
-      version: pkg.version,
-      manifestCapabilities: productRecord.capabilities,
-      requiredRuntimeVersion: '>=3.2.0',
-      compatibleConnectors: productRecord.requiredConnections,
-      requiredEntitlements: ['BASIC_EXECUTION'],
-      distributionChannel: 'ENTERPRISE_PRIVATE',
-      workspacePayload: {
-        agents: [manifest],
-        workflows: [],
-        swarms: [],
-        skills: [],
-        tools: [],
-      },
-      developerKeyPair: RealCryptoEngine.generateEd25519KeyPair(),
-    });
-
-    lifecycleRec.artifact_state = 'PUBLISHED';
-    this.repository.saveArtifactRecord(lifecycleRec);
-    this.syncToLocalStorage();
-
-    return productRecord;
+  /**
+   * Legacy local/browser signing does not establish Mother Core trust.
+   * Publication is disabled until this flow receives a server-issued V1
+   * certification envelope and independently verifies it against pinned trust.
+   */
+  public static publishPackageToMotherCore(_packageId: string): SovereignProductRecord {
+    throw new Error("MOTHER_CORE_V1_ARTIFACT_CERTIFICATION_REQUIRED");
   }
-
 
 
   // ── GET DEVELOPER CONTRACT STATE ───────────────────────────
