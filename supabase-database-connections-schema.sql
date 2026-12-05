@@ -1,7 +1,7 @@
 -- ═══════════════════════════════════════════════════════════════════════════
 -- Zoon OS 3.0 — Registered Database Connections Management Schema
--- جدول وحوكمة ملفات تعريف اتصالات قواعد البيانات المشفرة والمحفوظة
--- ═══════════════════════════════════════════════════════════════
+-- جدول وحوكمة ملفات تعريف اتصالات قواعد البيانات
+-- ═══════════════════════════════════════════════════════════════════════════
 
 CREATE TABLE IF NOT EXISTS public.zoon_database_connections (
     id              UUID        PRIMARY KEY DEFAULT gen_random_uuid(),
@@ -44,17 +44,11 @@ CREATE POLICY "authenticated_access_db_connections"
     USING (true)
     WITH CHECK (true);
 
--- Seed بيانات أولية للاتصالات الأساسية التأسيسية (Supabase & Neon)
-INSERT INTO public.zoon_database_connections 
-    (connection_id, connection_name, db_engine, host, port, db_name, username, custom_dsn, ssl_mode)
-VALUES
-    ('supabase_primary', 'Supabase Production ERP Database (الرئيسية)', 'postgresql', 'aws-0-eu-central-1.pooler.supabase.com', '6543', 'postgres', 'postgres.yytjguijpbahrltqjdks', 'postgresql://postgres.yytjguijpbahrltqjdks:ZB31R4WJES6z9886@aws-0-eu-central-1.pooler.supabase.com:6543/postgres?sslmode=no-verify', 'require'),
-    ('neon_test_db', 'Neon Test DB — Sales & Purchasing', 'postgresql', 'ep-shiny-lab-b251m112.c-6.eu-central-1.aws.neon.tech', '5432', 'neondb', 'neondb_owner', 'postgresql://neondb_owner:npg_dyh5VsI2mAIq@ep-shiny-lab-b251m112.c-6.eu-central-1.aws.neon.tech/neondb?sslmode=require', 'require')
-ON CONFLICT (connection_id) DO UPDATE
-SET 
-    connection_name = EXCLUDED.connection_name,
-    custom_dsn = EXCLUDED.custom_dsn,
-    host = EXCLUDED.host,
-    port = EXCLUDED.port,
-    db_name = EXCLUDED.db_name,
-    username = EXCLUDED.username;
+-- لا توجد بيانات اتصال افتراضية أو كلمات مرور داخل المستودع.
+-- لا تُضف PostgreSQL DSN أو كلمة مرور إلى هذا الملف أو إلى Git.
+-- يجب توفير اتصال الاختبار Neon عبر NEON_TEST_DATABASE_URL في بيئة محلية
+-- غير متعقبة (مثل ملف .env.local مستثنى من Git)، ثم تمريره من الخادم فقط
+-- إلى طبقة إدارة الأسرار/الاتصالات. لا تعرضه للمتصفح ولا تخزنه في سجل Git.
+-- اتصال Supabase يُدار من إعدادات Zoon البيئية المنفصلة، وليس من Seed SQL.
+-- ملاحظة: custom_dsn حقل legacy؛ يجب ألا يُملأ من واجهة العميل أو يُكشف
+-- عبر API. يلزم نقل قيمه إلى Secret Broker قبل اعتماد هذا الجدول إنتاجياً.
