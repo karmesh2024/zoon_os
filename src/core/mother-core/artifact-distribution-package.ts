@@ -12,14 +12,12 @@
  * 5. Separation of Lifecycle Concerns: Distribution (Delivery) ≠ Admission (Permission) ≠ Installation (State).
  */
 
-import crypto from 'node:crypto';
 import {
   ZoonArtifactManifest,
   ArtifactTrustDecision,
   ArtifactDenyEvidence,
-  detectProhibitedCustomerFields,
 } from './artifact-trust-contracts';
-import { ArtifactTrustEngine, serializeCanonicalJson } from './artifact-trust-engine';
+import { ArtifactTrustEngine } from './artifact-trust-engine';
 import { MotherCoreSovereignStore } from './sovereign-repository-service';
 
 export interface ZoonDistributionPackage {
