@@ -37,7 +37,7 @@ const LEGACY_ALLOWLIST = {
   }
 };
 
-const GENERIC_IMPORT = /(?:from\\s*|import\\s*\\()\\s*["'](?:@\\/lib\\/supabase(?:Admin)?|(?:\\.{1,2}\\/)+[^"']*\\/lib\\/supabase(?:Admin)?)(?:\\/[^"']*)?["']/g;
+const GENERIC_IMPORT = /(?:from\\s*|import\\s*\\()\\s*["'](?:@\\/lib\\/supabase(?:Admin)?(?:\\/admin)?|(?:\\.{1,2}\\/)+lib\\/supabase(?:Admin)?(?:\\/admin)?|(?:\\.{1,2}\\/)+src\\/lib\\/supabase(?:Admin)?(?:\\/admin)?)["']/g;
 const GENERIC_ENV = /\\b(?:SUPABASE_SERVICE_ROLE_KEY|SUPABASE_URL|NEXT_PUBLIC_SUPABASE_URL)\\b/g;
 const DIRECT_CLIENT = /\\bcreateClient\\s*\\(/g;
 const SUPABASE_PACKAGE_IMPORT = /import\\s*\\{[^}]*\\bcreateClient\\b[^}]*\\}\\s*from\\s*["']@supabase\\/supabase-js["']/s;
@@ -74,6 +74,7 @@ function runSelfTest() {
   const generic = "import { supabaseAdmin } from '@/lib/supabase';";
   const direct = "import { createClient } from '@supabase/supabase-js'; const db = createClient(url, key);";
   assert.equal(detect(clean, "src/core/security/example.ts").length, 0);
+  assert.equal(detect("import { getSupabaseAdmin } from '../../lib/supabase/zoon-admin';", "src/core/security/example.ts").length, 0);
   assert.equal(detect(generic, "src/core/security/example.ts")[0].kind, "generic-supabase-import");
   assert.equal(detect(direct, "src/core/security/example.ts")[0].kind, "direct-supabase-client");
   assert.equal(detect("process.env.SUPABASE_SERVICE_ROLE_KEY", "src/lib/database/example.ts")[0].kind, "generic-supabase-env");
