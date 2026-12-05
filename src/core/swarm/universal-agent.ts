@@ -49,6 +49,11 @@ export async function universalAgent(
   state: ZoonState,
   options?: { signal?: AbortSignal }
 ): Promise<Partial<ZoonState>> {
+  // Temporary fail-closed containment: no canonical task ExecutionContext,
+  // workload identity, or tenant-scoped repositories are wired into this
+  // legacy entrypoint. Do not permit direct internal callers to bypass the
+  // disabled API/queue boundaries.
+  throw new Error('ZOON_EXECUTION_AUTHORITY_REQUIRED');
   console.log(`[Universal Agent] 🚀 Booting agent: ${agentKey}...`);
   const startTime = Date.now();
   const sessionId = state.sessionId || 'unknown';
