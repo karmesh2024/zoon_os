@@ -22,7 +22,8 @@ The saved-connection experience remains in place. Stable profile IDs include `su
 - Test, catalog, and database-query APIs accept an opaque `connectionId`, not a browser-supplied DSN.
 - Removed DSNs from browser query strings. The connection form masks the DSN field and clears the entered value from UI state after a successful save.
 - Added server-side one-time migration for legacy `custom_dsn` records. Migration uses an optimistic conditional update to avoid duplicate concurrent migrations.
-- Added tests for AES-GCM round-trip, metadata redaction, and production fail-closed behavior.
+- Added tests for AES-GCM round-trip, metadata redaction, production fail-closed behavior, and PostgreSQL read-only enforcement.
+- Enabled PostgreSQL TLS certificate verification and wrapped read queries in a `BEGIN READ ONLY` transaction with a statement timeout; multiple SQL statements are rejected.
 
 ## 3. Files changed
 
@@ -89,11 +90,11 @@ This was a route-level import/identity inventory, not a complete proof of every 
 3. Add server-side authentication and resource authorization to remaining privileged API routes; migrate from the transitional `admins` record to the granular Mother Core operator permission model.
 4. Replace Business Domain RLS reliance on user-editable `user_metadata` with canonical organization/project membership functions.
 5. Review Knowledge Vault and Storage bucket policies; current SQL includes broad authenticated access patterns that need tenant/resource scope.
-6. Complete database administration SSRF controls, TLS verification, and DB-level read-only execution.
+6. Complete database administration SSRF controls, provision a dedicated least-privilege read-only database role, and replace lexical-only SQL classification with a reviewed parser/AST policy. TLS certificate verification and read-only transaction enforcement are now implemented in source.
 7. Apply schema and run real-JWT, two-tenant, secret-storage, and negative authorization tests only after the independent Zoon project is approved and provisioned.
 
 ## 8. Verification boundary
 
-The changed files were fetched again from GitHub after commits and checked for removal of browser-supplied `customUrl` paths and direct secret returns in the modified flow. A focused Jest test file was added but **not run**. No build, typecheck, CI run, SQL execution, database mutation, secret generation, credential test, credential rotation, production change, or deployment was performed.
+The changed files were fetched again from GitHub after commits and checked for removal of browser-supplied `customUrl` paths and direct secret returns in the modified flow. A further source scan found a second committed PostgreSQL test DSN in the adapter integration test; it was removed and the live test suite now requires an explicit `TEST_DATABASE_URL` environment variable. That test credential must also be treated as exposed and rotated. A focused Jest test file was added but **not run**. No build, typecheck, CI run, SQL execution, database mutation, secret generation, credential test, credential rotation, production change, or deployment was performed.
 
 **B0 remains OPEN. B1 (creating the independent Supabase project) has not been started or authorized.**
