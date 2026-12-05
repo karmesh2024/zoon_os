@@ -26,7 +26,6 @@ interface DatabaseCatalogModalProps {
   onClose: () => void;
   connectionId?: string;
   connectionName?: string;
-  customUrl?: string;
   onSelectTable?: (tableName: string) => void;
 }
 
@@ -53,7 +52,6 @@ export function DatabaseCatalogModal({
   onClose,
   connectionId = 'supabase_primary',
   connectionName,
-  customUrl,
   onSelectTable,
 }: DatabaseCatalogModalProps) {
   const [loading, setLoading] = useState(false);
@@ -80,7 +78,7 @@ export function DatabaseCatalogModal({
   const fetchCatalog = async () => {
     setLoading(true);
     try {
-      const urlParts = `/api/admin/database/catalog?connectionId=${connectionId}${customUrl ? `&customUrl=${encodeURIComponent(customUrl)}` : ''}${connectionName ? `&connectionName=${encodeURIComponent(connectionName)}` : ''}`;
+      const urlParts = `/api/admin/database/catalog?connectionId=${encodeURIComponent(connectionId)}${connectionName ? `&connectionName=${encodeURIComponent(connectionName)}` : ''}`;
       const res = await fetch(urlParts);
       const data = await res.json();
       if (!res.ok || !data.success) throw new Error(data.error || 'فشل جلب الكتالوج');
