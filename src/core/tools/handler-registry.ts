@@ -13,44 +13,11 @@ const admin_supabase = createClient(
  * يربط بين "اسم المهارة" في قاعدة البيانات وبين "الدالة البرمجية" في الكود
  */
 export const GLOBAL_HANDLERS: Record<string, (args: any) => Promise<any>> = {
-  // --- مهارات المحاسبة ---
-  'financial_health': async (args) => {
-    return await handleFinancialStats(args);
-  },
-  'financialManager': async (args) => {
-    return await handleFinancialStats(args);
-  },
 
-  // --- مهارات المخازن ---
-  'inventory_audit': async (args) => {
-    const { data, error } = await admin_supabase
-      .from('warehouse_inventory')
-      .select('quantity, catalog_waste_id, catalog_product_id');
-    
-    if (error) throw error;
-
-    let totalWasteWeight = 0;
-    let totalProductCount = 0;
-
-    data?.forEach((item: any) => {
-      const qty = Number(item.quantity) || 0;
-      if (item.catalog_waste_id) totalWasteWeight += qty;
-      else if (item.catalog_product_id) totalProductCount += qty;
-    });
-
-    return { totalWasteWeight, totalProductCount };
-  },
-
-  // --- مهارات التفويض (Delegation) ---
-  'delegate_to_agent': async (args) => {
-    console.log(`🔄 [Delegation] Agent requested help from: ${args.targetAgent}`);
-    return {
-      delegation: true,
-      targetAgent: args.targetAgent,
-      reason: args.reason,
-      context: args.context
-    };
-  }
+  'financial_health': async () => { throw new Error('ZOON_TOOL_EXECUTION_AUTHORITY_REQUIRED'); },
+  'financialManager': async () => { throw new Error('ZOON_TOOL_EXECUTION_AUTHORITY_REQUIRED'); },
+  'inventory_audit': async () => { throw new Error('ZOON_TOOL_EXECUTION_AUTHORITY_REQUIRED'); },
+  'delegate_to_agent': async () => { throw new Error('ZOON_TOOL_EXECUTION_AUTHORITY_REQUIRED'); },
 };
 
 // وظيفة مشتركة لمعالجة البيانات المالية
