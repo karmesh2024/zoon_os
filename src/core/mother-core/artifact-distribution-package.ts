@@ -12,6 +12,9 @@
  * 5. Separation of Lifecycle Concerns: Distribution (Delivery) ≠ Admission (Permission) ≠ Installation (State).
  */
 
+import type { ArtifactCertificationEnvelopeV1 } from "./artifact-certification-v1-contract";
+import type { ArtifactCertificationServiceV1 } from "./artifact-certification-v1-service";
+import type { CryptoProvider } from "@/core/security/crypto-provider-contract";
 import {
   ZoonArtifactManifest,
   ArtifactTrustDecision,
@@ -26,6 +29,19 @@ export interface ZoonDistributionPackage {
   artifact_urn: string;
   artifact_version: string;
   manifest: ZoonArtifactManifest;
+  package_sha256: string;
+  created_at: string;
+  publisher_id: string;
+  distribution_channel: 'ZOON_MOTHER_CORE_REGISTRY' | 'ENTERPRISE_PRIVATE_REGISTRY';
+}
+
+export interface ZoonCertifiedDistributionPackageV1 {
+  format: "ZOON_DISTRIBUTION_PACKAGE_V1";
+  package_id: string;
+  artifact_urn: string;
+  artifact_version: string;
+  manifest: ZoonArtifactManifest;
+  certification: ArtifactCertificationEnvelopeV1;
   package_sha256: string;
   created_at: string;
   publisher_id: string;
@@ -64,6 +80,99 @@ export interface InstallationAdmissionDecision {
 }
 
 export class ArtifactDistributionPackageEngine {
+  /**
+   * Creates a V1 package only after the independent Mother Core certification
+   * service verifies the exact manifest identity, version, digest and cert ID.
+   * This method does not persist or publish the package.
+   */
+  public static async createCertifiedDistributionPackageV1(
+    manifest: ZoonArtifactManifest,
+    certification: ArtifactCertificationEnvelopeV1,
+    certificationService: ArtifactCertificationServiceV1,
+    cryptoProvider: CryptoProvider,
+    publisherId: string,
+    channel: 'ZOON_MOTHER_CORE_REGISTRY' | 'ENTERPRISE_PRIVATE_REGISTRY' = 'ZOON_MOTHER_CORE_REGISTRY'
+  ): Promise<ZoonCertifiedDistributionPackageV1> {
+    if (!publisherId.trim()) throw new Error("DISTRIBUTION_PUBLISHER_REQUIRED");
+
+    const actualContentDigest = ArtifactTrustEngine.computeCanonicalDigest(manifest.content);
+    if (actualContentDigest !== manifest.identity.content_digest) {
+      throw new Error("DISTRIBUTION_MANIFEST_CONTENT_DIGEST_MISMATCH");
+    }
+
+    const verified = await certificationService.verify({
+      envelope: certification,
+      expectedManifestVersion: manifest.manifest_version,
+      expectedArtifactId: manifest.identity.artifact_id,
+      expectedArtifactVersion: manifest.identity.version,
+      expectedContentSha256: actualContentDigest,
+      expectedCertificationId: certification.statement.certificationId,
+    });
+    if (!verified) throw new Error("DISTRIBUTION_CERTIFICATION_V1_INVALID");
+
+    const packageBody = {
+      format: "ZOON_DISTRIBUTION_PACKAGE_V1" as const,
+      package_id: cryptoProvider.providerId + ":" + (await cryptoProvider.sha256(new TextEncoder().encode(
+        JSON.stringify({
+          artifactId: manifest.identity.artifact_id,
+          artifactVersion: manifest.identity.version,
+          certificationId: certification.statement.certificationId,
+          publisherId,
+          createdAt: new Date().toISOString(),
+        })
+      ))).slice(0, 32),
+      artifact_urn: manifest.identity.artifact_id,
+      artifact_version: manifest.identity.version,
+      manifest,
+      certification,
+      created_at: new Date().toISOString(),
+      publisher_id: publisherId,
+      distribution_channel: channel,
+    };
+    const package_sha256 = await cryptoProvider.sha256(
+      new TextEncoder().encode(JSON.stringify(packageBody))
+    );
+    return { ...packageBody, package_sha256 };
+  }
+
+  public static async verifyCertifiedDistributionPackageV1(
+    pkg: ZoonCertifiedDistributionPackageV1,
+    certificationService: ArtifactCertificationServiceV1,
+    cryptoProvider: CryptoProvider
+  ): Promise<boolean> {
+    try {
+      if (
+        !pkg ||
+        pkg.format !== "ZOON_DISTRIBUTION_PACKAGE_V1" ||
+        !pkg.package_id ||
+        !pkg.publisher_id ||
+        pkg.artifact_urn !== pkg.manifest.identity.artifact_id ||
+        pkg.artifact_version !== pkg.manifest.identity.version ||
+        !/^[a-f0-9]{64}$/.test(pkg.package_sha256)
+      ) return false;
+
+      const { package_sha256, ...packageBody } = pkg;
+      const actualPackageDigest = await cryptoProvider.sha256(
+        new TextEncoder().encode(JSON.stringify(packageBody))
+      );
+      if (actualPackageDigest !== package_sha256) return false;
+
+      const actualContentDigest = ArtifactTrustEngine.computeCanonicalDigest(pkg.manifest.content);
+      if (actualContentDigest !== pkg.manifest.identity.content_digest) return false;
+
+      return await certificationService.verify({
+        envelope: pkg.certification,
+        expectedManifestVersion: pkg.manifest.manifest_version,
+        expectedArtifactId: pkg.artifact_urn,
+        expectedArtifactVersion: pkg.artifact_version,
+        expectedContentSha256: actualContentDigest,
+        expectedCertificationId: pkg.certification.statement.certificationId,
+      });
+    } catch {
+      return false;
+    }
+  }
+
   /**
    * Encapsulates a certified manifest into an immutable ZoonDistributionPackage.
    */
