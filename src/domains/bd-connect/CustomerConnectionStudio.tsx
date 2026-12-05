@@ -190,19 +190,12 @@ export const CustomerConnectionStudio: React.FC<CustomerConnectionStudioProps> =
     setTableFilterMode('ALL');
     setTableSearchQuery('');
     try {
-      // The API accepts saved connection IDs only. Persist a custom PostgreSQL
-      // DSN through the encrypted server-side connection endpoint before testing.
-      const connectionId = urlToTest === MANAGED_NEON_PRESET_REF
-        ? 'neon_test_db'
-        : await syncConnectionToSystem(
-            isEditMode ? editConnectionName : connectionName || 'Business Domain Connection',
-            urlToTest
-          );
-      const res = await fetch('/api/admin/database/connectors/test', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ connectionId }),
-      });
+      // Customer-owned database credentials must not be stored through the
+      // platform-admin connection API or in this browser/localStorage workflow.
+      // Wait for the canonical tenant-scoped connection API before enabling tests.
+      throw new Error(
+        'TENANT_CONNECTION_AUTHORITY_REQUIRED: اختبار قواعد بيانات العملاء متوقف مؤقتاً حتى توفير API خادمي يثبت ملكية المؤسسة ويخزن السر ضمن نطاقها.'
+      );
       const data = await res.json();
       if (!res.ok || !data.success) {
         throw new Error(data.error || 'فشل الاتصال بالمزود المستهدف');
@@ -368,24 +361,10 @@ export const CustomerConnectionStudio: React.FC<CustomerConnectionStudioProps> =
     );
   };
 
-  const syncConnectionToSystem = async (name: string, dsnUrl: string): Promise<string> => {
-    const connId = `conn_${name.toLowerCase().replace(/[^a-z0-9]/g, '_')}_${Date.now()}`;
-    const res = await fetch('/api/admin/database/connections', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        connectionId: connId,
-        connectionName: name,
-        dbEngine: 'postgresql',
-        customDsn: dsnUrl,
-        sslMode: 'require',
-      }),
-    });
-    const data = await res.json();
-    if (!res.ok || !data.success) {
-      throw new Error(data.error || 'تعذر حفظ الاتصال المشفر على الخادم.');
-    }
-    return connId;
+  const requireTenantConnectionAuthority = (): never => {
+    throw new Error(
+      'TENANT_CONNECTION_AUTHORITY_REQUIRED: لا يمكن حفظ اتصال قاعدة بيانات عميل قبل توفير ملكية مؤسسة موثقة وتخزين أسرار معزول حسب المؤسسة.'
+    );
   };
 
   const refreshData = () => {
@@ -397,10 +376,8 @@ export const CustomerConnectionStudio: React.FC<CustomerConnectionStudioProps> =
   const handleApproveRequest = async (reqId: string) => {
     const req = approvalRequests.find(r => r.requestId === reqId);
     try {
-      if (req && (req.systemType === 'POSTGRESQL' || endpointUrl.startsWith('postgres'))) {
-        if (endpointUrl && endpointUrl !== MANAGED_NEON_PRESET_REF) {
-          await syncConnectionToSystem(req.systemName, endpointUrl);
-        }
+      if (req && req.systemType === 'POSTGRESQL') {
+        requireTenantConnectionAuthority();
       }
       CustomerConnectionService.approveRequest(reqId, 'Organization Admin (BD-CONNECT Governance)');
       toast.success(`تم اعتماد الطلب (${reqId}) بعد حفظ بيانات الاتصال المشفرة بنجاح. 🟢`);
@@ -453,10 +430,9 @@ export const CustomerConnectionStudio: React.FC<CustomerConnectionStudioProps> =
 
     const scopes = entityScopes.split(',').map(s => s.trim()).filter(Boolean);
     try {
-      // Save server-side first; do not show a successful local connection if
-      // encrypted credential persistence fails.
-      if (integrationMethod === 'DATABASE' && endpointUrl !== MANAGED_NEON_PRESET_REF) {
-        await syncConnectionToSystem(connectionName, endpointUrl);
+      // Never put customer database DSNs in browser memory or localStorage.
+      if (integrationMethod === 'DATABASE') {
+        requireTenantConnectionAuthority();
       }
       CustomerConnectionService.createConnection({
         tenantId,
@@ -514,8 +490,8 @@ export const CustomerConnectionStudio: React.FC<CustomerConnectionStudioProps> =
 
     const scopes = editEntityScopes.split(',').map(s => s.trim()).filter(Boolean);
     try {
-      if (editingConnection.system_type === 'POSTGRESQL' && editEndpointUrl !== MANAGED_NEON_PRESET_REF) {
-        await syncConnectionToSystem(editConnectionName, editEndpointUrl);
+      if (editingConnection.system_type === 'POSTGRESQL') {
+        requireTenantConnectionAuthority();
       }
       CustomerConnectionService.updateConnection({
         connectionId: editingConnection.connection_id,
