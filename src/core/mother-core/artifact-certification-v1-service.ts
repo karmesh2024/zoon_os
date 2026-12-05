@@ -4,7 +4,6 @@ import { createPublicKey } from "node:crypto";
 import { CryptoProvider } from "@/core/security/crypto-provider-contract";
 import {
   ArtifactCertificationEnvelopeV1,
-  ArtifactCertificationStatementV1,
   ArtifactTrustAnchorResolver,
   createArtifactCertificationStatementV1,
   serializeArtifactCertificationStatementV1,
