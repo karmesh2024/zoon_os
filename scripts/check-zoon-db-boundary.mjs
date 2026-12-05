@@ -37,13 +37,13 @@ const LEGACY_ALLOWLIST = {
   }
 };
 
-const GENERIC_IMPORT = /(?:from\\s*|import\\s*\\()\\s*["'](?:@\\/lib\\/supabase(?:Admin)?(?:\\/admin)?|(?:\\.{1,2}\\/)+lib\\/supabase(?:Admin)?(?:\\/admin)?|(?:\\.{1,2}\\/)+src\\/lib\\/supabase(?:Admin)?(?:\\/admin)?)["']/g;
-const GENERIC_ENV = /\\b(?:SUPABASE_SERVICE_ROLE_KEY|SUPABASE_URL|NEXT_PUBLIC_SUPABASE_URL)\\b/g;
-const DIRECT_CLIENT = /\\bcreateClient\\s*\\(/g;
-const SUPABASE_PACKAGE_IMPORT = /import\\s*\\{[^}]*\\bcreateClient\\b[^}]*\\}\\s*from\\s*["']@supabase\\/supabase-js["']/s;
+const GENERIC_IMPORT = /(?:from\s*|import\s*\()\s*["'](?:@\/lib\/supabase(?:Admin)?(?:\/admin)?|(?:\.{1,2}\/)+lib\/supabase(?:Admin)?(?:\/admin)?|(?:\.{1,2}\/)+src\/lib\/supabase(?:Admin)?(?:\/admin)?)["']/;
+const GENERIC_ENV = /\b(?:SUPABASE_SERVICE_ROLE_KEY|SUPABASE_URL|NEXT_PUBLIC_SUPABASE_URL)\b/;
+const DIRECT_CLIENT = /\bcreateClient\s*\(/;
+const SUPABASE_PACKAGE_IMPORT = /import\s*\{[^}]*\bcreateClient\b[^}]*\}\s*from\s*["']@supabase\/supabase-js["']/s;
 
 function countMatches(source, regex) {
-  return [...source.matchAll(regex)].length;
+  return [...source.matchAll(new RegExp(regex.source, "g"))].length;
 }
 
 function detect(source, relativePath) {
