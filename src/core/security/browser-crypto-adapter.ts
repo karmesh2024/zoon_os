@@ -104,31 +104,24 @@ export function generateRandomHex(byteLength = 16): string {
  * Constitutional Note: This is a placeholder until Mother Core SDK provides
  * client-side Ed25519 signing via WebAssembly or a signing service.
  */
+/**
+ * Browser clients must never fabricate an Ed25519 signature or hold a Mother
+ * Core issuer key. Server-side signing is allowed only when a real active key
+ * is explicitly configured; production artifact certification uses CryptoProvider.
+ */
 export async function signArtifactDeveloperMode(
   contentData: string,
-  keyId: string
+  _keyId: string
 ): Promise<{ signatureHex: string; keyId: string; algorithm: 'Ed25519' }> {
-  // In Node.js, try to use RealCryptoEngine
-  if (isNodeEnvironment()) {
-    try {
-      const { RealCryptoEngine } = await import('./real-crypto-engine');
-      const result = RealCryptoEngine.signEd25519(contentData);
-      return {
-        signatureHex: result.signatureHex,
-        keyId: result.keyId,
-        algorithm: 'Ed25519',
-      };
-    } catch {
-      // fallthrough to dev-mode signature below
-    }
+  if (!isNodeEnvironment()) {
+    throw new Error("SERVER_SIDE_ARTIFACT_SIGNING_REQUIRED");
   }
 
-  // Browser: compute a deterministic dev-mode signature from SHA-256
-  // This is NOT a real Ed25519 signature — it's a placeholder that proves content integrity
-  const contentHash = await computeSHA256(contentData + keyId + 'DEV_SIGN_CONTEXT');
+  const { RealCryptoEngine } = await import("./real-crypto-engine");
+  const result = RealCryptoEngine.signEd25519(contentData);
   return {
-    signatureHex: contentHash + contentHash.substring(0, 64), // 128 hex chars like real Ed25519
-    keyId,
-    algorithm: 'Ed25519',
+    signatureHex: result.signatureHex,
+    keyId: result.keyId,
+    algorithm: "Ed25519",
   };
 }
