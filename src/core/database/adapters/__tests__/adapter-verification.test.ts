@@ -165,6 +165,18 @@ describeWithTestDatabase('🧪 Database Adapter Pattern — Verification Suite (
       console.log('✅ CLAIM #3: INSERT محظور في ReadOnly');
     });
 
+    it('يجب أن يرفض تنفيذ أكثر من عبارة SQL في الطلب الواحد', async () => {
+      await expect(
+        adapter.executeReadOnly('SELECT 1; SELECT 2')
+      ).rejects.toThrow('READ_ONLY_VIOLATION');
+    });
+
+    it('يجب أن يرفض SELECT INTO عبر معاملة PostgreSQL للقراءة فقط', async () => {
+      await expect(
+        adapter.executeReadOnly('SELECT 1 INTO TEMP TABLE zoon_readonly_probe')
+      ).rejects.toThrow('READ_ONLY_VIOLATION');
+    });
+
     it('يجب أن يسمح بـ SELECT صالح في executeReadOnly', async () => {
       const result = await adapter.executeReadOnly('SELECT COUNT(*) AS cnt FROM customers');
 
