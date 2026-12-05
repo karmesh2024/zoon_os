@@ -83,9 +83,21 @@ export class ArtifactCertificationServiceV1 {
 
     if (
       signature.algorithm !== "ED25519_BASE64" ||
-      signature.keyRefId !== descriptor.keyRefId
+      signature.keyRefId !== descriptor.keyRefId ||
+      !Number.isFinite(Date.parse(signature.signedAt))
     ) {
       throw new Error("ARTIFACT_CERTIFICATION_SIGNATURE_ENVELOPE_INVALID");
+    }
+
+    // Prove the stored private key actually corresponds to the independently
+    // pinned public key before returning a certification envelope.
+    const selfVerified = await this.cryptoProvider.verify(
+      signature,
+      anchor.publicKeyPem,
+      statementBytes
+    );
+    if (!selfVerified) {
+      throw new Error("ARTIFACT_CERTIFICATION_SIGNING_KEY_PAIR_MISMATCH");
     }
 
     return {
