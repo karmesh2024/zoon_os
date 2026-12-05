@@ -10,6 +10,7 @@ import {
 } from '../../core/mother-core/sovereign-distribution-service';
 import { ProductReleaseRecord } from '../../core/mother-core/sovereign-store-schema';
 import { RealCryptoEngine } from '../../core/security/real-crypto-engine';
+import { SovereignProductLifecycleContract } from '../../core/mother-core/sovereign-product-lifecycle-contract';
 
 describe('Gate 4 — E7 & E7.5 Scoped Revocation & Sovereign Distribution Authority', () => {
   const validUuidRelease = '11111111-2222-4333-a444-555555555555';
@@ -18,6 +19,24 @@ describe('Gate 4 — E7 & E7.5 Scoped Revocation & Sovereign Distribution Author
 
   beforeEach(() => {
     ScopedRevocationService.clearRevocationLedger();
+  });
+
+  test('0. Sovereign registry rejects caller-supplied signature strings without V1 certification', () => {
+    expect(() => SovereignProductLifecycleContract.registerProduct({
+      productId: 'product_forged',
+      artifactId: 'artifact_forged',
+      developerId: 'developer_test',
+      name: 'Forged Product',
+      version: '1.0.0',
+      sha256Hash: 'a'.repeat(64),
+      ed25519Signature: 'b'.repeat(128),
+      registeredAt: new Date().toISOString(),
+      status: 'ACTIVE',
+      capabilities: [],
+      requiredConnections: [],
+    })).toThrow('MOTHER_CORE_V1_ARTIFACT_CERTIFICATION_REQUIRED');
+
+    expect(SovereignProductLifecycleContract.getProduct('product_forged')).toBeNull();
   });
 
   test('1. Issues fine-grained signed revocation notice across 9 revocation scopes', () => {
