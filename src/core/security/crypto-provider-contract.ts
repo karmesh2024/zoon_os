@@ -14,7 +14,7 @@ export type CryptoKeyPurpose =
 export type CryptoEnvironment = "development" | "test" | "staging" | "production";
 
 export type CryptoAlgorithm =
-  | "ECDSA_P256_SHA256_DER_BASE64"
+  | "ED25519_BASE64"
   | "AES_256_GCM";
 
 export interface CryptoKeyDescriptor {
