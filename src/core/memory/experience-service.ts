@@ -99,6 +99,7 @@ export class ExperienceService {
    * بعد التنفيذ: حفظ التجربة (يُستدعى من queue-processor.ts)
    */
   async recordExperience(params: RecordExperienceParams): Promise<void> {
+    throw new Error('ZOON_EXPERIENCE_WRITE_AUTHORITY_REQUIRED');
     try {
       const embedding = await generateEmbedding(params.query);
 
