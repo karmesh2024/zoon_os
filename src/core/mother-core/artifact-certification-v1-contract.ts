@@ -106,11 +106,15 @@ export function serializeArtifactCertificationStatementV1(
     keyRefId: statement.keyRefId,
     keyVersion: statement.keyVersion,
   });
+  const canonicalKeys = Object.keys(canonical);
+  const suppliedKeys = Object.keys(statement);
   if (
     statement.statementType !== canonical.statementType ||
     statement.statementVersion !== canonical.statementVersion ||
     statement.issuer !== canonical.issuer ||
-    statement.purpose !== canonical.purpose
+    statement.purpose !== canonical.purpose ||
+    suppliedKeys.length !== canonicalKeys.length ||
+    suppliedKeys.some((key) => !canonicalKeys.includes(key))
   ) {
     throw new Error("ARTIFACT_CERTIFICATION_STATEMENT_VERSION_OR_AUTHORITY_INVALID");
   }
