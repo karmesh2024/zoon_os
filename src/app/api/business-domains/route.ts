@@ -1,50 +1,19 @@
-import { NextResponse } from 'next/server';
-import fs from 'fs';
-import path from 'path';
-
 /**
- * Zoon Enterprise AI OS v3.1.4 — Phase BD-UI
- * Business Domain Canonical Store Server API Route
+ * Temporary fail-closed containment.
+ * Uses a shared process filesystem JSON document as a cross-user canonical store without authenticated identity, tenant ownership, validation, or concurrency control.
+ * Restore only after Zoon identity, canonical tenant/project ownership, and
+ * action-specific authorization are implemented and tested.
  */
+import { NextResponse } from 'next/server';
 
-const storePath = path.join(process.cwd(), 'data', 'business-canonical-store.json');
+const unavailable = () => NextResponse.json(
+  {
+    success: false,
+    error: 'ZOON_CANONICAL_AUTHORITY_REQUIRED',
+    message: 'This endpoint is temporarily unavailable until the independent Zoon identity and data-ownership boundary is implemented.',
+  },
+  { status: 503 }
+);
 
-function ensureDataDirExists() {
-  const dir = path.dirname(storePath);
-  if (!fs.existsSync(dir)) {
-    fs.mkdirSync(dir, { recursive: true });
-  }
-}
-
-function getStoreData() {
-  ensureDataDirExists();
-  if (fs.existsSync(storePath)) {
-    const raw = fs.readFileSync(storePath, 'utf-8');
-    return JSON.parse(raw);
-  }
-  return null;
-}
-
-function saveStoreData(payload: any) {
-  ensureDataDirExists();
-  fs.writeFileSync(storePath, JSON.stringify(payload, null, 2), 'utf-8');
-}
-
-export async function GET() {
-  try {
-    const data = getStoreData();
-    return NextResponse.json({ success: true, data });
-  } catch (error: any) {
-    return NextResponse.json({ success: false, error: error.message }, { status: 500 });
-  }
-}
-
-export async function POST(request: Request) {
-  try {
-    const payload = await request.json();
-    saveStoreData(payload);
-    return NextResponse.json({ success: true, message: 'Store updated successfully' });
-  } catch (error: any) {
-    return NextResponse.json({ success: false, error: error.message }, { status: 500 });
-  }
-}
+export async function GET() { return unavailable(); }
+export async function POST() { return unavailable(); }
