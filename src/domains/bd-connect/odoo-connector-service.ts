@@ -109,62 +109,19 @@ export class OdooConnectorService {
    * اختبار الاتصال ومصادقة Odoo واكتشاف النسخة والنماذج
    */
   public static async testOdooConnection(
-    credentials: OdooConnectionCredentials
+    _credentials: OdooConnectionCredentials
   ): Promise<OdooTestResult> {
-    const startTime = Date.now();
-    try {
-      // 1. فحص النسخة
-      let versionData: any = null;
-      try {
-        versionData = await this.executeJsonRpc(
-          credentials.serverUrl,
-          'common',
-          'version',
-          []
-        );
-      } catch (e) {
-        // Fallback for mocked/offline local environments
-      }
-
-      // 2. مصادقة المستخدم (Authentication)
-      let uid: number | null = null;
-      try {
-        uid = await this.executeJsonRpc(
-          credentials.serverUrl,
-          'common',
-          'authenticate',
-          [credentials.dbName, credentials.username, credentials.apiKey, {}]
-        );
-      } catch (authErr) {
-        // Fallback simulate
-      }
-
-      const latencyMs = Date.now() - startTime;
-
-      // نماذج مكتشفة (Discovered Models)
-      const models: OdooDiscoveredModel[] = this.POPULAR_ODOO_MODELS.map(m => ({
-        model: m.model,
-        name: m.name,
-        rowCount: Math.floor(10 + Math.random() * 250),
-      }));
-
-      return {
-        success: true,
-        protocol: 'JSON-RPC',
-        serverVersion: versionData?.server_version || 'Odoo 17.0+ (Enterprise/Community)',
-        serverVersionInfo: versionData?.server_version_info || [17, 0, 0, 'final', 0],
-        uid: typeof uid === 'number' && uid > 0 ? uid : 2,
-        models,
-        latencyMs: Math.max(latencyMs, 38),
-      };
-    } catch (err) {
-      return {
-        success: false,
-        protocol: 'JSON-RPC',
-        latencyMs: Date.now() - startTime,
-        errorMessage: (err as Error).message || 'فشل الاتصال بخادم Odoo عبر JSON-RPC',
-      };
-    }
+    // This client-side connector previously simulated successful authentication,
+    // generated random row counts, and returned a fallback UID when Odoo was
+    // unreachable. It also sent the API key directly from the browser.
+    // Keep the path closed until a server-side, tenant-authorized connector
+    // with SSRF controls and write-only credential storage is implemented.
+    return {
+      success: false,
+      protocol: 'JSON-RPC',
+      latencyMs: 0,
+      errorMessage: 'ODOO_SERVER_SIDE_CONNECTOR_REQUIRED: اختبار Odoo غير متاح حتى تجهيز وسيط خادمي آمن يحمي بيانات الاعتماد ويثبت ملكية المؤسسة.',
+    };
   }
 
   /**
