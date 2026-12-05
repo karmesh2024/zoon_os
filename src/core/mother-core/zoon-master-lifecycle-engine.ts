@@ -141,11 +141,11 @@ export class ZoonMasterLifecycleEngine {
   // ─── Stage 2 + 3: Sign Package & Register in Mother Core ─────────────────
 
   public static signAndRegisterPackage(
-    publishReq: DeveloperPublishRequest
+    _publishReq: DeveloperPublishRequest
   ): ArtifactRegistryRecord {
-    const result = DeveloperArtifactPublisher.publishArtifact(publishReq);
-    MotherCoreSovereignStore.saveArtifactRegistryRecord(result.artifactRecord);
-    return result.artifactRecord;
+    // The legacy publisher accepts caller-controlled key material and does not
+    // bind a V1 certification statement to the artifact digest. Do not register.
+    throw new Error("MOTHER_CORE_V1_ARTIFACT_CERTIFICATION_REQUIRED");
   }
 
   // ─── Stage 4: Issue Customer Entitlement & Bind Deployment ───────────────
