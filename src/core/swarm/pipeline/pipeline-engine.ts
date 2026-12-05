@@ -10,6 +10,9 @@ import { logger } from '../../utils/logger';
 export class PipelineEngine {
 
   async execute(pipeline: any, state: ZoonState): Promise<Partial<ZoonState>> {
+    // Temporary fail-closed containment: pipeline execution has no verified
+    // task authority or tenant-scoped runtime context yet.
+    throw new Error('ZOON_EXECUTION_AUTHORITY_REQUIRED');
     logger.info(`[PipelineEngine] 🚀 Starting pipeline execution: ${pipeline.name}`);
     const graph = pipeline.graph || { nodes: [], edges: [] };
     const nodes: any[] = graph.nodes || [];
