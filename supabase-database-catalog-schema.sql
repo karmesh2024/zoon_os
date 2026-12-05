@@ -42,12 +42,11 @@ CREATE TRIGGER trg_db_catalog_metadata_updated_at
 -- RLS Policy
 ALTER TABLE public.zoon_database_catalog_metadata ENABLE ROW LEVEL SECURITY;
 
-CREATE POLICY "authenticated_access_db_catalog_metadata"
-    ON public.zoon_database_catalog_metadata
-    FOR ALL
-    TO authenticated
-    USING (true)
-    WITH CHECK (true);
+-- Catalog metadata is accessed only through server-authorized Zoon APIs.
+DROP POLICY IF EXISTS authenticated_access_db_catalog_metadata
+    ON public.zoon_database_catalog_metadata;
+REVOKE ALL ON public.zoon_database_catalog_metadata FROM anon, authenticated;
+GRANT ALL ON public.zoon_database_catalog_metadata TO service_role;
 
 -- Seed بيانات أولية للجداول الأساسية التأسيسية
 INSERT INTO public.zoon_database_catalog_metadata 
