@@ -1,0 +1,117 @@
+#!/usr/bin/env node
+/**
+ * Zoon database dependency boundary guard.
+ *
+ * Prevents new generic/legacy Supabase dependencies from entering trusted
+ * Zoon server modules. Existing debt is narrowly allowlisted and reported.
+ * Run: npm run check:zoon-boundary
+ * Strict migration gate: node scripts/check-zoon-db-boundary.mjs --strict
+ */
+import fs from "node:fs";
+import path from "node:path";
+import assert from "node:assert/strict";
+
+const ROOT = process.cwd();
+const EXTENSIONS = new Set([".ts", ".tsx", ".js", ".jsx", ".mjs", ".cjs"]);
+const GUARDED_ROOTS = [
+  "src/lib/auth",
+  "src/lib/database",
+  "src/lib/supabase/zoon-config.ts",
+  "src/lib/supabase/zoon-admin.ts",
+  "src/core/security",
+  "src/core/phase2",
+  "src/core/execution",
+  "src/core/mother-core",
+];
+
+// Debt is explicit and bounded. Each allowance is a maximum count of a
+// specific violation class in one file, not a blanket exemption for the file.
+const LEGACY_ALLOWLIST = {
+  "src/core/phase2/supabase-agent-registry.ts": { "generic-supabase-import": 1 },
+  "src/core/phase2/agent-handle-resolver.ts": { "generic-supabase-import": 1 },
+  "src/core/phase2/agent-runtime-adapter.ts": { "generic-supabase-import": 1 },
+  "src/core/execution/state-manager.ts": { "direct-supabase-client": 1 },
+  "src/core/execution/capability-handlers.ts": {
+    "generic-supabase-import": 1,
+    "direct-supabase-client": 1
+  }
+};
+
+const GENERIC_IMPORT = /(?:from\\s*|import\\s*\\()\\s*["'](?:@\\/lib\\/supabase(?:Admin)?|(?:\\.{1,2}\\/)+[^"']*\\/lib\\/supabase(?:Admin)?)(?:\\/[^"']*)?["']/g;
+const GENERIC_ENV = /\\b(?:SUPABASE_SERVICE_ROLE_KEY|SUPABASE_URL|NEXT_PUBLIC_SUPABASE_URL)\\b/g;
+const DIRECT_CLIENT = /\\bcreateClient\\s*\\(/g;
+const SUPABASE_PACKAGE_IMPORT = /import\\s*\\{[^}]*\\bcreateClient\\b[^}]*\\}\\s*from\\s*["']@supabase\\/supabase-js["']/s;
+
+function countMatches(source, regex) {
+  return [...source.matchAll(regex)].length;
+}
+
+function detect(source, relativePath) {
+  const found = [];
+  const importCount = countMatches(source, GENERIC_IMPORT);
+  if (importCount) found.push({ path: relativePath, kind: "generic-supabase-import", count: importCount });
+
+  const envCount = countMatches(source, GENERIC_ENV);
+  if (envCount) found.push({ path: relativePath, kind: "generic-supabase-env", count: envCount });
+
+  if (SUPABASE_PACKAGE_IMPORT.test(source) && DIRECT_CLIENT.test(source)) {
+    found.push({ path: relativePath, kind: "direct-supabase-client", count: 1 });
+  }
+  return found;
+}
+
+function walk(target) {
+  if (!fs.existsSync(target)) return [];
+  const stat = fs.statSync(target);
+  if (stat.isFile()) return EXTENSIONS.has(path.extname(target)) ? [target] : [];
+  return fs.readdirSync(target, { withFileTypes: true })
+    .filter(entry => !["node_modules", ".next", "dist", "build", "coverage"].includes(entry.name))
+    .flatMap(entry => walk(path.join(target, entry.name)));
+}
+
+function runSelfTest() {
+  const clean = "import { getSupabaseAdmin } from '@/lib/supabase/zoon-admin';";
+  const generic = "import { supabaseAdmin } from '@/lib/supabase';";
+  const direct = "import { createClient } from '@supabase/supabase-js'; const db = createClient(url, key);";
+  assert.equal(detect(clean, "src/core/security/example.ts").length, 0);
+  assert.equal(detect(generic, "src/core/security/example.ts")[0].kind, "generic-supabase-import");
+  assert.equal(detect(direct, "src/core/security/example.ts")[0].kind, "direct-supabase-client");
+  assert.equal(detect("process.env.SUPABASE_SERVICE_ROLE_KEY", "src/lib/database/example.ts")[0].kind, "generic-supabase-env");
+  console.log("Zoon boundary guard self-test: 4/4 passed");
+}
+
+if (process.argv.includes("--self-test")) {
+  runSelfTest();
+  process.exit(0);
+}
+
+const files = [...new Set(GUARDED_ROOTS.flatMap(item => walk(path.join(ROOT, item))))];
+const violations = files.flatMap(file => {
+  const relative = path.relative(ROOT, file).split(path.sep).join("/");
+  return detect(fs.readFileSync(file, "utf8"), relative);
+});
+
+const newViolations = [];
+const knownDebt = [];
+for (const violation of violations) {
+  const allowance = LEGACY_ALLOWLIST[violation.path]?.[violation.kind] ?? 0;
+  if (allowance > 0 && violation.count <= allowance) knownDebt.push(violation);
+  else newViolations.push(violation);
+}
+
+console.log(`Scanned ${files.length} files in guarded Zoon authority roots.`);
+if (knownDebt.length) {
+  console.warn("Known legacy boundary debt (allowlisted; not considered remediated):");
+  for (const item of knownDebt) console.warn(`  - ${item.path}: ${item.kind} x${item.count}`);
+}
+if (newViolations.length) {
+  console.error("Unapproved database-boundary violations:");
+  for (const item of newViolations) console.error(`  - ${item.path}: ${item.kind} x${item.count}`);
+  process.exitCode = 1;
+} else if (process.argv.includes("--strict") && knownDebt.length) {
+  console.error(`Strict mode failed: ${knownDebt.length} known legacy violation(s) remain.`);
+  process.exitCode = 1;
+} else {
+  console.log("No unapproved Zoon database-boundary violations found.");
+  console.log("Note: allowlisted legacy debt remains blocked from B0 closure until removed.");
+}
