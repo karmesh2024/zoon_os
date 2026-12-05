@@ -1,9 +1,8 @@
 // ═══════════════════════════════════════════════════════════════════
-// ZOON OS — Pipeline Loader v2 (مُعدّل لـ function_pipelines)
-// يقرأ من الجدول الأصلي function_pipelines بدلاً من zoon_pipelines
+// ZOON OS — Pipeline Loader v2 (reads function_pipelines)
 // ═══════════════════════════════════════════════════════════════════
 
-import { createClient } from '@supabase/supabase-js';
+import { getSupabaseAdmin } from '@/lib/supabase/zoon-admin';
 import { logger } from '../../utils/logger';
 
 export interface PipelineRecord {
@@ -37,12 +36,10 @@ interface CacheEntry {
 export class PipelineLoader {
   private static instance: PipelineLoader;
   private cache: CacheEntry | null = null;
-  private readonly CACHE_TTL = 30000; // 30 ثانية
+  private readonly CACHE_TTL = 30000; // 30 seconds
 
-  private supabase = createClient(
-    process.env.NEXT_PUBLIC_SUPABASE_URL || process.env.ZOON_SUPABASE_URL!,
-    process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.ZOON_SUPABASE_SERVICE_ROLE_KEY!
-  );
+  // Server-only Zoon client. Never fall back to generic/Remony credentials.
+  private supabase = getSupabaseAdmin();
 
   static getInstance(): PipelineLoader {
     if (!PipelineLoader.instance) {
@@ -51,7 +48,6 @@ export class PipelineLoader {
     return PipelineLoader.instance;
   }
 
-  // ★ تحويل nodes/edges المنفصلين إلى graph موحد (للتوافق مع PipelineEngine)
   private buildGraph(record: PipelineRecord): { nodes: any[]; edges: any[] } {
     return {
       nodes: record.nodes || [],
@@ -62,13 +58,11 @@ export class PipelineLoader {
   async loadActivePipelines(): Promise<(PipelineRecord & { graph: any })[]> {
     const now = Date.now();
 
-    // استخدام الكاش إذا كان حديثاً
     if (this.cache && (now - this.cache.timestamp) < this.CACHE_TTL) {
-      logger.info(`📦 Using cached pipelines (${this.cache.pipelines.length} active)`);
+      logger.info(`Using cached pipelines (${this.cache.pipelines.length} active)`);
       return this.cache.pipelines.map(p => ({ ...p, graph: this.buildGraph(p) }));
     }
 
-    // ★ القراءة من function_pipelines (الجدول الأصلي)
     const { data, error } = await this.supabase
       .from('function_pipelines')
       .select('id, name, description, nodes, edges, trigger_config, priority, is_active, is_deployed, execution_config')
@@ -77,30 +71,25 @@ export class PipelineLoader {
       .order('priority', { ascending: true });
 
     if (error) {
-      logger.error('❌ Failed to load pipelines from function_pipelines:', error.message || error);
+      logger.error('Failed to load pipelines from function_pipelines:', error.message || error);
       return [];
     }
 
     const pipelines: PipelineRecord[] = data || [];
-
-    // تحديث الكاش
     this.cache = { pipelines, timestamp: now };
-    logger.info(`✅ Loaded ${pipelines.length} active pipelines from function_pipelines`);
+    logger.info(`Loaded ${pipelines.length} active pipelines from function_pipelines`);
 
-    // إرجاع مع graph موحد
     return pipelines.map(p => ({
       ...p,
       graph: this.buildGraph(p)
     }));
   }
 
-  // إعادة تحميل الكاش (يُستدعى عند Deploy)
   invalidateCache(): void {
-    logger.info('🔄 Pipeline cache invalidated');
+    logger.info('Pipeline cache invalidated');
     this.cache = null;
   }
 
-  // الحصول على مسار محدد بالـ ID
   async getPipelineById(id: string): Promise<(PipelineRecord & { graph: any }) | null> {
     const { data, error } = await this.supabase
       .from('function_pipelines')
@@ -109,7 +98,7 @@ export class PipelineLoader {
       .single();
 
     if (error || !data) {
-      logger.error(`❌ Pipeline not found: ${id}`);
+      logger.error(`Pipeline not found: ${id}`);
       return null;
     }
 
