@@ -107,15 +107,14 @@ export class SovereignDistributionService {
       return { success: false, releaseId: release.release_id, error: `Product line is REVOKED: ${prodRev.notice?.reason}` };
     }
 
-    // 2. Verify artifact signature
-    const isValidSignature = RealCryptoEngine.verifyEd25519(
-      release.artifact_id + ':' + release.content_sha256,
-      release.ed25519_signature
-    );
-
-    // Save release
-    this.releasesRegistry.set(release.release_id, release);
-    return { success: true, releaseId: release.release_id };
+    // Legacy release records carry a digest-only signature and do not contain
+    // a V1 Mother Core certification envelope. Never publish them based on the
+    // legacy RealCryptoEngine verifier or caller-provided signature string.
+    return {
+      success: false,
+      releaseId: release.release_id,
+      error: "ARTIFACT_CERTIFICATION_V1_REQUIRED",
+    };
   }
 
   /**
