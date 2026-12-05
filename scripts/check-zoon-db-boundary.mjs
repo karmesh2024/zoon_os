@@ -22,6 +22,10 @@ const GUARDED_ROOTS = [
   "src/core/phase2",
   "src/core/execution",
   "src/core/mother-core",
+  "src/core/desktop",
+  "src/core/evals",
+  "src/core/safety",
+  "src/core/smith",
   "src/services/mother-core",
 ];
 
@@ -35,7 +39,9 @@ const LEGACY_ALLOWLIST = {
   "src/core/execution/capability-handlers.ts": {
     "generic-supabase-import": 1,
     "direct-supabase-client": 1
-  }
+  },
+  "src/core/safety/queue-processor.ts": { "generic-supabase-import": 1 },
+  "src/core/smith/SupabaseMemory.ts": { "generic-supabase-import": 1 }
 };
 
 const GENERIC_IMPORT = /(?:from\s*|import\s*\()\s*["'](?:@\/lib\/supabase(?:Admin)?(?:\/admin)?|(?:\.{1,2}\/)+lib\/supabase(?:Admin)?(?:\/admin)?|(?:\.{1,2}\/)+src\/lib\/supabase(?:Admin)?(?:\/admin)?)["']/;
