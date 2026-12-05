@@ -1,7 +1,6 @@
 import { DeveloperPlatformService } from '../../developer-platform/developer-platform-service';
-import { SovereignProductLifecycleContract, SovereignProductRecord } from '../sovereign-product-lifecycle-contract';
+import { SovereignProductLifecycleContract } from '../sovereign-product-lifecycle-contract';
 import { ZoonMasterLifecycleEngine } from '../zoon-master-lifecycle-engine';
-import { RealCryptoEngine } from '../../security/real-crypto-engine';
 import { MotherCoreSovereignStore } from '../sovereign-repository-service';
 
 describe('Phase K — Sovereign Product Lifecycle & Constitutional E2E Certification', () => {
