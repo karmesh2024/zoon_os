@@ -1,11 +1,18 @@
+/**
+ * Temporary fail-closed containment.
+ * Performs admin cache mutation without authentication or authorization.
+ * Re-enable only after canonical Zoon identity, ownership, and action authorization
+ * are implemented and covered by route-level adversarial tests.
+ */
 import { NextResponse } from 'next/server';
-import { invalidateSwarmConfigCache } from '@/services/swarm-config.service';
 
-export async function POST() {
-  try {
-    invalidateSwarmConfigCache();
-    return NextResponse.json({ success: true, message: 'Master config cache invalidated successfully' });
-  } catch (error: any) {
-    return NextResponse.json({ success: false, error: error.message }, { status: 500 });
-  }
-}
+const unavailable = () => NextResponse.json(
+  {
+    success: false,
+    error: 'ZOON_CANONICAL_AUTHORITY_REQUIRED',
+    message: 'This endpoint is temporarily unavailable until the independent Zoon identity and authorization boundary is implemented.',
+  },
+  { status: 503 }
+);
+
+export async function POST() { return unavailable(); }
