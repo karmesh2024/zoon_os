@@ -190,13 +190,18 @@ export const CustomerConnectionStudio: React.FC<CustomerConnectionStudioProps> =
     setTableFilterMode('ALL');
     setTableSearchQuery('');
     try {
-      const payload = urlToTest === MANAGED_NEON_PRESET_REF
-        ? { connectionId: 'neon_test_db' }
-        : { customUrl: urlToTest };
+      // The API accepts saved connection IDs only. Persist a custom PostgreSQL
+      // DSN through the encrypted server-side connection endpoint before testing.
+      const connectionId = urlToTest === MANAGED_NEON_PRESET_REF
+        ? 'neon_test_db'
+        : await syncConnectionToSystem(
+            isEditMode ? editConnectionName : connectionName || 'Business Domain Connection',
+            urlToTest
+          );
       const res = await fetch('/api/admin/database/connectors/test', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(payload),
+        body: JSON.stringify({ connectionId }),
       });
       const data = await res.json();
       if (!res.ok || !data.success) {
@@ -363,23 +368,24 @@ export const CustomerConnectionStudio: React.FC<CustomerConnectionStudioProps> =
     );
   };
 
-  const syncConnectionToSystem = async (name: string, dsnUrl: string) => {
-    try {
-      const connId = `conn_${name.toLowerCase().replace(/[^a-z0-9]/g, '_')}_${Date.now()}`;
-      await fetch('/api/admin/database/connections', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          connectionId: connId,
-          connectionName: name,
-          dbEngine: 'postgresql',
-          customDsn: dsnUrl,
-          sslMode: 'require',
-        }),
-      });
-    } catch (err) {
-      console.warn('[BD-CONNECT] Sync to system database connections failed:', err);
+  const syncConnectionToSystem = async (name: string, dsnUrl: string): Promise<string> => {
+    const connId = `conn_${name.toLowerCase().replace(/[^a-z0-9]/g, '_')}_${Date.now()}`;
+    const res = await fetch('/api/admin/database/connections', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        connectionId: connId,
+        connectionName: name,
+        dbEngine: 'postgresql',
+        customDsn: dsnUrl,
+        sslMode: 'require',
+      }),
+    });
+    const data = await res.json();
+    if (!res.ok || !data.success) {
+      throw new Error(data.error || 'تعذر حفظ الاتصال المشفر على الخادم.');
     }
+    return connId;
   };
 
   const refreshData = () => {
@@ -390,14 +396,18 @@ export const CustomerConnectionStudio: React.FC<CustomerConnectionStudioProps> =
 
   const handleApproveRequest = async (reqId: string) => {
     const req = approvalRequests.find(r => r.requestId === reqId);
-    CustomerConnectionService.approveRequest(reqId, 'Organization Admin (BD-CONNECT Governance)');
-    if (req && (req.systemType === 'POSTGRESQL' || endpointUrl.startsWith('postgres'))) {
-      if (endpointUrl && endpointUrl !== MANAGED_NEON_PRESET_REF) {
-        await syncConnectionToSystem(req.systemName, endpointUrl);
+    try {
+      if (req && (req.systemType === 'POSTGRESQL' || endpointUrl.startsWith('postgres'))) {
+        if (endpointUrl && endpointUrl !== MANAGED_NEON_PRESET_REF) {
+          await syncConnectionToSystem(req.systemName, endpointUrl);
+        }
       }
+      CustomerConnectionService.approveRequest(reqId, 'Organization Admin (BD-CONNECT Governance)');
+      toast.success(`تم اعتماد الطلب (${reqId}) بعد حفظ بيانات الاتصال المشفرة بنجاح. 🟢`);
+      refreshData();
+    } catch (err: any) {
+      toast.error(err?.message || 'تعذر حفظ الاتصال؛ لم يتم اعتماد الطلب.');
     }
-    toast.success(`تم اعتماد الطلب (${reqId}) وتفعيل الاتصال المؤسسي بنجاح! 🟢`);
-    refreshData();
   };
 
   const handleRejectRequest = (reqId: string) => {
@@ -442,19 +452,26 @@ export const CustomerConnectionStudio: React.FC<CustomerConnectionStudioProps> =
     if (!selectedConnectorId || !connectionName || !endpointUrl) return;
 
     const scopes = entityScopes.split(',').map(s => s.trim()).filter(Boolean);
-    CustomerConnectionService.createConnection({
-      tenantId,
-      domainId,
-      connectionName,
-      connectorId: selectedConnectorId,
-      endpointUrl,
-      allowedEntityScopes: scopes,
-      authorizedByOwnerId: 'owner-dr-almansour',
-      accessMode,
-    });
-
-    // Synchronize to system database connections for Workspace & AI Agents
-    await syncConnectionToSystem(connectionName, endpointUrl);
+    try {
+      // Save server-side first; do not show a successful local connection if
+      // encrypted credential persistence fails.
+      if (integrationMethod === 'DATABASE' && endpointUrl !== MANAGED_NEON_PRESET_REF) {
+        await syncConnectionToSystem(connectionName, endpointUrl);
+      }
+      CustomerConnectionService.createConnection({
+        tenantId,
+        domainId,
+        connectionName,
+        connectorId: selectedConnectorId,
+        endpointUrl,
+        allowedEntityScopes: scopes,
+        authorizedByOwnerId: 'owner-dr-almansour',
+        accessMode,
+      });
+    } catch (err: any) {
+      toast.error(err?.message || 'تعذر حفظ الاتصال؛ لم يتم تفعيله.');
+      return;
+    }
 
     setShowAddModal(false);
     setConnectionName('');
@@ -496,16 +513,22 @@ export const CustomerConnectionStudio: React.FC<CustomerConnectionStudioProps> =
     if (!editingConnection) return;
 
     const scopes = editEntityScopes.split(',').map(s => s.trim()).filter(Boolean);
-    CustomerConnectionService.updateConnection({
-      connectionId: editingConnection.connection_id,
-      tenantId,
-      connectionName: editConnectionName,
-      endpointUrl: editEndpointUrl,
-      allowedEntityScopes: scopes,
-      accessMode: editAccessMode,
-    });
-
-    await syncConnectionToSystem(editConnectionName, editEndpointUrl);
+    try {
+      if (editingConnection.system_type === 'POSTGRESQL' && editEndpointUrl !== MANAGED_NEON_PRESET_REF) {
+        await syncConnectionToSystem(editConnectionName, editEndpointUrl);
+      }
+      CustomerConnectionService.updateConnection({
+        connectionId: editingConnection.connection_id,
+        tenantId,
+        connectionName: editConnectionName,
+        endpointUrl: editEndpointUrl,
+        allowedEntityScopes: scopes,
+        accessMode: editAccessMode,
+      });
+    } catch (err: any) {
+      toast.error(err?.message || 'تعذر تحديث الاتصال المشفر؛ لم يتم اعتماد التغيير.');
+      return;
+    }
     setShowEditModal(false);
     setEditingConnection(null);
     toast.success(`تم تحديث بيانات الاتصال (${editConnectionName}) والمزامنة بنجاح! 💾`);
