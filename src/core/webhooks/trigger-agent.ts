@@ -6,6 +6,7 @@ export async function triggerZoonAgent(
   userId: string,
   prompt: string
 ): Promise<void> {
+  throw new Error('ZOON_BACKGROUND_TRIGGER_AUTHORITY_REQUIRED');
   const appUrl = process.env.NEXT_PUBLIC_APP_URL || 'http://localhost:3000';
 
   try {
