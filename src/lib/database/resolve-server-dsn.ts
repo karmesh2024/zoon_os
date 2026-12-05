@@ -97,15 +97,30 @@ async function resolveSavedConnectionSecret(
   // The value is never returned to a client or written to logs.
   if (isNonEmptyDsn(data.custom_dsn)) {
     const secretRef = await provider.storeSecret(data.custom_dsn);
-    const { error: updateError } = await admin
+    const { data: migrated, error: updateError } = await admin
       .from("zoon_database_connections")
       .update({ secret_ref: secretRef, custom_dsn: null })
       .eq("connection_id", connectionId)
-      .is("secret_ref", null);
+      .is("secret_ref", null)
+      .select("secret_ref")
+      .maybeSingle();
 
     if (updateError) {
       await provider.deleteSecret(secretRef).catch(() => undefined);
       throw new Error("LEGACY_CONNECTION_SECRET_MIGRATION_FAILED");
+    }
+    if (!migrated?.secret_ref) {
+      // Another request may have completed the one-time migration first.
+      await provider.deleteSecret(secretRef).catch(() => undefined);
+      const { data: winner, error: winnerError } = await admin
+        .from("zoon_database_connections")
+        .select("secret_ref")
+        .eq("connection_id", connectionId)
+        .maybeSingle();
+      if (winnerError || !winner?.secret_ref) {
+        throw new Error("LEGACY_CONNECTION_SECRET_MIGRATION_CONFLICT");
+      }
+      return provider.retrieveSecret(winner.secret_ref);
     }
     return data.custom_dsn;
   }
