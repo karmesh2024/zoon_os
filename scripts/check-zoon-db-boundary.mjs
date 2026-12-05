@@ -86,6 +86,7 @@ if (process.argv.includes("--self-test")) {
   process.exit(0);
 }
 
+runSelfTest();
 const files = [...new Set(GUARDED_ROOTS.flatMap(item => walk(path.join(ROOT, item))))];
 const violations = files.flatMap(file => {
   const relative = path.relative(ROOT, file).split(path.sep).join("/");
