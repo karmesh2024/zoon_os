@@ -1,31 +1,33 @@
 jest.mock("server-only", () => ({}));
 
-const mockSecretRows = new Map<string, any>();
-let mockSelectedSecretRef: string | null = null;
-
-const mockQueryBuilder: any = {
-  insert: jest.fn(async (row: any) => {
-    mockSecretRows.set(row.secret_ref, row);
-    return { error: null };
-  }),
-  select: jest.fn(() => mockQueryBuilder),
-  eq: jest.fn((_column: string, value: string) => {
-    mockSelectedSecretRef = value;
-    return mockQueryBuilder;
-  }),
-  maybeSingle: jest.fn(async () => ({
-    data: mockSelectedSecretRef ? mockSecretRows.get(mockSelectedSecretRef) || null : null,
-    error: null,
-  })),
-  delete: jest.fn(() => mockQueryBuilder),
-};
-
-jest.mock("@/lib/supabase/zoon-admin", () => ({
-  getSupabaseAdmin: () => ({ from: () => mockQueryBuilder }),
-}));
+jest.mock("@/lib/supabase/zoon-admin", () => {
+  const rows = new Map<string, any>();
+  let selectedRef: string | null = null;
+  const builder: any = {
+    insert: jest.fn(async (row: any) => {
+      rows.set(row.secret_ref, row);
+      return { error: null };
+    }),
+    select: jest.fn(() => builder),
+    eq: jest.fn((_column: string, value: string) => {
+      selectedRef = value;
+      return builder;
+    }),
+    maybeSingle: jest.fn(async () => ({
+      data: selectedRef ? rows.get(selectedRef) || null : null,
+      error: null,
+    })),
+    delete: jest.fn(() => builder),
+  };
+  return {
+    getSupabaseAdmin: () => ({ from: () => builder }),
+    __secretRows: rows,
+  };
+});
 
 import { LocalDevelopmentConnectionSecretProvider } from "./connection-secret-provider";
 import { sanitizeConnectionRecord } from "./resolve-server-dsn";
+import { __secretRows } from "@/lib/supabase/zoon-admin";
 
 describe("saved database connection secret boundary", () => {
   const originalProvider = process.env.ZOON_SECRET_PROVIDER;
@@ -33,12 +35,10 @@ describe("saved database connection secret boundary", () => {
   const originalNodeEnv = process.env.NODE_ENV;
 
   beforeEach(() => {
-    mockSecretRows.clear();
-    mockSelectedSecretRef = null;
+    (__secretRows as Map<string, any>).clear();
     process.env.NODE_ENV = "test";
     process.env.ZOON_SECRET_PROVIDER = "local-development";
     process.env.ZOON_LOCAL_SECRET_ENCRYPTION_KEY = Buffer.alloc(32, 7).toString("base64");
-    jest.clearAllMocks();
   });
 
   afterAll(() => {
@@ -54,7 +54,7 @@ describe("saved database connection secret boundary", () => {
     const dsn = "postgresql://test_user:do-not-leak@db.example.test:5432/testdb?sslmode=require";
     const provider = new LocalDevelopmentConnectionSecretProvider();
     const secretRef = await provider.storeSecret(dsn);
-    const stored = mockSecretRows.get(secretRef);
+    const stored = (__secretRows as Map<string, any>).get(secretRef);
 
     expect(secretRef).toBeTruthy();
     expect(stored.ciphertext).not.toContain("do-not-leak");
