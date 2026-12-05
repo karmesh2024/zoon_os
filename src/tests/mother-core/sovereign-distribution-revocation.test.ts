@@ -37,7 +37,7 @@ describe('Gate 4 — E7 & E7.5 Scoped Revocation & Sovereign Distribution Author
     expect(check.notice?.reason).toContain('Critical vulnerability');
   });
 
-  test('2. Sovereign Distribution Authority publishes valid signed releases to STABLE channel', () => {
+  test('2. Sovereign Distribution Authority blocks legacy digest-only releases until V1 certification is supplied', () => {
     const sha = 'a'.repeat(64);
     const signRes = RealCryptoEngine.signEd25519(validUuidArtifact + ':' + sha);
 
@@ -57,11 +57,11 @@ describe('Gate 4 — E7 & E7.5 Scoped Revocation & Sovereign Distribution Author
     };
 
     const pubRes = SovereignDistributionService.publishRelease(validRelease);
-    expect(pubRes.success).toBe(true);
+    expect(pubRes.success).toBe(false);
+    expect(pubRes.error).toBe('ARTIFACT_CERTIFICATION_V1_REQUIRED');
 
     const stableReleases = SovereignDistributionService.getReleasesByChannel('STABLE');
-    expect(stableReleases.length).toBeGreaterThan(0);
-    expect(stableReleases[0].version).toBe('1.2.0');
+    expect(stableReleases).toHaveLength(0);
   });
 
   test('3. Sovereign Distribution Authority BLOCKS publishing release for a REVOKED Product line', () => {
