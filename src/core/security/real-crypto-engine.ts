@@ -55,8 +55,16 @@ export class RealCryptoEngine {
     };
 
     this.keyPairsMap.set(kid, keyPair);
-    this.activeKeyId = kid;
+    // Key creation never changes the active signing authority implicitly.
     return { ...keyPair };
+  }
+
+  public static activateKey(keyId: string): void {
+    const keyPair = this.keyPairsMap.get(keyId);
+    if (!keyPair || keyPair.status !== "ACTIVE") {
+      throw new Error("CRYPTO_KEY_NOT_AVAILABLE_FOR_ACTIVATION");
+    }
+    this.activeKeyId = keyId;
   }
 
   public static getActiveKeyPair(): Ed25519KeyPair {
