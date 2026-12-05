@@ -403,3 +403,24 @@ Added `src/core/security/real-crypto-engine.test.ts` covering no implicit key ac
 - No verified workflow run is available for this source head.
 - No SQL, migrations, database, Supabase/Neon, environment file, credential, Production, merge, or deployment changes.
 - B0 remains OPEN. V1 artifact certification is not yet wired to durable artifact/package/product/release persistence or all runtime admission paths.
+
+
+## 8.12 V1 certified distribution package bridge — 2026-12-05
+
+Added a new, separate V1 package contract and two asynchronous operations in `ArtifactDistributionPackageEngine`:
+
+- `createCertifiedDistributionPackageV1` recomputes the canonical manifest content digest, verifies the exact artifact certification envelope through the injected `ArtifactCertificationServiceV1`, and only then builds a V1 package with a SHA-256 package-body digest.
+- `verifyCertifiedDistributionPackageV1` rechecks package-body digest, canonical content digest, and the pinned V1 certification envelope. It fails closed on malformed input or verification errors.
+- The legacy synchronous package creation remains disabled and legacy package verification remains false.
+- Added `src/core/mother-core/artifact-distribution-package-v1.test.ts` for successful V1 package construction/verification, tampering, and certification denial.
+
+Important boundary: this is a **package validation bridge only**. It does not publish to the registry, persist package metadata, or authorize customer installation. The `publisher_id` and `distribution_channel` fields in this package are descriptive inputs and are not independently signed by the current artifact certification statement; a future registry API must derive publisher identity from immutable server-side ExecutionContext and bind publication/channel metadata through a separate signed publication record before treating them as authority.
+
+## 8.13 Updated execution status
+
+- Source head before this report append: `37be93fd95efcf2ceae3d63ae0b13b2d1947eb5e`.
+- Branch comparison before this report append: 239 ahead, 0 behind the protected Phase 1 branch.
+- No tests, typecheck, lint, or build have been executed. All tests described above are authored only.
+- No workflow run is available for the current branch head.
+- No SQL, migrations, database, Supabase/Neon, environment file, credential, Production, merge, or deployment changes.
+- B0 remains OPEN. Durable registry persistence, signed publication metadata, entitlement trust migration, and runtime admission integration remain incomplete.
