@@ -13,7 +13,8 @@
  */
 
 import { NextRequest, NextResponse } from 'next/server';
-import { supabaseServiceRole, supabaseAdmin, supabase } from '@/lib/supabase';
+import { getSupabaseAdmin } from '@/lib/supabase/zoon-admin';
+import { resolveTrustedActorScope } from '@/domains/developer-platform/trusted-actor-context';
 import {
   ROLE_ABSOLUTE_FORBIDDEN,
   AgentRoleType,
@@ -26,8 +27,12 @@ import {
 } from '@/domains/developer-platform/project-ownership-governance';
 
 export async function GET(req: NextRequest) {
+  const actorResult = await resolveTrustedActorScope(req, { operationType: 'READ' });
+  if (!actorResult.success) {
+    return NextResponse.json({ success: false, error: actorResult.message, code: actorResult.code }, { status: actorResult.status });
+  }
   try {
-    const client = supabaseAdmin || supabaseServiceRole || supabase;
+    const client = getSupabaseAdmin();
     const { data: agents, error } = await (client as any)
       .from('zoon_agents')
       .select('*')
@@ -38,21 +43,24 @@ export async function GET(req: NextRequest) {
     }
 
     const allAgents = agents || [];
-
-    // 🔒 فحص تصفية المشروع (Project Scoping Gate)
+    const scope = actorResult.scope;
     const { searchParams } = new URL(req.url);
-    const rawProjectId = searchParams.get('projectId') || req.headers.get('x-project-id');
-    const rawOrgId = searchParams.get('organizationId') || req.headers.get('x-organization-id');
-    const projectId = rawProjectId ? decodeURIComponent(rawProjectId) : null;
-    const organizationId = rawOrgId ? decodeURIComponent(rawOrgId) : null;
     const includeSystem = searchParams.get('includeSystem') !== 'false';
 
-    let scopedAgents = allAgents;
-    if (projectId && projectId.trim() !== '') {
-      scopedAgents = enforceProjectScoping(allAgents, projectId.trim(), {
-        allowSystemCatalog: includeSystem,
-      });
+    if (scope.role !== 'ADMIN' && scope.projectId && !scope.isProjectAuthorized) {
+      return NextResponse.json(
+        { success: false, error: 'عضوية المشروع غير مثبتة من الخادم.', code: 'PROJECT_MEMBERSHIP_REQUIRED' },
+        { status: 403 }
+      );
     }
+
+    const scopedAgents = scope.role === 'ADMIN' && scope.projectId === 'SYSTEM_GLOBAL'
+      ? allAgents
+      : scope.projectId
+        ? enforceProjectScoping(allAgents, scope.projectId, { allowSystemCatalog: includeSystem })
+        : allAgents.filter((agent: any) => agent.is_system === true || agent.scope === 'GLOBAL_SYSTEM_CATALOG');
+    const projectId = scope.projectId || null;
+    const organizationId = scope.organizationId || null;
 
     return NextResponse.json({
       success: true,
@@ -68,16 +76,16 @@ export async function GET(req: NextRequest) {
 }
 
 export async function POST(req: NextRequest) {
+  const actorResult = await resolveTrustedActorScope(req, { operationType: 'MUTATION' });
+  if (!actorResult.success) {
+    return NextResponse.json({ success: false, error: actorResult.message, code: actorResult.code }, { status: actorResult.status });
+  }
   try {
     const body = await req.json();
     const { agent_key, role, allowed_tools } = body;
-    const client = supabaseAdmin || supabaseServiceRole || supabase;
-
-    // 🔒 1. فحص سياق ملكية المشروع وحظر التعديل العابر (Cross-Project Ownership Guard)
-    const headerProj = req.headers.get('x-project-id');
-    const headerOrg = req.headers.get('x-organization-id');
-    const projectId = body.project_id || (headerProj ? decodeURIComponent(headerProj) : null);
-    const organizationId = body.organization_id || (headerOrg ? decodeURIComponent(headerOrg) : null);
+    const client = getSupabaseAdmin();
+    const projectId = actorResult.scope.projectId;
+    const organizationId = actorResult.scope.organizationId;
 
     if (projectId && agent_key) {
       const { data: existing } = await (client as any)
