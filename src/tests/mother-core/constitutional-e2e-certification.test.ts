@@ -26,7 +26,7 @@ describe('Gate 5 — E8 Constitutional End-to-End Certification Suite', () => {
     ScopedRevocationService.clearRevocationLedger();
   });
 
-  test('Scenario A: Complete End-to-End Lifecycle Success (Dev -> Release -> Business -> Connect -> Runtime PEP ALLOW)', () => {
+  test('Scenario A: Legacy release publication is blocked while independent runtime token checks remain separate', () => {
     const isoNow = new Date().toISOString();
     const sha256Hash = RealCryptoEngine.hashSha256('agent_procurement_bot_v1_code');
     const signRes = RealCryptoEngine.signEd25519(artifactUuid + ':' + sha256Hash);
@@ -60,7 +60,9 @@ describe('Gate 5 — E8 Constitutional End-to-End Certification Suite', () => {
       company_id: companyUuid,
     };
     const pubRes = SovereignDistributionService.publishRelease(releaseRecord);
-    expect(pubRes.success).toBe(true);
+    expect(pubRes.success).toBe(false);
+    expect(pubRes.error).toBe('ARTIFACT_CERTIFICATION_V1_REQUIRED');
+    expect(SovereignDistributionService.getReleasesByChannel('STABLE')).toHaveLength(0);
 
     // 3. Customer Connect Integration Setup with Secret Vault Isolation
     ConnectIntegrationStore.saveConnection({
