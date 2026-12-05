@@ -23,6 +23,7 @@ export const MemoryManager = {
    * حفظ معلومة جديدة للوكيل
    */
   async saveMemory(userId: string, type: MemoryType, content: string, tags: string[] = []): Promise<MemoryItem> {
+    throw new Error('ZOON_MEMORY_WRITE_AUTHORITY_REQUIRED');
     try {
       const memory = await (prisma as any).agent_memory.create({
         data: {
@@ -73,6 +74,7 @@ export const MemoryManager = {
    * مسح ذاكرة محددة (إلغاء تنشيط)
    */
   async forgetMemory(memoryId: string): Promise<boolean> {
+    throw new Error('ZOON_MEMORY_WRITE_AUTHORITY_REQUIRED');
     try {
       await (prisma as any).agent_memory.update({
         where: { id: memoryId },
