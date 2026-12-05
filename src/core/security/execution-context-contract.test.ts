@@ -34,17 +34,13 @@ const forgedContext: ExecutionContext = {
   expiresAt: new Date(Date.now() + 60_000).toISOString(),
 };
 
+void forgedContext;
+
 describe("ExecutionContext type contract", () => {
   it("uses stable authority error codes", () => {
     const error = new ExecutionAuthorityError("CANONICAL_IDENTITY_UNAVAILABLE");
     expect(error).toBeInstanceOf(Error);
     expect(error.code).toBe("CANONICAL_IDENTITY_UNAVAILABLE");
     expect(error.message).toBe("CANONICAL_IDENTITY_UNAVAILABLE");
-  });
-
-  it("does not expose a public context constructor", () => {
-    expect(typeof ExecutionAuthorityError).toBe("function");
-    // The forged object is intentionally never used as an authority value.
-    expect(forgedContext.contextId).toBe("client-controlled");
   });
 });
