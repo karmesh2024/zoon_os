@@ -17,6 +17,7 @@ export class StateManager {
    * حفظ الحالة الحالية في Supabase
    */
   static async saveState(state: ZoonState): Promise<{ success: boolean; error?: any }> {
+    throw new Error('ZOON_STATE_WRITE_AUTHORITY_REQUIRED');
     try {
       const { error } = await supabase
         .from('zoon_states')
@@ -84,6 +85,7 @@ export class StateManager {
    * تسجيل ملخص نهائي للجلسة في جدول zoon_sessions
    */
   static async finalizeSession(state: ZoonState, summary: string): Promise<void> {
+    throw new Error('ZOON_STATE_WRITE_AUTHORITY_REQUIRED');
     try {
       const startTime = state.startedAt ? new Date(state.startedAt).getTime() : Date.now();
       const endTime = state.completedAt ? new Date(state.completedAt).getTime() : Date.now();
@@ -138,6 +140,7 @@ export class StateManager {
     state: ZoonState, 
     updates: Partial<ZoonState>
   ): Promise<ZoonState> {
+    throw new Error('ZOON_STATE_WRITE_AUTHORITY_REQUIRED');
     const newState = { ...state, ...updates };
     await this.saveState(newState);
     return newState;
