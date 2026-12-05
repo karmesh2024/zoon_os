@@ -137,10 +137,12 @@ export class ArtifactCertificationServiceV1 {
       return false;
     }
 
-    const anchor = await this.trustAnchors.resolve(
-      statement.keyRefId,
-      statement.keyVersion
-    );
+    let anchor: Awaited<ReturnType<ArtifactTrustAnchorResolver["resolve"]>>;
+    try {
+      anchor = await this.trustAnchors.resolve(statement.keyRefId, statement.keyVersion);
+    } catch {
+      return false;
+    }
     if (
       !anchor ||
       anchor.issuer !== "ZOON_CERTIFICATION_AUTHORITY" ||
@@ -159,10 +161,14 @@ export class ArtifactCertificationServiceV1 {
     const actualFingerprint = await fingerprintPublicKey(this.cryptoProvider, anchor.publicKeyPem);
     if (!actualFingerprint || actualFingerprint !== anchor.publicKeyFingerprint) return false;
 
-    return this.cryptoProvider.verify(
-      envelope.signature,
-      anchor.publicKeyPem,
-      statementBytes
-    );
+    try {
+      return await this.cryptoProvider.verify(
+        envelope.signature,
+        anchor.publicKeyPem,
+        statementBytes
+      );
+    } catch {
+      return false;
+    }
   }
 }
