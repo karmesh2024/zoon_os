@@ -285,3 +285,13 @@ Latest source updates include:
 - `src/tests/mother-core/m3-3-distribution-vertical-slice.test.ts`
 
 These are containment changes, not a completed V1 distribution integration. Existing distribution functionality is intentionally unavailable until the V1 envelope is persisted and verified end-to-end.
+
+
+## 8.7 Final checkpoint for this continuation
+
+- Certification now self-verifies the newly generated signature against the pinned public key before returning an envelope. This catches a local key-record inconsistency where the stored private key does not correspond to the pinned public key.
+- Latest verified HEAD: `f20209601a1097a45c75b7bc36f334dc9ae6993e`.
+- Compare against protected Phase 1 branch: 210 ahead, 0 behind.
+- No workflow runs were returned for the latest commit.
+- No tests/typecheck/lint/build were executed.
+- The V1 service and trust bundle are implementation foundations only. No key, trust bundle, production configuration, durable certification table, or V1 package persistence has been provisioned.
