@@ -190,6 +190,104 @@ export class ArtifactTrustEngine {
   }
 
   /**
+   * Asynchronous V1 trust evaluation. This is the only path that can accept a
+   * new certification; the legacy synchronous evaluator remains deny-only.
+   */
+  public static async evaluateArtifactTrustV1(params: {
+    manifest: ZoonArtifactManifest;
+    certificationEnvelope: ArtifactCertificationEnvelopeV1;
+    certificationService: ArtifactCertificationServiceV1;
+    customerEntitlement?: { isValid: boolean; capabilityUrns?: string[] };
+    isRevoked?: boolean;
+  }): Promise<ArtifactTrustDecision | ArtifactDenyEvidence> {
+    const { manifest, certificationEnvelope, certificationService, customerEntitlement, isRevoked } = params;
+    const evaluatedAt = new Date().toISOString();
+    const prohibitedFields = detectProhibitedCustomerFields(manifest);
+    const noCustomerCredentials = prohibitedFields.length === 0;
+    const computedDigest = this.computeCanonicalDigest(manifest.content);
+    const digestMatches = manifest.identity.content_digest === computedDigest &&
+      manifest.certification?.content_digest === computedDigest;
+    const certification = manifest.certification;
+    const certificationValid = certification?.status === "CERTIFIED" &&
+      certification.artifact_id === manifest.identity.artifact_id &&
+      certification.version === manifest.identity.version &&
+      certification.certification_id === certificationEnvelope?.statement?.certificationId &&
+      (!certification.expires_at || Date.parse(certification.expires_at) > Date.now());
+    const notRevoked = manifest.revocation?.status !== "REVOKED" && isRevoked !== true;
+
+    let signatureValid = false;
+    if (noCustomerCredentials && digestMatches && certificationValid && certification) {
+      try {
+        signatureValid = await certificationService.verify({
+          envelope: certificationEnvelope,
+          expectedManifestVersion: manifest.manifest_version,
+          expectedArtifactId: manifest.identity.artifact_id,
+          expectedArtifactVersion: manifest.identity.version,
+          expectedContentSha256: computedDigest,
+          expectedCertificationId: certification.certification_id,
+        });
+      } catch {
+        signatureValid = false;
+      }
+    }
+
+    let customerEntitlementValid = true;
+    if (customerEntitlement) {
+      customerEntitlementValid = customerEntitlement.isValid;
+      if (customerEntitlementValid && customerEntitlement.capabilityUrns && manifest.content.data_requirements) {
+        customerEntitlementValid = manifest.content.data_requirements.every(
+          (requirement) => requirement.is_optional ||
+            customerEntitlement.capabilityUrns!.includes(requirement.capability_urn)
+        );
+      }
+    }
+
+    const checks = {
+      signature_valid: signatureValid,
+      digest_matches: digestMatches,
+      certification_valid: certificationValid,
+      not_revoked: notRevoked,
+      customer_entitlement_valid: customerEntitlementValid,
+      no_customer_credentials_leaked: noCustomerCredentials,
+    };
+
+    const failedCheck = !noCustomerCredentials
+      ? "PROHIBITED_CUSTOMER_FIELDS"
+      : !digestMatches
+        ? "DIGEST_MISMATCH"
+        : !certificationValid
+          ? "UNACCEPTED_CERTIFICATION"
+          : !signatureValid
+            ? "INVALID_OR_UNTRUSTED_V1_SIGNATURE"
+            : !notRevoked
+              ? "ARTIFACT_REVOKED"
+              : !customerEntitlementValid
+                ? "CUSTOMER_ENTITLEMENT_INVALID"
+                : null;
+
+    if (failedCheck) {
+      return {
+        decision: "DENY",
+        authority: "ZOON_MOTHER_CORE",
+        reason: `ARTIFACT_TRUST_DENIED: ${failedCheck}`,
+        execution_started: false,
+        credential_issued: false,
+        audit_evidence: true,
+        evaluated_at: evaluatedAt,
+        failed_check: failedCheck,
+      };
+    }
+
+    return {
+      decision: "ALLOW",
+      authority: "ZOON_MOTHER_CORE",
+      reason: "V1 artifact certification, pinned issuer trust, digest, revocation, and entitlement checks passed.",
+      evaluated_at: evaluatedAt,
+      checks,
+    };
+  }
+
+  /**
    * Performs runtime constitutional trust evaluation on a certified artifact manifest.
    * Returns ALLOW decision or DENY evidence with zero execution guarantees.
    */
