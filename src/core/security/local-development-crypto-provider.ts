@@ -27,7 +27,7 @@ import {
 
 const PROVIDER_ID = "local-development";
 const KEY_FILE_VERSION = 1;
-const SIGNING_ALGORITHM = "ECDSA_P256_SHA256_DER_BASE64" as const;
+const SIGNING_ALGORITHM = "ED25519_BASE64" as const;
 const ENCRYPTION_ALGORITHM = "AES_256_GCM" as const;
 
 interface StoredKeyRecord {
@@ -218,7 +218,7 @@ export class LocalDevelopmentCryptoProvider implements CryptoProvider {
       return fail("CRYPTO_SIGNING_KEY_PURPOSE_INVALID");
     }
 
-    const { publicKey, privateKey } = generateKeyPairSync("ec", { namedCurve: "prime256v1" });
+    const { publicKey, privateKey } = generateKeyPairSync("ed25519");
     const publicKeyPem = publicKey.export({ type: "spki", format: "pem" }).toString();
     const privateKeyPem = privateKey.export({ type: "pkcs8", format: "pem" }).toString();
     const keyRefId = randomUUID();
@@ -283,11 +283,10 @@ export class LocalDevelopmentCryptoProvider implements CryptoProvider {
     const privatePem = await decryptKeyMaterial(record);
     try {
       const privateKey = createPrivateKey(privatePem);
-      if (privateKey.asymmetricKeyType !== "ec" ||
-          privateKey.asymmetricKeyDetails?.namedCurve !== "prime256v1") {
+      if (privateKey.asymmetricKeyType !== "ed25519") {
         fail("CRYPTO_SIGNING_KEY_TYPE_INVALID");
       }
-      const signature = cryptoSign("sha256", Buffer.from(data), privateKey);
+      const signature = cryptoSign(null, Buffer.from(data), privateKey);
       return {
         algorithm: SIGNING_ALGORITHM,
         keyRefId,
@@ -315,11 +314,10 @@ export class LocalDevelopmentCryptoProvider implements CryptoProvider {
         return false;
       }
       const publicKey = createPublicKey(trustedPublicKeyPem);
-      if (publicKey.asymmetricKeyType !== "ec" ||
-          publicKey.asymmetricKeyDetails?.namedCurve !== "prime256v1") {
+      if (publicKey.asymmetricKeyType !== "ed25519") {
         return false;
       }
-      return cryptoVerify("sha256", Buffer.from(data), publicKey, signatureBytes);
+      return cryptoVerify(null, Buffer.from(data), publicKey, signatureBytes);
     } catch {
       return false;
     }
