@@ -1,13 +1,10 @@
 /**
- * Zoon Enterprise AI OS v3.2 — Secret Vault Engine (Phase C4.6)
- * Encrypted Vault Storage for Customer Connection Secrets and BYOK Keys with AES-256-GCM
+ * Legacy in-memory Secret Vault facade.
  *
- * File Path: src/core/security/secret-vault-engine.ts
+ * Disabled because the former implementation stored each AES key beside its
+ * ciphertext in the same process-local record. Use the provider-neutral,
+ * server-only secret provider and durable secret_ref storage instead.
  */
-
-import { RealCryptoEngine, EncryptedVaultPayload } from './real-crypto-engine';
-import crypto from 'node:crypto';
-
 export interface SecretMetadata {
   secret_id: string;
   owner_type: 'CUSTOMER_CONNECTION' | 'DEVELOPER_BYOK';
@@ -20,25 +17,12 @@ export interface SecretMetadata {
 
 export interface VaultRecord {
   metadata: SecretMetadata;
-  payload: EncryptedVaultPayload;
-  key_hex: string;
+  payload: never;
+  key_hex: never;
 }
 
 export class SecretVaultEngine {
-  private static vaultStore: Map<string, VaultRecord> = new Map();
-
-  /**
-   * Stores a raw secret encrypted in AES-256-GCM authenticated ciphertext.
-   * The raw secret is zeroed from caller memory.
-   */
-  public static storeSecret({
-    secretId,
-    ownerType,
-    ownerId,
-    tenantId,
-    secretLabel,
-    rawSecret,
-  }: {
+  public static storeSecret(_params: {
     secretId: string;
     ownerType: 'CUSTOMER_CONNECTION' | 'DEVELOPER_BYOK';
     ownerId: string;
@@ -46,53 +30,22 @@ export class SecretVaultEngine {
     secretLabel: string;
     rawSecret: string;
   }): SecretMetadata {
-    const keyBytes = crypto.randomBytes(32);
-    const keyHex = keyBytes.toString('hex');
-
-    const encrypted = RealCryptoEngine.encryptAes256Gcm(rawSecret, keyHex);
-    const now = new Date().toISOString();
-
-    const metadata: SecretMetadata = {
-      secret_id: secretId,
-      owner_type: ownerType,
-      owner_id: ownerId,
-      tenant_id: tenantId,
-      secret_label: secretLabel,
-      created_at: now,
-      updated_at: now,
-    };
-
-    this.vaultStore.set(secretId, {
-      metadata,
-      payload: encrypted,
-      key_hex: keyHex,
-    });
-
-    return metadata;
+    throw new Error("LEGACY_SECRET_VAULT_DISABLED_USE_SECRET_PROVIDER");
   }
 
-  public static getSecretMetadata(secretId: string): SecretMetadata | undefined {
-    const rec = this.vaultStore.get(secretId);
-    return rec ? rec.metadata : undefined;
+  public static getSecretMetadata(_secretId: string): SecretMetadata | undefined {
+    return undefined;
   }
 
-  /**
-   * Decrypts secret transiently inside Broker memory for immediate dispatch.
-   * STRICT ZERO-LEAKAGE: This decrypted string MUST NOT cross the Core Runtime boundary.
-   */
-  public static transientDecryptSecret(secretId: string): string {
-    const rec = this.vaultStore.get(secretId);
-    if (!rec) {
-      throw new Error(`VAULT_SECRET_NOT_FOUND: Secret ID ${secretId} does not exist in Secret Vault`);
-    }
-    return RealCryptoEngine.decryptAes256Gcm(rec.payload, rec.key_hex);
+  public static transientDecryptSecret(_secretId: string): string {
+    throw new Error("LEGACY_SECRET_VAULT_DISABLED_USE_SECRET_PROVIDER");
   }
 
-  public static hasSecret(secretId: string): boolean {
-    return this.vaultStore.has(secretId);
+  public static hasSecret(_secretId: string): boolean {
+    return false;
   }
 
   public static clearVaultForTesting(): void {
-    this.vaultStore.clear();
+    // No process-local secret state exists in the disabled legacy facade.
   }
 }
