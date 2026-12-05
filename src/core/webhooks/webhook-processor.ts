@@ -36,6 +36,7 @@ export async function processWebhookEvent(
   userId: string,
   payload: WebhookPayload
 ): Promise<void> {
+  throw new Error('ZOON_WEBHOOK_EXECUTION_AUTHORITY_REQUIRED');
   console.info(`[Zoon Webhook] 🔔 مستخدم ${userId} | حدث: ${payload.event} | مصدر: ${payload.source || 'unknown'}`);
 
   const agentPrompt = buildPromptFromEvent(payload);
