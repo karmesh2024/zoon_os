@@ -70,95 +70,20 @@ export class ArtifactDistributionPackageEngine {
    * Encapsulates a certified manifest into an immutable ZoonDistributionPackage.
    */
   public static createDistributionPackage(
-    certifiedManifest: ZoonArtifactManifest,
-    publisherId: string,
-    channel: 'ZOON_MOTHER_CORE_REGISTRY' | 'ENTERPRISE_PRIVATE_REGISTRY' = 'ZOON_MOTHER_CORE_REGISTRY'
+    _certifiedManifest: ZoonArtifactManifest,
+    _publisherId: string,
+    _channel: 'ZOON_MOTHER_CORE_REGISTRY' | 'ENTERPRISE_PRIVATE_REGISTRY' = 'ZOON_MOTHER_CORE_REGISTRY'
   ): ZoonDistributionPackage {
-    // 1. Assert certification
-    if (certifiedManifest.certification?.status !== 'CERTIFIED') {
-      throw new Error(
-        `DISTRIBUTION_PACKAGING_FAILED: Cannot package manifest '${certifiedManifest.identity.artifact_id}' because certification status is '${certifiedManifest.certification?.status || 'UNCERTIFIED'}'`
-      );
-    }
-
-    // 2. Assert signature authority
-    if (certifiedManifest.signature?.signer_authority !== 'ZOON_CERTIFICATION_AUTHORITY') {
-      throw new Error(
-        `DISTRIBUTION_PACKAGING_FAILED: Manifest signature must be issued by ZOON_CERTIFICATION_AUTHORITY`
-      );
-    }
-
-    // 3. Assert zero customer credentials
-    const violations = detectProhibitedCustomerFields(certifiedManifest);
-    if (violations.length > 0) {
-      throw new Error(
-        `DISTRIBUTION_PACKAGING_SECURITY_VIOLATION: Prohibited customer credentials detected in payload: ${violations.join(', ')}`
-      );
-    }
-
-    const packageId = `pkg_${Date.now()}_${Math.random().toString(36).substring(2, 10)}`;
-    const createdAt = new Date().toISOString();
-
-    const packageMeta = {
-      package_id: packageId,
-      package_version: '3.0' as const,
-      artifact_urn: certifiedManifest.identity.artifact_id,
-      artifact_version: certifiedManifest.identity.version,
-      publisher_id: publisherId,
-      distribution_channel: channel,
-      created_at: createdAt,
-    };
-
-    // Compute package SHA-256 hash over canonical package contents
-    const canonicalPayloadStr = serializeCanonicalJson({
-      meta: packageMeta,
-      manifest: certifiedManifest,
-    });
-
-    const packageSha256 = crypto.createHash('sha256').update(canonicalPayloadStr, 'utf8').digest('hex');
-
-    return {
-      package_id: packageId,
-      package_version: '3.0',
-      artifact_urn: certifiedManifest.identity.artifact_id,
-      artifact_version: certifiedManifest.identity.version,
-      manifest: certifiedManifest,
-      package_sha256: packageSha256,
-      created_at: createdAt,
-      publisher_id: publisherId,
-      distribution_channel: channel,
-    };
+    throw new Error("LEGACY_DISTRIBUTION_PACKAGING_DISABLED_USE_CERTIFICATION_V1");
   }
 
   /**
    * Verifies the cryptographic and structural integrity of a Distribution Package.
    */
-  public static verifyDistributionPackage(pkg: ZoonDistributionPackage): boolean {
-    if (pkg.package_version !== '3.0') return false;
-
-    // Check package SHA-256 integrity
-    const canonicalPayloadStr = serializeCanonicalJson({
-      meta: {
-        package_id: pkg.package_id,
-        package_version: pkg.package_version,
-        artifact_urn: pkg.artifact_urn,
-        artifact_version: pkg.artifact_version,
-        publisher_id: pkg.publisher_id,
-        distribution_channel: pkg.distribution_channel,
-        created_at: pkg.created_at,
-      },
-      manifest: pkg.manifest,
-    });
-
-    const expectedSha256 = crypto.createHash('sha256').update(canonicalPayloadStr, 'utf8').digest('hex');
-    if (pkg.package_sha256 !== expectedSha256) return false;
-
-    // Evaluate manifest trust
-    const trustDecision = ArtifactTrustEngine.evaluateArtifactTrust({
-      manifest: pkg.manifest,
-    });
-
-    return trustDecision.decision === 'ALLOW';
+  public static verifyDistributionPackage(_pkg: ZoonDistributionPackage): boolean {
+    // Legacy packages do not carry the V1 certification envelope and cannot
+    // be admitted on the basis of a manifest signature string.
+    return false;
   }
 }
 
