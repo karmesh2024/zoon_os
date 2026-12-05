@@ -54,7 +54,8 @@ function detect(source, relativePath) {
   const envCount = countMatches(source, GENERIC_ENV);
   if (envCount) found.push({ path: relativePath, kind: "generic-supabase-env", count: envCount });
 
-  if (SUPABASE_PACKAGE_IMPORT.test(source) && DIRECT_CLIENT.test(source)) {
+  const isApprovedZoonFactory = relativePath === "src/lib/supabase/zoon-admin.ts";
+  if (!isApprovedZoonFactory && SUPABASE_PACKAGE_IMPORT.test(source) && DIRECT_CLIENT.test(source)) {
     found.push({ path: relativePath, kind: "direct-supabase-client", count: 1 });
   }
   return found;
