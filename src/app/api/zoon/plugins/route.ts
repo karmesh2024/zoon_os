@@ -1,27 +1,44 @@
-// @ts-nocheck
-import { NextRequest, NextResponse } from 'next/server';
-export const dynamic = 'force-dynamic';
-import { getSupabaseAdmin } from '@/lib/supabase/admin';
+import { NextRequest, NextResponse } from "next/server";
+import { getSupabaseAdmin } from "@/lib/supabase/zoon-admin";
+import { authorizeDatabaseAdmin } from "@/lib/database/require-database-admin";
 
-export async function GET() {
-    try {
-        const supabase = getSupabaseAdmin();
-        const { data, error } = await supabase.from('zoon_plugins').select('*').order('installed_at', { ascending: false });
-        if (error) throw error;
-        return NextResponse.json(data);
-    } catch (error: any) {
-        return NextResponse.json({ error: error.message }, { status: 500 });
+function denied(result: Awaited<ReturnType<typeof authorizeDatabaseAdmin>>) {
+  return result.ok ? null : NextResponse.json(
+    { success: false, code: result.code, error: result.code },
+    { status: result.status }
+  );
+}
+
+export async function GET(req: NextRequest) {
+  const auth = await authorizeDatabaseAdmin(req);
+  const response = denied(auth);
+  if (response) return response;
+
+  try {
+    const { data, error } = await getSupabaseAdmin()
+      .from("zoon_plugins")
+      .select("*")
+      .order("installed_at", { ascending: false });
+    if (error) {
+      return NextResponse.json({ success: false, code: "PLUGIN_READ_FAILED" }, { status: 500 });
     }
+    return NextResponse.json(data ?? []);
+  } catch {
+    return NextResponse.json({ success: false, code: "PLUGIN_API_UNAVAILABLE" }, { status: 503 });
+  }
 }
 
 export async function POST(req: NextRequest) {
-    try {
-        const supabase = getSupabaseAdmin();
-        const plugin = await req.json();
-        const { data, error } = await supabase.from('zoon_plugins').upsert(plugin).select().single();
-        if (error) throw error;
-        return NextResponse.json(data);
-    } catch (error: any) {
-        return NextResponse.json({ error: error.message }, { status: 500 });
-    }
+  const auth = await authorizeDatabaseAdmin(req);
+  const response = denied(auth);
+  if (response) return response;
+
+  return NextResponse.json(
+    {
+      success: false,
+      code: "PLUGIN_LIFECYCLE_AUTHORITY_REQUIRED",
+      error: "تثبيت الإضافات أو تعديلها متوقف حتى اعتماد صلاحيات دورة حياة الإضافات ومصدرها.",
+    },
+    { status: 503 }
+  );
 }
