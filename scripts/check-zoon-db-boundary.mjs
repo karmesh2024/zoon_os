@@ -78,8 +78,9 @@ function runSelfTest() {
   assert.equal(detect("import { getSupabaseAdmin } from '../../lib/supabase/zoon-admin';", "src/core/security/example.ts").length, 0);
   assert.equal(detect(generic, "src/core/security/example.ts")[0].kind, "generic-supabase-import");
   assert.equal(detect(direct, "src/core/security/example.ts")[0].kind, "direct-supabase-client");
+  assert.equal(detect(direct, "src/lib/supabase/zoon-admin.ts").length, 0);
   assert.equal(detect("process.env.SUPABASE_SERVICE_ROLE_KEY", "src/lib/database/example.ts")[0].kind, "generic-supabase-env");
-  console.log("Zoon boundary guard self-test: 4/4 passed");
+  console.log("Zoon boundary guard self-test: 6/6 passed");
 }
 
 if (process.argv.includes("--self-test")) {
