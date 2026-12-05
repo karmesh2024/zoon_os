@@ -49,13 +49,13 @@ export class SupabaseMemory {
    * في حال التعديل، يتم زيادة رقم النسخة وأرشفة النسخة السابقة تلقائياً
    */
   static async saveTool(params: {
-    throw new Error('ZOON_SMITH_MEMORY_WRITE_AUTHORITY_REQUIRED');
     toolId: string;
     description: string;
     code: string;
     embedding: number[];
     tfWeights?: Record<string, any>;
   }): Promise<ToolItem> {
+    throw new Error('ZOON_SMITH_MEMORY_WRITE_AUTHORITY_REQUIRED');
     try {
       if (!db) throw new Error('Supabase client is not initialized.');
 
@@ -282,12 +282,12 @@ export class SupabaseMemory {
    * حفظ تجربة ناجحة أو فاشلة للمهمة في الذاكرة التجريبية (Episodic Memory)
    */
   static async saveEpisode(params: {
-    throw new Error('ZOON_SMITH_MEMORY_WRITE_AUTHORITY_REQUIRED');
     taskDescription: string;
     embedding: number[];
     solutionPath: any;
     success: boolean;
   }): Promise<void> {
+    throw new Error('ZOON_SMITH_MEMORY_WRITE_AUTHORITY_REQUIRED');
     try {
       if (!db) return;
 
