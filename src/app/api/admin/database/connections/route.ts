@@ -175,7 +175,7 @@ export async function POST(req: NextRequest) {
       if (input.organizationId) payload.organization_id = input.organizationId;
       payload.allowed_tenant_scopes = resolveAllowedTenantScopes(
         input.projectId,
-        input.organizationId || null
+        input.organizationId || undefined
       );
     }
 
