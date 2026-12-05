@@ -27,7 +27,7 @@ jest.mock("@/lib/supabase/zoon-admin", () => {
 
 import { LocalDevelopmentConnectionSecretProvider } from "./connection-secret-provider";
 import { sanitizeConnectionRecord } from "./resolve-server-dsn";
-import { __secretRows } from "@/lib/supabase/zoon-admin";
+const { __secretRows } = jest.requireMock("@/lib/supabase/zoon-admin") as { __secretRows: Map<string, any> };
 
 describe("saved database connection secret boundary", () => {
   const originalProvider = process.env.ZOON_SECRET_PROVIDER;
@@ -35,7 +35,7 @@ describe("saved database connection secret boundary", () => {
   const originalNodeEnv = process.env.NODE_ENV;
 
   beforeEach(() => {
-    (__secretRows as Map<string, any>).clear();
+    __secretRows.clear();
     process.env.NODE_ENV = "test";
     process.env.ZOON_SECRET_PROVIDER = "local-development";
     process.env.ZOON_LOCAL_SECRET_ENCRYPTION_KEY = Buffer.alloc(32, 7).toString("base64");
@@ -54,7 +54,7 @@ describe("saved database connection secret boundary", () => {
     const dsn = "postgresql://test_user:do-not-leak@db.example.test:5432/testdb?sslmode=require";
     const provider = new LocalDevelopmentConnectionSecretProvider();
     const secretRef = await provider.storeSecret(dsn);
-    const stored = (__secretRows as Map<string, any>).get(secretRef);
+    const stored = __secretRows.get(secretRef);
 
     expect(secretRef).toBeTruthy();
     expect(stored.ciphertext).not.toContain("do-not-leak");
