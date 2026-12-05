@@ -130,10 +130,10 @@ describe('Phase K — Sovereign Product Lifecycle & Constitutional E2E Certifica
   });
 
   // ============================================================================
-  // K3: MOTHER CORE SOVEREIGN PRODUCT REGISTRATION
+  // K3-K5: MOTHER CORE PUBLICATION CONTAINMENT
   // ============================================================================
-  describe('K3 — Mother Core Sovereign Product Registration', () => {
-    test('K3.1: Publishes exported package to Mother Core Sovereign Product Registry', async () => {
+  describe('K3-K5 — Mother Core publication requires V1 certification', () => {
+    test('exported browser-signed packages cannot be published as sovereign products', async () => {
       DeveloperPlatformService.saveAgent({
         agent_id: 'ag-mother-core-reg',
         name: 'وكيل النشر السيادي المركزية',
@@ -151,23 +151,16 @@ describe('Phase K — Sovereign Product Lifecycle & Constitutional E2E Certifica
         version: '1.0.0',
       });
 
-      const product = DeveloperPlatformService.publishPackageToMotherCore(pkg.package_id);
+      expect(() =>
+        DeveloperPlatformService.publishPackageToMotherCore(pkg.package_id)
+      ).toThrow('MOTHER_CORE_V1_ARTIFACT_CERTIFICATION_REQUIRED');
 
-      expect(product).toBeDefined();
-      expect(product.productId).toBe('ag-mother-core-reg');
-      expect(product.status).toBe('ACTIVE');
-
-      const fetched = SovereignProductLifecycleContract.getProduct(product.productId);
-      expect(fetched).toBeDefined();
-      expect(fetched?.sha256Hash).toBe(pkg.sha256_hash);
+      expect(
+        SovereignProductLifecycleContract.getProduct('ag-mother-core-reg')
+      ).toBeUndefined();
     });
-  });
 
-  // ============================================================================
-  // K4: MARKETPLACE & DUAL-APPROVAL CUSTOMER ENTITLEMENT FLOW
-  // ============================================================================
-  describe('K4 — Marketplace & Dual-Approval Entitlement Flow', () => {
-    test('K4.1: Evaluates runtime permission with Dual Approval (Business + Connection)', async () => {
+    test('dual-approval cannot turn an uncertified local package into a runtime product', async () => {
       DeveloperPlatformService.saveAgent({
         agent_id: 'ag-dual-approval',
         name: 'وكيل المشتريات المزدوج التوثيق',
@@ -185,39 +178,16 @@ describe('Phase K — Sovereign Product Lifecycle & Constitutional E2E Certifica
         version: '1.0.0',
       });
 
-      const product = DeveloperPlatformService.publishPackageToMotherCore(pkg.package_id);
-
-      // 1. Evaluate without Dual Approval -> BLOCKED
-      const evalNoApproval = SovereignProductLifecycleContract.evaluateRuntimePermission({
-        productId: product.productId,
-        developerId: product.developerId,
-        sha256Hash: product.sha256Hash,
-        businessApproved: false,
-        connectionApproved: true,
-      });
-      expect(evalNoApproval.allowed).toBe(false);
-      expect(evalNoApproval.decisionCode).toBe('BLOCKED_NO_DUAL_APPROVAL');
-
-      // 2. Evaluate with Dual Approval satisfied -> ALLOWED
-      const evalWithApproval = SovereignProductLifecycleContract.evaluateRuntimePermission({
-        productId: product.productId,
-        developerId: product.developerId,
-        sha256Hash: product.sha256Hash,
-        businessApproved: true,
-        connectionApproved: true,
-      });
-      expect(evalWithApproval.allowed).toBe(true);
-      expect(evalWithApproval.decisionCode).toBe('ALLOWED');
+      expect(() =>
+        DeveloperPlatformService.publishPackageToMotherCore(pkg.package_id)
+      ).toThrow('MOTHER_CORE_V1_ARTIFACT_CERTIFICATION_REQUIRED');
     });
-  });
 
-  // ============================================================================
-  // K5: DYNAMIC REVOCATION POLICY MODES (MODE A, MODE B, MODE C)
-  // ============================================================================
-  describe('K5 — Dynamic Revocation Policy Modes (Modes A, B, C)', () => {
-    let testProduct: SovereignProductRecord;
-
-    beforeEach(async () => {
+    test.each([
+      'MODE_A_DEVELOPER_SUSPENSION',
+      'MODE_B_PRODUCT_ENTITLEMENT_REVOKED',
+      'MODE_C_SECURITY_EMERGENCY_REVOCATION',
+    ])('revocation modes cannot be applied to an unpublished uncertified package (%s)', async () => {
       DeveloperPlatformService.saveAgent({
         agent_id: 'ag-revocation-target',
         name: 'وكيل الحظر والإلغاء الديناميكي',
@@ -235,72 +205,9 @@ describe('Phase K — Sovereign Product Lifecycle & Constitutional E2E Certifica
         version: '1.0.0',
       });
 
-      testProduct = DeveloperPlatformService.publishPackageToMotherCore(pkg.package_id);
-    });
-
-    test('K5.1: Mode A (Developer Suspension) blocks builds/exports but preserves existing customer runtimes', () => {
-      SovereignProductLifecycleContract.applyRevocationMode(
-        testProduct.productId,
-        'MODE_A_DEVELOPER_SUSPENSION',
-        'مخالفة شروط سداد اشتراك المطور التجاري'
-      );
-
-      const devStatus = SovereignProductLifecycleContract.isDeveloperSuspended(testProduct.developerId);
-      expect(devStatus.suspended).toBe(true);
-
-      // Existing customer runtime for active product remains ALLOWED under Mode A
-      const evalRuntime = SovereignProductLifecycleContract.evaluateRuntimePermission({
-        productId: testProduct.productId,
-        developerId: testProduct.developerId,
-        sha256Hash: testProduct.sha256Hash,
-        businessApproved: true,
-        connectionApproved: true,
-      });
-
-      expect(evalRuntime.allowed).toBe(true);
-    });
-
-    test('K5.2: Mode B (Product Entitlement Revocation) revokes runtime execution for specific product', () => {
-      SovereignProductLifecycleContract.applyRevocationMode(
-        testProduct.productId,
-        'MODE_B_PRODUCT_ENTITLEMENT_REVOKED',
-        'إلغاء الترخيص التجاري الخاص بالمنتج'
-      );
-
-      const evalRuntime = SovereignProductLifecycleContract.evaluateRuntimePermission({
-        productId: testProduct.productId,
-        developerId: testProduct.developerId,
-        sha256Hash: testProduct.sha256Hash,
-        businessApproved: true,
-        connectionApproved: true,
-      });
-
-      expect(evalRuntime.allowed).toBe(false);
-      expect(evalRuntime.decisionCode).toBe('BLOCKED_PRODUCT_REVOKED');
-      expect(evalRuntime.revocationModeApplied).toBe('MODE_B_PRODUCT_ENTITLEMENT_REVOKED');
-    });
-
-    test('K5.3: Mode C (Security Emergency Revocation) triggers instant global kill switch by SHA256 checksum', () => {
-      SovereignProductLifecycleContract.applyRevocationMode(
-        testProduct.productId,
-        'MODE_C_SECURITY_EMERGENCY_REVOCATION',
-        'اكتشاف ثغرة أمنية عالية الخطورة داخل الحزمة البرمجية'
-      );
-
-      const isCompromised = SovereignProductLifecycleContract.isHashCompromised(testProduct.sha256Hash);
-      expect(isCompromised).toBe(true);
-
-      const evalRuntime = SovereignProductLifecycleContract.evaluateRuntimePermission({
-        productId: testProduct.productId,
-        developerId: testProduct.developerId,
-        sha256Hash: testProduct.sha256Hash,
-        businessApproved: true,
-        connectionApproved: true,
-      });
-
-      expect(evalRuntime.allowed).toBe(false);
-      expect(evalRuntime.decisionCode).toBe('BLOCKED_SECURITY_EMERGENCY');
-      expect(evalRuntime.revocationModeApplied).toBe('MODE_C_SECURITY_EMERGENCY_REVOCATION');
+      expect(() =>
+        DeveloperPlatformService.publishPackageToMotherCore(pkg.package_id)
+      ).toThrow('MOTHER_CORE_V1_ARTIFACT_CERTIFICATION_REQUIRED');
     });
   });
 });
