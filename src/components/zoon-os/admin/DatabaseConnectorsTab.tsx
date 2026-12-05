@@ -243,6 +243,7 @@ export function DatabaseConnectorsTab() {
 
   // حفظ سر الاتصال في الخادم ثم حفظ ملفه الوصفي باستخدام معرف ثابت.
   const persistConnectionProfile = async (connectionId: string, connectionName: string, dsn: string) => {
+    const parsedDsn = new URL(dsn);
     const res = await fetch('/api/admin/database/connections', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -250,10 +251,10 @@ export function DatabaseConnectorsTab() {
         connectionId,
         connectionName,
         dbEngine: 'postgresql',
-        host: dbForm.host || new URL(dsn).hostname,
-        port: dbForm.port || new URL(dsn).port || '5432',
-        dbName: dbForm.dbName || decodeURIComponent(new URL(dsn).pathname.replace(/^\//, '')),
-        username: dbForm.username || decodeURIComponent(new URL(dsn).username),
+        host: parsedDsn.hostname,
+        port: parsedDsn.port || dbForm.port || '5432',
+        dbName: decodeURIComponent(parsedDsn.pathname.replace(/^\//, '')) || dbForm.dbName,
+        username: decodeURIComponent(parsedDsn.username) || dbForm.username,
         customDsn: dsn,
         sslMode: 'require',
       }),
