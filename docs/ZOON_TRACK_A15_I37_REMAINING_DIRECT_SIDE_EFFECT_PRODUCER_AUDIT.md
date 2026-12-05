@@ -15,6 +15,8 @@ The following methods now fail closed before their database or outbound side eff
 - Personal-fact and insight persistence in `auto-save.ts`; graph-relation persistence; and agent-action audit insertion.
 - `MemoryManager.saveMemory` and `forgetMemory`.
 - SMITH mutation methods: tool save/delete, learning-signal update, episode save, tool rollback, snapshot save/pop, and swarm-trace-to-episode synchronization.
+- Knowledge Graph direct writers: relation add/upsert and KG edge extraction.
+- Conflict resolution methods that deactivate old memories, mutate graph edges, or write conflict audit records.
 - `ExperienceService.recordExperience`.
 - `triggerZoonAgent` and `processWebhookEvent`.
 
@@ -26,6 +28,8 @@ Each guard throws a specific `*_AUTHORITY_REQUIRED` error before the legacy muta
 |---|---|---|
 | StateManager | Session upsert trusted `state.userId`, `teamId`, and `sessionId`; conflict key was session ID only. Finalization also upserted by session ID. | All three state write entrypoints blocked. |
 | Auto-save facts | Raw user/team/scope arguments drove RPC, direct inserts, graph writes, and DLQ writes. | Fact persistence entrypoint blocked before extraction or DB calls. |
+| Knowledge Graph | Direct add/upsert and edge-extraction methods accepted raw user/team/memory IDs and wrote graph tables. | Direct relation writers and edge extractor blocked. |
+| Memory conflict resolution | Conflict detector could deactivate a memory or graph row and insert an audit record using raw IDs. | Mutating conflict-resolution entrypoints blocked. |
 | Auto-save insights | Raw user/team/scope arguments drove direct memory insert and DLQ insert. | Insight persistence blocked. |
 | Agent action log | Caller-supplied user/team and arbitrary action payload were inserted into privileged audit table; errors swallowed. | Audit insertion blocked pending trusted actor and server-owned audit schema. |
 | Graph relation persistence | Caller-supplied user/team/scope flowed into graph extraction and persistence. | Persistence entrypoint blocked. |
@@ -65,6 +69,9 @@ Restoration must follow the approved independent-Zoon model:
 - `src/core/memory/auto-save.ts`
 - `src/core/memory/memory-manager.ts`
 - `src/core/memory/experience-service.ts`
+- `src/core/memory/graph-service.ts`
+- `src/core/memory/entity-extractor.ts`
+- `src/core/memory/conflict-detector.ts`
 - `src/core/smith/SupabaseMemory.ts`
 - `src/core/webhooks/trigger-agent.ts`
 - `src/core/webhooks/webhook-processor.ts`
