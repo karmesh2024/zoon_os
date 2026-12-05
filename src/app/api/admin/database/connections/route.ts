@@ -123,12 +123,14 @@ export async function POST(req: NextRequest) {
     }
 
     const input = parsed.data;
-    if (!validatePostgresDsn(input.customDsn)) {
+    const parsedDsn = parsePostgresDsn(input.customDsn);
+    if (!parsedDsn) {
       return NextResponse.json(
-        { success: false, error: "يجب إدخال PostgreSQL DSN صالح. لا يتم دعم المحركات الأخرى في هذا المسار حالياً." },
+        { success: false, error: "يجب إدخال PostgreSQL DSN صالح مع SSL مفعّل. لا يتم دعم المحركات الأخرى في هذا المسار حالياً." },
         { status: 400 }
       );
     }
+    const normalizedDsn = parsedDsn.toString();
 
     const admin = getSupabaseAdmin();
     const { data: existing, error: existingError } = await admin
@@ -152,16 +154,16 @@ export async function POST(req: NextRequest) {
     }
 
     const secretProvider = getConnectionSecretProvider();
-    newSecretRef = await secretProvider.storeSecret(input.customDsn);
+    newSecretRef = await secretProvider.storeSecret(normalizedDsn);
 
     const payload: Record<string, unknown> = {
       connection_id: input.connectionId,
       connection_name: input.connectionName,
       db_engine: input.dbEngine,
-      host: input.host,
-      port: input.port,
-      db_name: input.dbName,
-      username: input.username,
+      host: parsedDsn.hostname,
+      port: parsedDsn.port || input.port || "5432",
+      db_name: decodeURIComponent(parsedDsn.pathname.replace(/^\\//, "")) || input.dbName,
+      username: decodeURIComponent(parsedDsn.username) || input.username,
       custom_dsn: null,
       secret_ref: newSecretRef,
       ssl_mode: input.sslMode,
