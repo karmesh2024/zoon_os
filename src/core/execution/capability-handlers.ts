@@ -194,6 +194,11 @@ export class CapabilityHandlersDispatcher {
   public async executeCapability(
     context: CapabilityExecutionContext
   ): Promise<CapabilityExecutionResponse> {
+    // Temporary fail-closed containment: this legacy dispatcher accepts
+    // caller-constructible tenant/user/JWT fields and may use a privileged
+    // client or synthetic tenant dataset. Canonical TaskExecutionContext and
+    // customer-owned connection authority are not implemented yet.
+    throw new Error('ZOON_CAPABILITY_AUTHORITY_REQUIRED');
     const { capabilityKey, tenantId, bindingId, serviceName, userJwt } = context;
     const now = new Date().toISOString();
 
