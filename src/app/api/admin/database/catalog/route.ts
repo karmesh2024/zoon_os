@@ -6,7 +6,8 @@
  */
 
 import { NextRequest, NextResponse } from 'next/server';
-import { supabaseServiceRole } from '@/lib/supabase';
+import { getSupabaseAdmin } from '@/lib/supabase/zoon-admin';
+import { authorizeDatabaseAdmin } from '@/lib/database/require-database-admin';
 import { createAdapter } from '@/core/database/adapters/connection-factory';
 import { resolveServerDsn } from '@/lib/database/resolve-server-dsn';
 import { z } from 'zod';
@@ -15,16 +16,17 @@ import { z } from 'zod';
 
 export async function GET(req: NextRequest) {
   const startTime = Date.now();
+  const auth = await authorizeDatabaseAdmin(req);
+  if (!auth.ok) return NextResponse.json({ success: false, error: 'غير مصرح بإدارة كتالوج قواعد البيانات.', code: auth.code }, { status: auth.status });
   try {
     const { searchParams } = new URL(req.url);
     const connectionId = searchParams.get('connectionId') || 'supabase_primary';
-    const customUrl = searchParams.get('customUrl');
     const connectionName = searchParams.get('connectionName') || 'قاعدة البيانات';
     const filterCategory = searchParams.get('category');
     const search = searchParams.get('search')?.toLowerCase() || '';
 
     // 1. جلب البيانات الوصفية المخزنة من Supabase DB
-    const { data: savedMeta } = await (supabaseServiceRole as any)
+    const { data: savedMeta } = await (getSupabaseAdmin() as any)
       .from('zoon_database_catalog_metadata')
       .select('*')
       .eq('connection_id', connectionId);
@@ -35,7 +37,7 @@ export async function GET(req: NextRequest) {
     }
 
     // 2. تحديد DSN الاتصال المستهدف على الخادم حصراً
-    const connectionString = await resolveServerDsn({ connectionId, customUrl });
+    const connectionString = await resolveServerDsn({ connectionId });
 
     if (!connectionString) {
       return NextResponse.json({ success: false, error: 'نص الاتصال DSN غير متوفر' }, { status: 400 });
@@ -107,7 +109,7 @@ export async function GET(req: NextRequest) {
     });
   } catch (err: any) {
     return NextResponse.json(
-      { success: false, error: `خطأ أثناء جلب كتالوج قواعد البيانات: ${err.message}` },
+      { success: false, error: 'تعذر جلب كتالوج قواعد البيانات من الاتصال المحفوظ.' },
       { status: 500 }
     );
   }
@@ -127,6 +129,8 @@ const UpdateTableMetadataSchema = z.object({
 });
 
 export async function POST(req: NextRequest) {
+  const auth = await authorizeDatabaseAdmin(req);
+  if (!auth.ok) return NextResponse.json({ success: false, error: 'غير مصرح بتعديل كتالوج قواعد البيانات.', code: auth.code }, { status: auth.status });
   try {
     const body = await req.json();
     const parseResult = UpdateTableMetadataSchema.safeParse(body);
