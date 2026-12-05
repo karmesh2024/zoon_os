@@ -8,7 +8,6 @@
  */
 
 import { z } from 'zod';
-import { RealCryptoEngine, Ed25519KeyPair } from '../security/real-crypto-engine';
 
 export interface ParametricOfflinePolicy {
   tier: 'COMMUNITY' | 'PROFESSIONAL' | 'ENTERPRISE';
@@ -48,7 +47,7 @@ export interface SignedEntitlementToken {
 
 export interface VerificationResult {
   valid: boolean;
-  code: 'VALID' | 'SIGNATURE_INVALID' | 'EXPIRED' | 'OFFLINE_GRACE_EXCEEDED' | 'REVOKED' | 'INVALID_PAYLOAD';
+  code: 'VALID' | 'SIGNATURE_INVALID' | 'EXPIRED' | 'OFFLINE_GRACE_EXCEEDED' | 'REVOKED' | 'INVALID_PAYLOAD' | 'TRUST_ANCHOR_REQUIRED';
   reason?: string;
   payload?: EntitlementTokenPayload;
 }
@@ -57,8 +56,8 @@ export class SignedEntitlementTokenService {
   /**
    * Return active Mother Core Ed25519 key pair
    */
-  public static getSigningKeyPair(): Ed25519KeyPair {
-    return RealCryptoEngine.getActiveKeyPair();
+  public static getSigningKeyPair(): never {
+    throw new Error("PINNED_MOTHER_CORE_TRUST_PROVIDER_REQUIRED");
   }
 
   /**
@@ -66,33 +65,17 @@ export class SignedEntitlementTokenService {
    */
   public static issueSignedToken(
     payload: EntitlementTokenPayload,
-    signingKeyPair?: Ed25519KeyPair
+    _signingKeyPair?: unknown
   ): SignedEntitlementToken {
-    // Validate schema
     EntitlementTokenPayloadSchema.parse(payload);
-
-    const payloadString = JSON.stringify(payload);
-    const kp = signingKeyPair || this.getSigningKeyPair();
-    const signRes = RealCryptoEngine.signEd25519(payloadString, kp.private_key_pem);
-
-    return {
-      payload,
-      ed25519_signature: signRes.signatureHex,
-      mother_core_public_key_pem: kp.public_key_pem,
-      key_id: kp.key_id,
-    };
+    throw new Error("PINNED_MOTHER_CORE_TRUST_PROVIDER_REQUIRED");
   }
 
-  /**
-   * Verify a Signed Entitlement Token locally at Customer Runtime / PDP PEP
-   * Evaluates offline grace period, signature authenticity, and security state without online phone-home.
-   */
   public static verifySignedTokenLocally(
     token: SignedEntitlementToken,
     currentIsoTime: string = new Date().toISOString(),
     isOffline: boolean = false
-  ): VerificationResult {
-    // 1. Schema check
+  ): VerificationResult  ): VerificationResult {
     const parseRes = EntitlementTokenPayloadSchema.safeParse(token.payload);
     if (!parseRes.success) {
       return {
@@ -101,86 +84,23 @@ export class SignedEntitlementTokenService {
         reason: parseRes.error.issues.map((i) => `${i.path.join('.')}: ${i.message}`).join('; '),
       };
     }
-    const payload = parseRes.data;
 
-    // 2. Security revocation check (Security state REVOKED overrides everything)
+    const payload = parseRes.data;
     if (payload.security_state === 'REVOKED') {
       return {
         valid: false,
         code: 'REVOKED',
-        reason: 'Token has been REVOKED by Mother Core Security Authority',
+        reason: 'Token has been revoked',
         payload,
       };
     }
 
-    // 3. Ed25519 Signature Verification
-    try {
-      const payloadString = JSON.stringify(payload);
-      const isSignatureValid = RealCryptoEngine.verifyEd25519(
-        payloadString,
-        token.ed25519_signature,
-        token.mother_core_public_key_pem,
-        token.key_id
-      );
-
-      if (!isSignatureValid) {
-        return {
-          valid: false,
-          code: 'SIGNATURE_INVALID',
-          reason: 'Ed25519 signature verification failed. Token payload may be tampered with.',
-          payload,
-        };
-      }
-    } catch (err: any) {
-      return {
-        valid: false,
-        code: 'SIGNATURE_INVALID',
-        reason: `Cryptographic verification error: ${err.message}`,
-        payload,
-      };
-    }
-
-    const now = new Date(currentIsoTime).getTime();
-    const expiresAt = new Date(payload.expires_at).getTime();
-
-    // 4. Commercial expiration & Offline Grace Evaluation
-    if (now > expiresAt) {
-      if (!isOffline) {
-        return {
-          valid: false,
-          code: 'EXPIRED',
-          reason: `Token expired at ${payload.expires_at}`,
-          payload,
-        };
-      }
-
-      // Offline evaluation: check if within offline grace period
-      if (!payload.offline_policy.allow_offline_execution) {
-        return {
-          valid: false,
-          code: 'OFFLINE_GRACE_EXCEEDED',
-          reason: 'Offline execution is not allowed for this tier.',
-          payload,
-        };
-      }
-
-      const lastSync = new Date(payload.last_online_sync).getTime();
-      const offlineDurationHours = (now - lastSync) / (1000 * 60 * 60);
-
-      if (offlineDurationHours > payload.offline_policy.offline_grace_hours) {
-        return {
-          valid: false,
-          code: 'OFFLINE_GRACE_EXCEEDED',
-          reason: `Offline grace period of ${payload.offline_policy.offline_grace_hours}h exceeded (offline for ${offlineDurationHours.toFixed(1)}h). Re-authentication with Mother Core required.`,
-          payload,
-        };
-      }
-    }
-
-    // Passed all constitutional checks
+    // A public key embedded in a token is not an independent trust anchor.
+    // Until a pinned trust bundle is supplied, no token can be admitted.
     return {
-      valid: true,
-      code: 'VALID',
+      valid: false,
+      code: 'TRUST_ANCHOR_REQUIRED',
+      reason: 'Pinned Mother Core trust bundle is required for entitlement verification',
       payload,
     };
   }
