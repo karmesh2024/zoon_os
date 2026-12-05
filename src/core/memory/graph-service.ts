@@ -26,6 +26,7 @@ export const GraphService = {
    * إضافة رابط جديد للشبكة
    */
   async addRelation(userId: string, triplet: GraphTriplet, sourceId?: string) {
+    throw new Error('ZOON_KNOWLEDGE_GRAPH_WRITE_AUTHORITY_REQUIRED');
     try {
       const content = `${triplet.subject} ${triplet.predicate} ${triplet.object}`;
       const embedding = await generateEmbedding(content);
@@ -56,6 +57,7 @@ export const GraphService = {
    * يمنع التعارض بتحديث المعلومة القديمة إذا وجد نفس الفاعل والفعل في نفس النطاق
    */
   async upsertRelation(userId: string, triplet: GraphTriplet, sourceId?: string) {
+    throw new Error('ZOON_KNOWLEDGE_GRAPH_WRITE_AUTHORITY_REQUIRED');
     try {
       const scope = triplet.scope || 'personal';
       
