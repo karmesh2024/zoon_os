@@ -11,8 +11,9 @@
  * 4. Zero tolerance for customer credentials (customer_id, tenant_id, connection_id, credential_ref, api_key, etc.).
  */
 
-import crypto from 'node:crypto';
-import { RealCryptoEngine } from '@/core/security/real-crypto-engine';
+import { createHash, randomUUID } from 'node:crypto';
+import { ArtifactCertificationServiceV1 } from './artifact-certification-v1-service';
+import { ArtifactCertificationEnvelopeV1 } from './artifact-certification-v1-contract';
 import {
   ArtifactContent,
   ArtifactTrustDecision,
@@ -22,7 +23,6 @@ import {
   ArtifactSignature,
   detectProhibitedCustomerFields,
   validateZoonArtifactManifest,
-  ISigningService,
 } from './artifact-trust-contracts';
 
 /**
@@ -61,46 +61,31 @@ export function serializeCanonicalJson(val: unknown): string {
 /**
  * Service implementing Mother Core's ISigningService interface with Ed25519 signatures.
  */
-export class ZoonMotherCoreSigningService implements ISigningService {
-  private keyId?: string;
+/**
+ * Legacy digest-only signer is deliberately disabled. New certification must
+ * use ArtifactCertificationServiceV1 with an independently pinned trust bundle.
+ */
+export class ZoonMotherCoreSigningService {
+  constructor(_keyId?: string) {}
 
-  constructor(keyId?: string) {
-    this.keyId = keyId;
+  public async signArtifactDigest(
+    _contentDigest: string,
+    _certificationId: string
+  ): Promise<ArtifactSignature> {
+    throw new Error("LEGACY_ARTIFACT_SIGNING_DISABLED_USE_CERTIFICATION_V1");
   }
 
-  public async signArtifactDigest(contentDigest: string, certificationId: string): Promise<ArtifactSignature> {
-    const activeKeyPair = this.keyId
-      ? RealCryptoEngine.getKeyPair(this.keyId) || RealCryptoEngine.getActiveKeyPair()
-      : RealCryptoEngine.getActiveKeyPair();
-
-    const signedData = `${contentDigest}:${certificationId}`;
-    const { signatureHex, keyId } = RealCryptoEngine.signEd25519(signedData, activeKeyPair.private_key_pem);
-
-    return {
-      algorithm: 'Ed25519',
-      key_id: keyId,
-      signature: signatureHex,
-      signed_digest: contentDigest,
-      signed_at: new Date().toISOString(),
-      signer_authority: 'ZOON_CERTIFICATION_AUTHORITY',
-    };
+  public async verifyArtifactSignature(
+    _signature: ArtifactSignature,
+    _contentDigest: string
+  ): Promise<boolean> {
+    return false;
   }
+}
 
-  public async verifyArtifactSignature(signature: ArtifactSignature, contentDigest: string): Promise<boolean> {
-    if (signature.signer_authority !== 'ZOON_CERTIFICATION_AUTHORITY') {
-      return false;
-    }
-    if (signature.signed_digest !== contentDigest) {
-      return false;
-    }
-    // Signed data format in Zoon is verified directly or against content digest
-    return RealCryptoEngine.verifyEd25519(
-      contentDigest,
-      signature.signature,
-      undefined,
-      signature.key_id
-    );
-  }
+export interface CertifiedArtifactV1Result {
+  manifest: ZoonArtifactManifest;
+  certificationEnvelope: ArtifactCertificationEnvelopeV1;
 }
 
 export class ArtifactTrustEngine {
@@ -109,7 +94,7 @@ export class ArtifactTrustEngine {
    */
   public static computeCanonicalDigest(content: ArtifactContent): string {
     const canonicalStr = serializeCanonicalJson(content);
-    return RealCryptoEngine.hashSha256(canonicalStr);
+    return createHash('sha256').update(canonicalStr, 'utf8').digest('hex');
   }
 
   /**
@@ -128,11 +113,17 @@ export class ArtifactTrustEngine {
    * 4. Issues ArtifactCertification record
    * 5. Signs digest under ZOON_CERTIFICATION_AUTHORITY Ed25519 signature
    */
-  public static async certifyArtifact(
+  /**
+   * Issues a versioned certification through the server-side CryptoProvider and
+   * independently pinned trust bundle. The legacy manifest signature field is
+   * intentionally left empty; callers must persist the V1 envelope separately.
+   */
+  public static async certifyArtifactV1(
     manifest: ZoonArtifactManifest,
-    options?: { keyId?: string; expiresAt?: string }
-  ): Promise<ZoonArtifactManifest> {
-    // 1. Prohibited customer credentials check (Security Priority)
+    certificationService: ArtifactCertificationServiceV1,
+    keyRefId: string,
+    options?: { expiresAt?: string }
+  ): Promise<CertifiedArtifactV1Result> {
     const violations = detectProhibitedCustomerFields(manifest);
     if (violations.length > 0) {
       throw new Error(
@@ -140,64 +131,62 @@ export class ArtifactTrustEngine {
       );
     }
 
-    // 2. Structural schema validation
     const validation = validateZoonArtifactManifest(manifest);
     if (!validation.success) {
       throw new Error(`ARTIFACT_CERTIFICATION_FAILED: ${validation.error}`);
     }
 
-    // 3. Compute canonical digest & match identity
     const computedDigest = this.computeCanonicalDigest(manifest.content);
     if (manifest.identity.content_digest !== computedDigest) {
-      throw new Error(
-        `ARTIFACT_CERTIFICATION_DIGEST_MISMATCH: Manifest digest '${manifest.identity.content_digest}' does not match computed content digest '${computedDigest}'`
-      );
+      throw new Error("ARTIFACT_CERTIFICATION_DIGEST_MISMATCH");
     }
 
-    // 4. Create ArtifactCertification
-    const certId = typeof crypto !== 'undefined' && crypto.randomUUID ? crypto.randomUUID() : `cert_${Date.now()}_${Math.random().toString(36).slice(2, 10)}`;
+    const certificationId = randomUUID();
+    const envelope = await certificationService.certify({
+      manifestVersion: manifest.manifest_version,
+      artifactId: manifest.identity.artifact_id,
+      artifactVersion: manifest.identity.version,
+      contentSha256: computedDigest,
+      certificationId,
+      keyRefId,
+    });
+
     const certification: ArtifactCertification = {
-      certification_id: certId,
+      certification_id: certificationId,
       artifact_id: manifest.identity.artifact_id,
       version: manifest.identity.version,
       content_digest: computedDigest,
-      status: 'CERTIFIED',
-      issued_at: new Date().toISOString(),
+      status: "CERTIFIED",
+      issued_at: envelope.signature.signedAt,
       expires_at: options?.expiresAt,
       checks_passed: [
-        'DIGEST_VERIFIED',
-        'PROHIBITED_FIELDS_CHECK',
-        'SCHEMA_VALIDATION_CHECK',
-        'COMPATIBILITY_CHECK',
+        "DIGEST_VERIFIED",
+        "PROHIBITED_FIELDS_CHECK",
+        "SCHEMA_VALIDATION_CHECK",
+        "PINNED_ISSUER_KEY_CHECK",
+        "VERSIONED_STATEMENT_SIGNATURE_CHECK",
       ],
     };
 
-    // 5. Sign under ZOON_CERTIFICATION_AUTHORITY using Ed25519
-    const activeKeyPair = options?.keyId
-      ? RealCryptoEngine.getKeyPair(options.keyId) || RealCryptoEngine.getActiveKeyPair()
-      : RealCryptoEngine.getActiveKeyPair();
-
-    const { signatureHex, keyId } = RealCryptoEngine.signEd25519(
-      computedDigest,
-      activeKeyPair.private_key_pem
-    );
-
-    const signature: ArtifactSignature = {
-      algorithm: 'Ed25519',
-      key_id: keyId,
-      signature: signatureHex,
-      signed_digest: computedDigest,
-      signed_at: new Date().toISOString(),
-      signer_authority: 'ZOON_CERTIFICATION_AUTHORITY',
-    };
-
-    certification.certification_signature = signature;
-
     return {
-      ...manifest,
-      certification,
-      signature,
+      manifest: {
+        ...manifest,
+        certification,
+        signature: undefined,
+      },
+      certificationEnvelope: envelope,
     };
+  }
+
+  /**
+   * Legacy certification entrypoint is intentionally fail-closed. It cannot
+   * issue digest-only signatures or fall back to an implicit active key.
+   */
+  public static async certifyArtifact(
+    _manifest: ZoonArtifactManifest,
+    _options?: { keyId?: string; expiresAt?: string }
+  ): Promise<ZoonArtifactManifest> {
+    throw new Error("LEGACY_ARTIFACT_CERTIFICATION_DISABLED_USE_CERTIFICATION_V1");
   }
 
   /**
@@ -229,17 +218,9 @@ export class ArtifactTrustEngine {
       manifest.revocation?.status !== 'REVOKED' && isRevoked !== true;
 
     // Check 5: Signature valid & issued by ZOON_CERTIFICATION_AUTHORITY
-    let signatureValid = false;
-    if (manifest.signature) {
-      if (manifest.signature.signer_authority === 'ZOON_CERTIFICATION_AUTHORITY') {
-        signatureValid = RealCryptoEngine.verifyEd25519(
-          manifest.signature.signed_digest,
-          manifest.signature.signature,
-          undefined,
-          manifest.signature.key_id
-        );
-      }
-    }
+    // Legacy digest-only signatures are no longer trusted. V1 certification
+    // verification must be performed asynchronously by ArtifactCertificationServiceV1.
+    const signatureValid = false;
 
     // Check 6: Customer entitlement valid
     let customerEntitlementValid = true;
