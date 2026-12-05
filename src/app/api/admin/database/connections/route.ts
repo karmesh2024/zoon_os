@@ -30,17 +30,22 @@ function authorizationError(status: number, code: string) {
   );
 }
 
-function validatePostgresDsn(value: string): boolean {
+function parsePostgresDsn(value: string): URL | null {
   try {
     const parsed = new URL(value);
-    return (
-      (parsed.protocol === "postgres:" || parsed.protocol === "postgresql:") &&
-      Boolean(parsed.hostname) &&
-      !parsed.username.includes("\n") &&
-      !parsed.password.includes("\n")
-    );
+    if (
+      (parsed.protocol !== "postgres:" && parsed.protocol !== "postgresql:") ||
+      !parsed.hostname ||
+      parsed.username.includes("\\n") ||
+      parsed.password.includes("\\n") ||
+      parsed.searchParams.get("sslmode") === "disable"
+    ) return null;
+    if (!parsed.searchParams.has("sslmode")) {
+      parsed.searchParams.set("sslmode", "require");
+    }
+    return parsed;
   } catch {
-    return false;
+    return null;
   }
 }
 
