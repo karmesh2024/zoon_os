@@ -43,6 +43,7 @@ export class ConflictDetector {
     memoryType: string,
     newEmbedding: number[]
   ): Promise<ConflictResult> {
+    throw new Error('ZOON_MEMORY_CONFLICT_MUTATION_AUTHORITY_REQUIRED');
     try {
       // 1. البحث عن ذكريات مشابهة دلالياً باستخدام search_similar_memories (SECURITY DEFINER)
       const { data: similar, error: searchErr } = await supabase.rpc('search_similar_memories', {
@@ -212,6 +213,7 @@ export class ConflictDetector {
     predicate: string,
     newObject: string
   ): Promise<ConflictResult> {
+    throw new Error('ZOON_MEMORY_CONFLICT_MUTATION_AUTHORITY_REQUIRED');
     try {
       const { data: existing } = await supabase
         .from('zoon_knowledge_graph')
