@@ -1,21 +1,18 @@
-// @ts-nocheck
-import { NextRequest, NextResponse } from 'next/server';
-export const dynamic = 'force-dynamic';
-import { getSupabaseAdmin } from '@/lib/supabase/admin';
+/**
+ * Temporary fail-closed containment.
+ * Uses legacy generic admin client and updates plugin state without verified Zoon identity or ownership.
+ * Re-enable only after canonical Zoon identity, ownership, and action authorization
+ * are implemented and covered by route-level adversarial tests.
+ */
+import { NextResponse } from 'next/server';
 
-export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
-    try {
-        const id = (await params).id;
-        const { is_installed } = await req.json();
-        const { data, error } = await getSupabaseAdmin()
-            .from('zoon_plugins')
-            .update({ is_active: is_installed } as any)
-            .eq('id', id)
-            .select()
-            .single();
-        if (error) throw error;
-        return NextResponse.json(data);
-    } catch (error: any) {
-        return NextResponse.json({ error: error.message }, { status: 500 });
-    }
-}
+const unavailable = () => NextResponse.json(
+  {
+    success: false,
+    error: 'ZOON_CANONICAL_AUTHORITY_REQUIRED',
+    message: 'This endpoint is temporarily unavailable until the independent Zoon identity and authorization boundary is implemented.',
+  },
+  { status: 503 }
+);
+
+export async function PATCH() { return unavailable(); }
