@@ -168,3 +168,95 @@ A verification failure must prevent persistence/state transition. A mock ID, pla
 ## 7. Next implementation slice
 
 Implement the canonical statement contract, independent trust-bundle interface, and server-only certification service first. Do not migrate the three publication paths until the new service has adversarial tests proving exact statement binding and trust-anchor enforcement.
+
+
+---
+
+# 8. Implementation update — 2026-12-05
+
+The initial trust contract and containment implementation has now been committed on the same Track A branch.
+
+## 8.1 New implementation files
+
+- `src/core/mother-core/artifact-certification-v1-contract.ts`
+  - Strict V1 statement structure and deterministic fixed-order UTF-8 JSON serialization.
+  - Rejects unsupported statement version, wrong issuer/purpose, invalid digest/key version, and unexpected extra fields.
+- `src/core/mother-core/artifact-certification-v1-service.ts`
+  - Server-only service using injected `CryptoProvider` and `ArtifactTrustAnchorResolver`.
+  - Signing requires an explicitly selected key reference and exact descriptor-to-pin match.
+  - Recomputes public-key fingerprint from SPKI DER bytes before signing and verification.
+  - Verification checks exact manifest/artifact/version/digest/certification identity, issuer, purpose, key reference/version, active key status, environment, fingerprint, and Ed25519 signature.
+  - Resolver or crypto verification exceptions return DENY/false; signing errors throw.
+- `src/core/mother-core/environment-pinned-artifact-trust-bundle.ts`
+  - Reads only `ZOON_ARTIFACT_TRUST_BUNDLE_JSON`.
+  - Requires explicit format/version/issuer/environment and non-empty anchors.
+  - Rejects duplicate key/version entries, unsupported algorithm/purpose, malformed fingerprint, and environment mismatch.
+  - No key generation, implicit active-key fallback, dynamic remote trust lookup, or automatic trust replacement.
+- Tests:
+  - `artifact-certification-v1-service.test.ts`: 6 cases.
+  - `environment-pinned-artifact-trust-bundle.test.ts`: 4 cases.
+
+## 8.2 ArtifactTrustEngine containment
+
+Updated `src/core/mother-core/artifact-trust-engine.ts`:
+- Removed `RealCryptoEngine` dependency from this engine.
+- Canonical content digest now uses Node's real SHA-256 implementation directly.
+- Added `certifyArtifactV1`, which returns the updated manifest and a separate V1 certification envelope.
+- Added asynchronous `evaluateArtifactTrustV1`, which checks the V1 envelope through the certification service and fails closed on any verification error.
+- Disabled the old digest-only `certifyArtifact` and `ZoonMotherCoreSigningService.signArtifactDigest` entrypoints.
+- Legacy `verifyArtifactSignature` returns false; synchronous legacy `evaluateArtifactTrust` is deny-only and cannot issue ALLOW.
+
+Updated `src/tests/mother-core/m3-trust-engine.test.ts` to assert this legacy fail-closed boundary. The prior tests that expected implicit legacy signing/verification were replaced.
+
+## 8.3 Trust bundle configuration contract
+
+Deployment must explicitly provide `ZOON_ARTIFACT_TRUST_BUNDLE_JSON`. Expected top-level shape:
+
+```json
+{
+  "format": "ZOON_ARTIFACT_TRUST_BUNDLE_V1",
+  "bundleVersion": 1,
+  "issuer": "ZOON_CERTIFICATION_AUTHORITY",
+  "environment": "development",
+  "anchors": [
+    {
+      "issuer": "ZOON_CERTIFICATION_AUTHORITY",
+      "keyRefId": "<exact-key-reference>",
+      "keyVersion": 1,
+      "algorithm": "ED25519_BASE64",
+      "purpose": "artifact-signing",
+      "status": "ACTIVE",
+      "environment": "development",
+      "publicKeyPem": "<pinned-public-key-only>",
+      "publicKeyFingerprint": "<64-character-lowercase-sha256-of-SPKI-DER>"
+    }
+  ]
+}
+```
+
+This is an explicit deployment-pinned public trust configuration, not yet a signed/remote trust-bundle distribution protocol. Production rollout still requires controlled configuration ownership, review, audit, rollback, and key-rotation procedures. Never put private key material in this bundle.
+
+## 8.4 Important remaining integration blockers
+
+This pass does **not** yet wire the V1 service into:
+- `artifactService.publishArtifact`;
+- `SovereignDistributionService.publishRelease`;
+- `releaseService.createRelease` or release activation;
+- developer artifact lifecycle/publisher flows;
+- desktop install/runtime verification.
+
+These paths must remain blocked or explicitly fail closed until they accept and verify the V1 envelope. The source audit previously found fake sovereign signature IDs and a release publication path that ignores a false signature-validation result. Those bypasses are not yet repaired in this implementation slice.
+
+The current V1 envelope is returned separately from the legacy manifest schema. A persistence/API contract migration is still required before any caller can safely store or distribute it.
+
+## 8.5 Execution and safety status
+
+- Commits added after the initial audit: V1 statement contract, certification service, pinned trust-bundle resolver, adversarial tests, and legacy engine containment.
+- Latest verified branch HEAD at this update: `6818f2b487c45c955958eb90447603ed25ba7368`.
+- Branch comparison: 197 commits ahead, 0 behind the protected Phase 1 branch.
+- No GitHub workflow runs were returned for the latest commit.
+- Tests are authored but **not executed**; no local checkout/test runner was available in this pass.
+- No TypeScript typecheck, lint, or build was run.
+- No trust bundle or signing key was generated or configured.
+- No SQL/migrations, Supabase/Neon, environment files, credentials, production systems, merge, or deployment were changed.
+- B0 remains OPEN.
