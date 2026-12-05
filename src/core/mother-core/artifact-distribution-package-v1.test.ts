@@ -6,7 +6,8 @@ import {
 import type { ArtifactCertificationEnvelopeV1 } from "./artifact-certification-v1-contract";
 import type { ArtifactCertificationServiceV1 } from "./artifact-certification-v1-service";
 import type { CryptoProvider } from "@/core/security/crypto-provider-contract";
-import { ArtifactTrustEngine, ZoonArtifactManifest } from "./artifact-trust-engine";
+import { ArtifactTrustEngine } from "./artifact-trust-engine";
+import { ZoonArtifactManifest } from "./artifact-trust-contracts";
 
 describe("V1 certified distribution package", () => {
   const content = {
