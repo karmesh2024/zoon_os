@@ -9,10 +9,12 @@ import { PostgresAdapter } from '../postgres-adapter';
 import type { IDatabaseAdapter } from '../types';
 
 // ─── إعدادات DSN الاختبارية ───
-const TEST_DSN = process.env.TEST_DATABASE_URL || 
+// Live integration tests require an explicit local TEST_DATABASE_URL. Never commit DSNs.
+const TEST_DSN = process.env.TEST_DATABASE_URL || "";
+const describeWithTestDatabase = TEST_DSN ? describe : describe.skip;
   'postgresql://neondb_owner:npg_dyh3VsDmAiq8@ep-shiny-lab-b25lm112.c-6.eu-central-1.aws.neon.tech/neondb?sslmode=require';
 
-describe('🧪 Database Adapter Pattern — Verification Suite', () => {
+describeWithTestDatabase('🧪 Database Adapter Pattern — Verification Suite (requires TEST_DATABASE_URL)', () => {
   let adapter: IDatabaseAdapter;
 
   // ─────────────────────────────────────────────────────────────────────────────
