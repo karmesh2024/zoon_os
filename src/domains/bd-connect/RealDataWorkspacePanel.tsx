@@ -14,8 +14,6 @@ import { Button } from '@/components/ui/button';
 import { toast } from 'sonner';
 
 interface RealDataWorkspacePanelProps {
-  /** DSN مباشر للاتصال — يقع فارغاً يستخدم DATABASE_URL من الخادم */
-  customUrl?: string;
   /** معرف الاتصال (للـ label فقط) */
   connectionId?: string;
   connectionName?: string;
@@ -31,7 +29,6 @@ const QUERY_LABELS: Record<PresetQueryKey, string> = {
 };
 
 export const RealDataWorkspacePanel: React.FC<RealDataWorkspacePanelProps> = ({
-  customUrl,
   connectionId = 'neon_test_db',
   connectionName = 'Neon Test DB',
 }) => {
@@ -40,7 +37,6 @@ export const RealDataWorkspacePanel: React.FC<RealDataWorkspacePanelProps> = ({
   const [viewMode, setViewMode] = useState<'PRESET' | 'CUSTOM'>('PRESET');
 
   const { data, loading, error, runQuery, reset } = useRealDatabaseQuery({
-    customUrl,
     connectionId,
     limit: 100,
   });
@@ -177,7 +173,7 @@ export const RealDataWorkspacePanel: React.FC<RealDataWorkspacePanelProps> = ({
             <p className="font-bold text-red-300 mb-1">خطأ في الاتصال أو تنفيذ الاستعلام:</p>
             <p className="font-mono">{error}</p>
             <p className="text-[10px] text-slate-500 mt-2">
-              تحقق من صحة DSN في .env.local أو اختبر الاتصال من Developer Workspace أولاً.
+              تحقق من إعداد الاتصال المحفوظ على الخادم أو اطلب من مسؤول النظام مراجعته.
             </p>
           </div>
         </div>
