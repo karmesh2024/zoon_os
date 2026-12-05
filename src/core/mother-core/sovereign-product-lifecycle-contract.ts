@@ -62,17 +62,11 @@ export class SovereignProductLifecycleContract {
   /**
    * Registers a new verified product in the Mother Core Sovereign Registry.
    */
-  static registerProduct(product: SovereignProductRecord): SovereignProductRecord {
-    if (!product.productId || !product.artifactId || !product.sha256Hash || !product.ed25519Signature) {
-      throw new Error('INVALID_PRODUCT_PAYLOAD: Missing essential identity or cryptographic parameters.');
-    }
-    const record: SovereignProductRecord = {
-      ...product,
-      registeredAt: product.registeredAt || new Date().toISOString(),
-      status: product.status || 'ACTIVE',
-    };
-    this.products.set(product.productId, record);
-    return record;
+  static registerProduct(_product: SovereignProductRecord): SovereignProductRecord {
+    // A non-empty signature string is not proof of certification. The legacy
+    // synchronous registry API cannot validate a V1 envelope against pinned
+    // Mother Core trust, so it must not create an ACTIVE product.
+    throw new Error('MOTHER_CORE_V1_ARTIFACT_CERTIFICATION_REQUIRED');
   }
 
   static getProduct(productId: string): SovereignProductRecord | null {
