@@ -1,111 +1,97 @@
-/**
- * ═══════════════════════════════════════════════════════════════
- * Zoon OS 3.0 — Registered Saved Database Connections API
- * /api/admin/database/connections
- * ═══════════════════════════════════════════════════════════════
- *
- * GET    → جلب قائمة ملفات الاتصالات المحفوظة بالمنظومة (Supabase, Neon, Custom DSN...)
- * POST   → حفظ أو تحديث ملف تعريف اتصال مشفر بمزود جديد
- * DELETE → حذف ملف تعريف اتصال مخصص
- */
-
-import { NextRequest, NextResponse } from 'next/server';
-import { supabaseServiceRole } from '@/lib/supabase';
-import { z } from 'zod';
+import { NextRequest, NextResponse } from "next/server";
+import { z } from "zod";
+import { getSupabaseAdmin } from "@/lib/supabase/zoon-admin";
+import { authorizeDatabaseAdmin } from "@/lib/database/require-database-admin";
+import { getConnectionSecretProvider } from "@/lib/database/connection-secret-provider";
 import {
   enforceProjectScoping,
   resolveAllowedTenantScopes,
-} from '@/domains/developer-platform/project-ownership-governance';
-import { sanitizeConnectionRecord } from '@/lib/database/resolve-server-dsn';
+} from "@/domains/developer-platform/project-ownership-governance";
+import { sanitizeConnectionRecord } from "@/lib/database/resolve-server-dsn";
 
-// ── GET: جلب الاتصالات المحفوظة (بيانات وصفية آمنة بدون DSN أو كلمات مرور) ──
+const SaveConnectionSchema = z.object({
+  connectionId: z.string().min(2).max(100),
+  connectionName: z.string().min(2).max(160),
+  dbEngine: z.literal("postgresql"),
+  host: z.string().max(255).optional().default(""),
+  port: z.string().max(10).optional().default("5432"),
+  dbName: z.string().max(128).optional().default(""),
+  username: z.string().max(128).optional().default(""),
+  customDsn: z.string().min(10).max(4096),
+  sslMode: z.enum(["require", "verify-ca", "verify-full", "prefer"]).default("require"),
+  projectId: z.string().max(128).optional(),
+  organizationId: z.string().max(128).optional(),
+});
+
+function authorizationError(status: number, code: string) {
+  return NextResponse.json(
+    { success: false, error: status === 401 ? "تسجيل الدخول مطلوب." : "هذه العملية متاحة لمسؤول قاعدة البيانات فقط.", code },
+    { status }
+  );
+}
+
+function validatePostgresDsn(value: string): boolean {
+  try {
+    const parsed = new URL(value);
+    return (
+      (parsed.protocol === "postgres:" || parsed.protocol === "postgresql:") &&
+      Boolean(parsed.hostname) &&
+      !parsed.username.includes("\n") &&
+      !parsed.password.includes("\n")
+    );
+  } catch {
+    return false;
+  }
+}
 
 export async function GET(req: NextRequest) {
+  const auth = await authorizeDatabaseAdmin(req);
+  if (!auth.ok) return authorizationError(auth.status, auth.code);
+
   try {
     const { searchParams } = new URL(req.url);
-    const rawProjectId = searchParams.get('projectId') || req.headers.get('x-project-id');
+    const rawProjectId = searchParams.get("projectId") || req.headers.get("x-project-id");
     const projectId = rawProjectId ? decodeURIComponent(rawProjectId) : null;
-    const includeSystem = searchParams.get('includeSystem') !== 'false';
+    const includeSystem = searchParams.get("includeSystem") !== "false";
 
-    const { data, error } = await (supabaseServiceRole as any)
-      .from('zoon_database_connections')
-      .select('connection_id, connection_name, db_engine, host, port, db_name, username, ssl_mode, is_system, scope, project_id, organization_id, allowed_tenant_scopes, created_at, updated_at')
-      .order('created_at', { ascending: true });
+    const admin = getSupabaseAdmin();
+    const { data, error } = await admin
+      .from("zoon_database_connections")
+      .select("connection_id, connection_name, db_engine, host, port, db_name, username, ssl_mode, is_system, scope, project_id, organization_id, allowed_tenant_scopes, secret_ref, custom_dsn, created_at, updated_at")
+      .order("created_at", { ascending: true });
 
-    let conns: any[] = [];
-    if (error) {
-      // إذا لم يكن الجدول قيد التشغيل بعد، نُرجع بيانات وصفية تأسيسية بدون أي DSN أو أسرار
-      conns = [
-        {
-          connection_id: 'supabase_primary',
-          connection_name: 'Supabase Production ERP Database (الرئيسية)',
-          db_engine: 'postgresql',
-          host: process.env.SUPABASE_DB_HOST || 'managed-supabase-pooler',
-          port: '6543',
-          db_name: 'postgres',
-          username: 'managed_server_credential',
-          has_credentials: Boolean(process.env.DIRECT_URL || process.env.DATABASE_URL),
-          ssl_mode: 'require',
-          is_system: true,
-          scope: 'GLOBAL_SYSTEM_CATALOG',
-        },
-        {
-          connection_id: 'odoo_erp_community',
-          connection_name: 'Odoo ERP Dev (JSON-RPC)',
-          db_engine: 'odoo',
-          host: 'odoo.company.internal',
-          port: '8069',
-          db_name: 'odoo_production',
-          username: 'odoo_service_user',
-          has_credentials: false,
-          ssl_mode: 'disable',
-          is_system: true,
-          scope: 'GLOBAL_SYSTEM_CATALOG',
-        },
-        {
-          connection_id: 'neon_test_db',
-          connection_name: 'Neon Test DB — Sales & Purchasing',
-          db_engine: 'postgresql',
-          host: process.env.NEON_DB_HOST || 'managed-neon-postgres',
-          port: '5432',
-          db_name: process.env.NEON_DB_NAME || 'neondb',
-          username: 'managed_server_credential',
-          has_credentials: Boolean(process.env.NEON_DATABASE_URL || process.env.DATABASE_URL),
-          ssl_mode: 'require',
-          is_system: true,
-          scope: 'GLOBAL_SYSTEM_CATALOG',
-        },
-      ];
-    } else {
-      conns = Array.isArray(data) ? [...data] : [];
-      if (!conns.some((c: any) => c.connection_id === 'odoo_erp_community' || c.db_engine === 'odoo')) {
-        conns.push({
-          connection_id: 'odoo_erp_community',
-          connection_name: 'Odoo ERP Dev (JSON-RPC)',
-          db_engine: 'odoo',
-          host: 'odoo.company.internal',
-          port: '8069',
-          db_name: 'odoo_production',
-          username: 'odoo_service_user',
-          has_credentials: false,
-          ssl_mode: 'disable',
-          is_system: true,
-          scope: 'GLOBAL_SYSTEM_CATALOG',
-        });
-      }
+    if (error) throw new Error("SAVED_CONNECTIONS_READ_FAILED");
+
+    let conns: any[] = Array.isArray(data) ? data : [];
+    if (!conns.some((c) => c.connection_id === "odoo_erp_community")) {
+      conns.push({
+        connection_id: "odoo_erp_community",
+        connection_name: "Odoo ERP Dev (JSON-RPC)",
+        db_engine: "odoo",
+        host: "",
+        port: "8069",
+        db_name: "",
+        username: "",
+        has_credentials: false,
+        is_system: true,
+        scope: "GLOBAL_SYSTEM_CATALOG",
+      });
     }
 
-    let scopedConns = conns;
-    if (projectId && projectId.trim() !== '') {
-      scopedConns = enforceProjectScoping(conns, projectId.trim(), {
+    if (projectId?.trim()) {
+      conns = enforceProjectScoping(conns, projectId.trim(), {
         allowSystemCatalog: includeSystem,
       });
     }
 
-    // 🔒 تصفية نهائية إلزامية: عدم إرجاع custom_dsn أو أي أسرار للمتصفح
-    const safeConnections = scopedConns.map((c: any) => ({
-      ...sanitizeConnectionRecord(c),
-      has_credentials: c.has_credentials ?? true,
+    const safeConnections = conns.map((connection) => ({
+      ...sanitizeConnectionRecord(connection),
+      has_credentials: Boolean(
+        connection.secret_ref ||
+        connection.custom_dsn ||
+        (connection.connection_id === "supabase_primary" && process.env.ZOON_SUPABASE_DATABASE_URL) ||
+        (connection.connection_id === "neon_test_db" && (process.env.NEON_TEST_DATABASE_URL || process.env.NEON_DATABASE_URL))
+      ),
     }));
 
     return NextResponse.json({
@@ -113,147 +99,160 @@ export async function GET(req: NextRequest) {
       count: safeConnections.length,
       connections: safeConnections,
     });
-  } catch (err: any) {
+  } catch {
     return NextResponse.json(
-      { success: false, error: `فشل جلب الاتصالات المحفوظة: ${err.message}` },
+      { success: false, error: "تعذر جلب ملفات الاتصالات المحفوظة." },
       { status: 500 }
     );
   }
 }
 
-// ── POST: حفظ أو تحديث ملف تعريف اتصال ─────────────────────────────────
-
-const SaveConnectionSchema = z.object({
-  connectionId: z.string().min(2, 'معرف الاتصال مطلوب'),
-  connectionName: z.string().min(2, 'اسم الاتصال مطلوب'),
-  dbEngine: z.string().default('postgresql'),
-  host: z.string().optional().default(''),
-  port: z.string().optional().default(''),
-  dbName: z.string().optional().default(''),
-  username: z.string().optional().default(''),
-  customDsn: z.string().min(5, 'رابط DSN مطلوب'),
-  sslMode: z.string().optional().default('require'),
-});
-
 export async function POST(req: NextRequest) {
+  const auth = await authorizeDatabaseAdmin(req);
+  if (!auth.ok) return authorizationError(auth.status, auth.code);
+
+  let newSecretRef: string | null = null;
   try {
     const body = await req.json();
-    const parseResult = SaveConnectionSchema.safeParse(body);
-
-    if (!parseResult.success) {
-      const errors = parseResult.error.issues.map(i => `${i.path.join('.')}: ${i.message}`).join(' | ');
+    const parsed = SaveConnectionSchema.safeParse(body);
+    if (!parsed.success) {
       return NextResponse.json(
-        { success: false, error: `بيانات غير صالحة: ${errors}` },
+        { success: false, error: "بيانات الاتصال غير صالحة أو محرك قاعدة البيانات غير مدعوم بعد." },
         { status: 400 }
       );
     }
 
-    const { connectionId, connectionName, dbEngine, host, port, dbName, username, customDsn, sslMode } = parseResult.data;
-
-    const headerProj = req.headers.get('x-project-id');
-    const headerOrg = req.headers.get('x-organization-id');
-    const rawBody: any = body;
-    const projectId = rawBody.projectId || rawBody.project_id || (headerProj ? decodeURIComponent(headerProj) : null);
-    const organizationId = rawBody.organizationId || rawBody.organization_id || (headerOrg ? decodeURIComponent(headerOrg) : null);
-
-    // Cross-project mutation guard
-    if (projectId) {
-      const { data: existing } = await (supabaseServiceRole as any)
-        .from('zoon_database_connections')
-        .select('connection_id, project_id, is_system')
-        .eq('connection_id', connectionId)
-        .single();
-
-      if (existing) {
-        if (existing.is_system) {
-          return NextResponse.json(
-            { success: false, error: 'حظر أمني: لا يمكن تعديل اتصال نظام أساسي.', code: 'CANNOT_MUTATE_SYSTEM_CATALOG' },
-            { status: 403 }
-          );
-        }
-        if (existing.project_id && existing.project_id !== projectId) {
-          return NextResponse.json(
-            {
-              success: false,
-              error: `حظر أمني: ملف الاتصال يتبع المشروع (${existing.project_id}) ولا يمكن تعديله من سياق (${projectId}).`,
-              code: 'CROSS_PROJECT_MUTATION_DENIED',
-            },
-            { status: 403 }
-          );
-        }
-      }
-    }
-
-    const payload: any = {
-      connection_id: connectionId,
-      connection_name: connectionName,
-      db_engine: dbEngine,
-      host,
-      port,
-      db_name: dbName,
-      username,
-      custom_dsn: customDsn,
-      ssl_mode: sslMode,
-      updated_at: new Date().toISOString(),
-    };
-
-    if (projectId) {
-      payload.project_id = projectId;
-      if (organizationId) payload.organization_id = organizationId;
-      payload.allowed_tenant_scopes = resolveAllowedTenantScopes(projectId, organizationId);
-    }
-
-    const { data, error } = await (supabaseServiceRole as any)
-      .from('zoon_database_connections')
-      .upsert(payload, { onConflict: 'connection_id' })
-      .select()
-      .single();
-
-    if (error) {
+    const input = parsed.data;
+    if (!validatePostgresDsn(input.customDsn)) {
       return NextResponse.json(
-        { success: false, error: `فشل حفظ الاتصال في DB: ${error.message}` },
-        { status: 500 }
+        { success: false, error: "يجب إدخال PostgreSQL DSN صالح. لا يتم دعم المحركات الأخرى في هذا المسار حالياً." },
+        { status: 400 }
       );
     }
 
+    const admin = getSupabaseAdmin();
+    const { data: existing, error: existingError } = await admin
+      .from("zoon_database_connections")
+      .select("connection_id, is_system, project_id, secret_ref")
+      .eq("connection_id", input.connectionId)
+      .maybeSingle();
+
+    if (existingError) throw new Error("SAVED_CONNECTION_LOOKUP_FAILED");
+    if (existing?.is_system) {
+      return NextResponse.json(
+        { success: false, error: "لا يمكن تعديل ملف اتصال نظام أساسي من هذه الشاشة.", code: "SYSTEM_CONNECTION_IMMUTABLE" },
+        { status: 403 }
+      );
+    }
+    if (existing?.project_id && existing.project_id !== input.projectId) {
+      return NextResponse.json(
+        { success: false, error: "لا يمكن نقل اتصال محفوظ بين نطاقات المشاريع.", code: "CONNECTION_SCOPE_MISMATCH" },
+        { status: 403 }
+      );
+    }
+
+    const secretProvider = getConnectionSecretProvider();
+    newSecretRef = await secretProvider.storeSecret(input.customDsn);
+
+    const payload: Record<string, unknown> = {
+      connection_id: input.connectionId,
+      connection_name: input.connectionName,
+      db_engine: input.dbEngine,
+      host: input.host,
+      port: input.port,
+      db_name: input.dbName,
+      username: input.username,
+      custom_dsn: null,
+      secret_ref: newSecretRef,
+      ssl_mode: input.sslMode,
+      is_system: false,
+      scope: input.projectId ? "PROJECT" : "PLATFORM_ADMIN",
+      updated_at: new Date().toISOString(),
+    };
+
+    if (input.projectId) {
+      payload.project_id = input.projectId;
+      if (input.organizationId) payload.organization_id = input.organizationId;
+      payload.allowed_tenant_scopes = resolveAllowedTenantScopes(
+        input.projectId,
+        input.organizationId || null
+      );
+    }
+
+    const { data: saved, error: saveError } = await admin
+      .from("zoon_database_connections")
+      .upsert(payload, { onConflict: "connection_id" })
+      .select("connection_id, connection_name, db_engine, host, port, db_name, username, ssl_mode, is_system, scope, project_id, organization_id, allowed_tenant_scopes, secret_ref, created_at, updated_at")
+      .single();
+
+    if (saveError || !saved) throw new Error("SAVED_CONNECTION_WRITE_FAILED");
+
+    if (existing?.secret_ref && existing.secret_ref !== newSecretRef) {
+      await secretProvider.deleteSecret(existing.secret_ref).catch(() => undefined);
+    }
+    newSecretRef = null;
+
     return NextResponse.json({
       success: true,
-      connection: sanitizeConnectionRecord(data),
-      message: `تم حفظ وإدراج ملف الاتصال (${connectionName}) بنجاح! 💾`,
+      connection: sanitizeConnectionRecord(saved),
+      message: "تم حفظ الاتصال مشفراً. سيظل متاحاً بالمعرف المحفوظ دون إعادة إدخال كلمة المرور.",
     });
-  } catch (err: any) {
-    return NextResponse.json(
-      { success: false, error: `خطأ غير متوقع: ${err.message}` },
-      { status: 500 }
-    );
+  } catch (error: any) {
+    if (newSecretRef) {
+      await getConnectionSecretProvider().deleteSecret(newSecretRef).catch(() => undefined);
+    }
+    const message =
+      error?.message === "ZOON_SECRET_PROVIDER_NOT_CONFIGURED" ||
+      error?.message === "ZOON_LOCAL_SECRET_ENCRYPTION_KEY_REQUIRED" ||
+      error?.message === "LOCAL_SECRET_PROVIDER_FORBIDDEN_IN_PRODUCTION"
+        ? "مخزن الأسرار المحلي غير مهيأ أو غير مسموح في هذه البيئة."
+        : "تعذر حفظ الاتصال بأمان. لم يتم تخزين كلمة المرور كنص صريح.";
+    return NextResponse.json({ success: false, error: message }, { status: 500 });
   }
 }
 
-// ── DELETE: حذف اتصال محفوظ ─────────────────────────────────────────────
-
 export async function DELETE(req: NextRequest) {
+  const auth = await authorizeDatabaseAdmin(req);
+  if (!auth.ok) return authorizationError(auth.status, auth.code);
+
   try {
     const { searchParams } = new URL(req.url);
-    const connectionId = searchParams.get('connectionId');
-
+    const connectionId = searchParams.get("connectionId");
     if (!connectionId) {
-      return NextResponse.json({ success: false, error: 'معرف الاتصال مطلوب' }, { status: 400 });
+      return NextResponse.json({ success: false, error: "معرف الاتصال مطلوب." }, { status: 400 });
     }
 
-    const { error } = await (supabaseServiceRole as any)
-      .from('zoon_database_connections')
+    const admin = getSupabaseAdmin();
+    const { data: existing, error: lookupError } = await admin
+      .from("zoon_database_connections")
+      .select("connection_id, is_system, secret_ref")
+      .eq("connection_id", connectionId)
+      .maybeSingle();
+
+    if (lookupError) throw new Error("SAVED_CONNECTION_LOOKUP_FAILED");
+    if (!existing) return NextResponse.json({ success: true, deleted: false });
+    if (existing.is_system) {
+      return NextResponse.json(
+        { success: false, error: "لا يمكن حذف اتصال نظام أساسي.", code: "SYSTEM_CONNECTION_IMMUTABLE" },
+        { status: 403 }
+      );
+    }
+
+    const { error: deleteError } = await admin
+      .from("zoon_database_connections")
       .delete()
-      .eq('connection_id', connectionId);
+      .eq("connection_id", connectionId);
+    if (deleteError) throw new Error("SAVED_CONNECTION_DELETE_FAILED");
 
-    if (error) {
-      return NextResponse.json({ success: false, error: error.message }, { status: 500 });
+    if (existing.secret_ref) {
+      await getConnectionSecretProvider().deleteSecret(existing.secret_ref);
     }
 
-    return NextResponse.json({
-      success: true,
-      message: `تم حذف ملف الاتصال (${connectionId}) بنجاح`,
-    });
-  } catch (err: any) {
-    return NextResponse.json({ success: false, error: err.message }, { status: 500 });
+    return NextResponse.json({ success: true, deleted: true });
+  } catch {
+    return NextResponse.json(
+      { success: false, error: "تعذر حذف ملف الاتصال المحفوظ." },
+      { status: 500 }
+    );
   }
 }
