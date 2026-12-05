@@ -1,5 +1,6 @@
 import "server-only";
 
+import { createPublicKey } from "node:crypto";
 import { CryptoProvider } from "@/core/security/crypto-provider-contract";
 import {
   ArtifactCertificationEnvelopeV1,
@@ -8,6 +9,15 @@ import {
   createArtifactCertificationStatementV1,
   serializeArtifactCertificationStatementV1,
 } from "./artifact-certification-v1-contract";
+
+async function fingerprintPublicKey(cryptoProvider: CryptoProvider, publicKeyPem: string): Promise<string | null> {
+  try {
+    const der = createPublicKey(publicKeyPem).export({ type: "spki", format: "der" });
+    return await cryptoProvider.sha256(new Uint8Array(der));
+  } catch {
+    return null;
+  }
+}
 
 function assertAnchorMatchesDescriptor(
   anchor: Awaited<ReturnType<ArtifactTrustAnchorResolver["assertSigningKeyAuthorized"]>>,
@@ -135,11 +145,15 @@ export class ArtifactCertificationServiceV1 {
       anchor.algorithm !== "ED25519_BASE64" ||
       anchor.purpose !== "artifact-signing" ||
       anchor.status !== "ACTIVE" ||
+      anchor.environment !== this.cryptoProvider.environment ||
       !anchor.publicKeyPem ||
       !/^[a-f0-9]{64}$/.test(anchor.publicKeyFingerprint)
     ) {
       return false;
     }
+
+    const actualFingerprint = await fingerprintPublicKey(this.cryptoProvider, anchor.publicKeyPem);
+    if (!actualFingerprint || actualFingerprint !== anchor.publicKeyFingerprint) return false;
 
     return this.cryptoProvider.verify(
       envelope.signature,
