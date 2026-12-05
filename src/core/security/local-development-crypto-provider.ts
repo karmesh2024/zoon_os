@@ -15,7 +15,7 @@ import {
 } from "node:crypto";
 import { promises as fs } from "node:fs";
 import { homedir } from "node:os";
-import { dirname, join } from "node:path";
+import { join } from "node:path";
 import {
   AuthenticatedCiphertextEnvelope,
   CryptoEnvironment,
@@ -261,6 +261,9 @@ export class LocalDevelopmentCryptoProvider implements CryptoProvider {
     if (record.descriptor.environment !== this.environment) {
       return fail("CRYPTO_KEY_ENVIRONMENT_MISMATCH");
     }
+    // Authenticate the descriptor as AAD before exposing its public metadata.
+    const material = await decryptKeyMaterial(record);
+    material.fill(0);
     return record.descriptor;
   }
 
