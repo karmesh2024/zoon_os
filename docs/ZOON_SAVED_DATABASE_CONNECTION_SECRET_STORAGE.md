@@ -46,7 +46,7 @@ The connection label, engine, host, port, database name, username, SSL mode, pro
 
 ## Existing legacy records
 
-The resolver contains a server-only one-time migration path for legacy rows that still have `custom_dsn`: when the local provider is configured, it encrypts the value, writes `secret_ref`, and clears `custom_dsn`. The raw value is never returned to the browser. If the provider/key is not configured, resolution fails closed; the application does not fall back to using a plaintext legacy DSN.
+The resolver contains a server-only one-time migration path for legacy custom connection rows that still have `custom_dsn`: when the local provider is configured, it encrypts the value, writes `secret_ref`, and clears `custom_dsn`. The two system profiles `supabase_primary` and `neon_test_db` are treated differently because their old values were committed to Git history: those legacy DSNs are cleared, never re-encrypted or reused, and the profile requires rotated credentials from the named server environment variables. The raw value is never returned to the browser. If the provider/key is not configured, resolution fails closed; the application does not fall back to using a plaintext legacy DSN.
 
 The old committed Supabase and Neon credentials must still be rotated. Removing them from the latest file does not remove them from Git history. The new code does not reuse those exposed values.
 
