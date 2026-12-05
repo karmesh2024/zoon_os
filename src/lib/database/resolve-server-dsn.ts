@@ -1,15 +1,9 @@
-/**
- * Zoon OS — Server-Only Database Connection Resolver & Sanitizer
- *
- * Security mandate:
- * - DSN connection strings and credentials MUST remain server-side only.
- * - Client responses receive safe metadata (sanitizeConnectionRecord) with ZERO credentials/DSNs.
- * - Server endpoints (catalog, connectors/test) resolve stored DSNs by connectionId on the server.
- *
- * File Path: src/lib/database/resolve-server-dsn.ts
- */
+import "server-only";
 
-import { supabaseServiceRole } from '@/lib/supabase';
+import { getSupabaseAdmin } from "@/lib/supabase/zoon-admin";
+import {
+  getConnectionSecretProvider,
+} from "@/lib/database/connection-secret-provider";
 
 export interface SafeConnectionMetadata {
   connection_id: string;
@@ -23,6 +17,7 @@ export interface SafeConnectionMetadata {
   is_system?: boolean;
   scope?: string;
   has_credentials: boolean;
+  needs_secret_migration?: boolean;
   project_id?: string;
   organization_id?: string;
   allowed_tenant_scopes?: string[];
@@ -30,86 +25,114 @@ export interface SafeConnectionMetadata {
   updated_at?: string;
 }
 
-/**
- * Strips DSN strings, passwords, and any embedded credentials from connection records
- * before sending JSON metadata to browser clients.
- */
-export function sanitizeConnectionRecord(conn: Record<string, any>): SafeConnectionMetadata {
+export function sanitizeConnectionRecord(
+  conn: Record<string, any>
+): SafeConnectionMetadata {
   const {
     custom_dsn,
+    secret_ref,
     password,
     dsn,
     connection_string,
     ...rest
   } = conn || {};
 
-  const safeHost = typeof rest.host === 'string' && !rest.host.includes('://')
-    ? rest.host
-    : '';
-
-  const safeUser = typeof rest.username === 'string' && !rest.username.includes(':') && !rest.username.includes('@')
-    ? rest.username
-    : '';
+  const safeHost =
+    typeof rest.host === "string" && !rest.host.includes("://")
+      ? rest.host
+      : "";
+  const safeUser =
+    typeof rest.username === "string" &&
+    !rest.username.includes(":") &&
+    !rest.username.includes("@")
+      ? rest.username
+      : "";
 
   return {
     ...rest,
-    connection_id: String(rest.connection_id || ''),
-    connection_name: String(rest.connection_name || ''),
-    db_engine: String(rest.db_engine || 'postgresql'),
+    connection_id: String(rest.connection_id || ""),
+    connection_name: String(rest.connection_name || ""),
+    db_engine: String(rest.db_engine || "postgresql"),
     host: safeHost,
-    port: String(rest.port || ''),
-    db_name: String(rest.db_name || ''),
+    port: String(rest.port || ""),
+    db_name: String(rest.db_name || ""),
     username: safeUser,
-    ssl_mode: String(rest.ssl_mode || 'require'),
-    has_credentials: Boolean(custom_dsn || dsn || connection_string || password),
+    ssl_mode: String(rest.ssl_mode || "require"),
+    has_credentials: Boolean(secret_ref || custom_dsn || dsn || connection_string || password),
+    needs_secret_migration: Boolean(custom_dsn && !secret_ref),
   };
 }
 
-function isNonEmptyExplicitUrl(url?: string | null): url is string {
-  if (!url || typeof url !== 'string') return false;
-  const trimmed = url.trim();
-  if (trimmed.length <= 5) return false;
-  if (trimmed.includes('••••') || trimmed.includes('****')) return false;
-  return true;
+function isNonEmptyDsn(value: unknown): value is string {
+  return (
+    typeof value === "string" &&
+    value.trim().length > 5 &&
+    !value.includes("••••") &&
+    !value.includes("****")
+  );
+}
+
+async function resolveSavedConnectionSecret(
+  connectionId: string
+): Promise<string | null> {
+  const admin = getSupabaseAdmin();
+  const { data, error } = await admin
+    .from("zoon_database_connections")
+    .select("secret_ref, custom_dsn")
+    .eq("connection_id", connectionId)
+    .maybeSingle();
+
+  if (error) {
+    // Missing/unmigrated table: system profiles may still use explicit env config.
+    return null;
+  }
+  if (!data) return null;
+
+  const provider = getConnectionSecretProvider();
+  if (data.secret_ref) {
+    return provider.retrieveSecret(data.secret_ref);
+  }
+
+  // One-time server-side migration of legacy plaintext DSNs.
+  // The value is never returned to a client or written to logs.
+  if (isNonEmptyDsn(data.custom_dsn)) {
+    const secretRef = await provider.storeSecret(data.custom_dsn);
+    const { error: updateError } = await admin
+      .from("zoon_database_connections")
+      .update({ secret_ref: secretRef, custom_dsn: null })
+      .eq("connection_id", connectionId)
+      .is("secret_ref", null);
+
+    if (updateError) {
+      await provider.deleteSecret(secretRef).catch(() => undefined);
+      throw new Error("LEGACY_CONNECTION_SECRET_MIGRATION_FAILED");
+    }
+    return data.custom_dsn;
+  }
+
+  return null;
 }
 
 /**
- * Resolves the database DSN strictly on the server.
- * Precedence:
- *  1. Explicit customUrl passed for ad-hoc sandbox test (when non-empty & non-masked)
- *  2. Stored `custom_dsn` in `zoon_database_connections` for `connectionId`
- *  3. Server environment variables mapped by `connectionId`
+ * Resolve a saved connection by opaque connection ID only.
+ * No caller-supplied DSN is accepted by this resolver.
  */
 export async function resolveServerDsn(params: {
   connectionId?: string | null;
-  customUrl?: string | null;
 }): Promise<string | null> {
-  const { connectionId = 'supabase_primary', customUrl } = params;
+  const connectionId = params.connectionId || "supabase_primary";
 
-  if (isNonEmptyExplicitUrl(customUrl)) {
-    return customUrl.trim();
+  const savedSecret = await resolveSavedConnectionSecret(connectionId);
+  if (savedSecret) return savedSecret;
+
+  // System profiles may use explicitly named server environment variables.
+  // Do not fall back to generic DATABASE_URL: it can silently cross environments.
+  if (connectionId === "neon_test_db") {
+    return process.env.NEON_TEST_DATABASE_URL || process.env.NEON_DATABASE_URL || null;
+  }
+  if (connectionId === "supabase_primary") {
+    return process.env.ZOON_SUPABASE_DATABASE_URL || null;
   }
 
-  // Attempt DB lookup for saved custom connections on the server
-  if (connectionId && supabaseServiceRole) {
-    try {
-      const { data } = await (supabaseServiceRole as any)
-        .from('zoon_database_connections')
-        .select('custom_dsn')
-        .eq('connection_id', connectionId)
-        .maybeSingle();
-
-      if (isNonEmptyExplicitUrl(data?.custom_dsn)) {
-        return data.custom_dsn.trim();
-      }
-    } catch {
-      // Fall through to env variables
-    }
-  }
-
-  if (connectionId === 'neon_test_db') {
-    return process.env.NEON_DATABASE_URL || process.env.DATABASE_URL || null;
-  }
-
-  return process.env.DIRECT_URL || process.env.SUPABASE_DATABASE_URL || process.env.DATABASE_URL || null;
+  return null;
 }
