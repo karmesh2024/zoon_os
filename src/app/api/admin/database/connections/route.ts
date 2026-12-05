@@ -93,7 +93,7 @@ export async function GET(req: NextRequest) {
       ...sanitizeConnectionRecord(connection),
       has_credentials: Boolean(
         connection.secret_ref ||
-        connection.custom_dsn ||
+        (!["supabase_primary", "neon_test_db"].includes(connection.connection_id) && connection.custom_dsn) ||
         (connection.connection_id === "supabase_primary" && process.env.ZOON_SUPABASE_DATABASE_URL) ||
         (connection.connection_id === "neon_test_db" && (process.env.NEON_TEST_DATABASE_URL || process.env.NEON_DATABASE_URL))
       ),
