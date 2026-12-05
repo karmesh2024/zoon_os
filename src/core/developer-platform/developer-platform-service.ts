@@ -24,8 +24,6 @@ import {
 import { DeveloperEntitlementGate } from './developer-entitlement-gate';
 import { computeSHA256, generateSecureUUID, signArtifactDeveloperMode } from '../security/browser-crypto-adapter';
 import { SovereignProductLifecycleContract, SovereignProductRecord } from '../mother-core/sovereign-product-lifecycle-contract';
-import { ZoonMasterLifecycleEngine } from '../mother-core/zoon-master-lifecycle-engine';
-import { RealCryptoEngine } from '../security/real-crypto-engine';
 
 
 export interface AgentDraft {
@@ -466,7 +464,7 @@ tools:
 
     // Real Ed25519 signature via BrowserCryptoAdapter
     const keyId = `dev_key_${this.developerId}`;
-    const { signatureHex, algorithm } = await signArtifactDeveloperMode(contentData, keyId);
+    const { signatureHex } = await signArtifactDeveloperMode(contentData, keyId);
 
     const pkgArtifact: ExportedPackageArtifact = {
       package_id: pkgId,
