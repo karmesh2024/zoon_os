@@ -1,12 +1,15 @@
-﻿// @ts-nocheck
-import { NextRequest, NextResponse } from 'next/server';
-export const dynamic = 'force-dynamic';
+import { NextResponse } from 'next/server';
 
-export async function POST(req: NextRequest) {
-    try {
-        const { functionId, payload } = await req.json();
-        return NextResponse.json({ success: true, result: `Executed ${functionId} with payload`, data: payload });
-    } catch (error: any) {
-        return NextResponse.json({ error: error.message }, { status: 500 });
-    }
-}
+// Temporary fail-closed containment pending canonical Zoon identity,
+// tenant ownership, and operation-specific authorization.
+const unavailable = () => NextResponse.json(
+  {
+    success: false,
+    error: 'ZOON_CANONICAL_AUTHORITY_REQUIRED',
+    message: 'This legacy mock execution endpoint is disabled; real function execution requires the canonical execution authority.',
+  },
+  { status: 503 }
+);
+
+export const dynamic = 'force-dynamic';
+export async function POST() { return unavailable(); }
