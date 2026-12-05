@@ -203,6 +203,15 @@ export class ArtifactLifecycleGovernanceEngine {
       return { success: true, record: { ...record } };
     }
 
+    // Legacy lifecycle signatures are not Mother Core V1 certifications.
+    // No local/caller-supplied key may promote an artifact to SIGNED/PUBLISHED.
+    if (targetState === 'SIGNED' || targetState === 'PUBLISHED') {
+      return {
+        success: false,
+        error: 'V1_CERTIFICATION_REQUIRED: Artifact lifecycle signing and publication require the server-side V1 certification service and pinned trust bundle.',
+      };
+    }
+
     // Evaluate State Transitions Matrix & Caller Authority
     switch (currentState) {
       case 'DRAFT':
