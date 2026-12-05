@@ -31,7 +31,7 @@ export interface CryptoKeyDescriptor {
 }
 
 export interface CryptoSignatureEnvelope {
-  algorithm: "ECDSA_P256_SHA256_DER_BASE64";
+  algorithm: "ED25519_BASE64";
   keyRefId: string;
   signatureBase64: string;
   signedAt: string;
