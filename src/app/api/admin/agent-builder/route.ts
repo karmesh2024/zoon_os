@@ -12,13 +12,32 @@ import { NextRequest, NextResponse } from 'next/server';
 import { generateSovereignText } from '@/core/ai/model-provider';
 import { validateAndSaveAgent, AGENT_ROLES } from '@/core/ai-builder/schema-validator';
 import { enforceAgentGeneration, validateFormBeforeGeneration } from '@/core/ai-builder/enforcement';
-import { supabaseServiceRole } from '@/lib/supabase';
+import { getSupabaseAdmin } from '@/lib/supabase/zoon-admin';
+import { resolveTrustedActorScope } from '@/domains/developer-platform/trusted-actor-context';
 import { resolveAllowedTenantScopes } from '@/domains/developer-platform/project-ownership-governance';
 
 export async function POST(req: NextRequest) {
   try {
     const body = await req.json();
     const { prompt, mode = 'create', form } = body;
+
+    const headerProj = req.headers.get('x-project-id');
+    const headerOrg = req.headers.get('x-organization-id');
+    const requestedProjectId = body.project_id || form?.projectId || (headerProj ? decodeURIComponent(headerProj) : undefined);
+    const requestedOrganizationId = body.organization_id || form?.organizationId || (headerOrg ? decodeURIComponent(headerOrg) : undefined);
+    const actorResult = await resolveTrustedActorScope(req, {
+      requestedProjectId,
+      requestedOrganizationId,
+      operationType: 'MUTATION',
+    });
+    if (!actorResult.success) {
+      return NextResponse.json(
+        { success: false, error: actorResult.message, code: actorResult.code },
+        { status: actorResult.status }
+      );
+    }
+    const projectId = actorResult.scope.projectId;
+    const organizationId = actorResult.scope.organizationId;
 
     if (!prompt || typeof prompt !== 'string' || prompt.trim().length < 5) {
       return NextResponse.json(
@@ -174,14 +193,9 @@ export async function POST(req: NextRequest) {
     }
 
     // 🔒 فحص سياق ملكية المشروع وحظر النطاق المفتوح ['*'] (Project Ownership Scoping)
-    const headerProj = req.headers.get('x-project-id');
-    const headerOrg = req.headers.get('x-organization-id');
-    const projectId = body.project_id || form?.projectId || (headerProj ? decodeURIComponent(headerProj) : null);
-    const organizationId = body.organization_id || form?.organizationId || (headerOrg ? decodeURIComponent(headerOrg) : null);
-
     if (projectId && finalConfig.agent_key) {
       // التحقق من تعارض الملكية إذا كان الوكيل موجوداً مسبقاً
-      const { data: existing } = await (supabaseServiceRole as any)
+      const { data: existing } = await (getSupabaseAdmin() as any)
         .from('zoon_agents')
         .select('id, agent_key, project_id, organization_id, is_system')
         .eq('agent_key', finalConfig.agent_key)
