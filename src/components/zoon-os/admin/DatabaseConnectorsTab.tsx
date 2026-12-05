@@ -44,8 +44,10 @@ export interface SavedDbConnection {
   port: string;
   db_name: string;
   username: string;
-  custom_dsn: string;
   ssl_mode: string;
+  has_credentials?: boolean;
+  is_system?: boolean;
+  needs_secret_migration?: boolean;
 }
 
 export function DatabaseConnectorsTab() {
@@ -163,12 +165,11 @@ export function DatabaseConnectorsTab() {
   // جلب الكتالوج
   const fetchCatalog = async (
     targetConnId = selectedConnectionId,
-    targetDsn = dbForm.customDsn,
     targetName = dbForm.connectionName
   ) => {
     setLoading(true);
     try {
-      const url = `/api/admin/database/catalog?connectionId=${encodeURIComponent(targetConnId)}&customUrl=${encodeURIComponent(targetDsn)}&connectionName=${encodeURIComponent(targetName)}`;
+      const url = `/api/admin/database/catalog?connectionId=${encodeURIComponent(targetConnId)}&connectionName=${encodeURIComponent(targetName)}`;
       const res = await fetch(url);
       const data = await res.json();
       if (!res.ok || !data.success) throw new Error(data.error || 'فشل جلب الكتالوج');
@@ -206,7 +207,7 @@ export function DatabaseConnectorsTab() {
       customDsn: '',
     });
     toast.success('تم تحميل التكوين الافتراضي لقاعدة بيانات Supabase PostgreSQL الحالية بنجاح! 🟢');
-    fetchCatalog('supabase_primary', '', supabaseName);
+    fetchCatalog('supabase_primary', supabaseName);
   };
 
   // اختيار وتبديل ملف اتصال محفوظ (Quick Switcher)
@@ -224,7 +225,11 @@ export function DatabaseConnectorsTab() {
       customDsn: '',
     });
 
-    const hasServerCreds = (conn as any).has_credentials === true || Boolean(conn.custom_dsn);
+    const hasServerCreds = conn.has_credentials === true;
+    if (!hasServerCreds && conn.is_system) {
+      toast.error('بيانات هذا الاتصال الأساسي يجب أن تُضبط في إعدادات الخادم، وليس من المتصفح.');
+      return;
+    }
     if (!hasServerCreds) {
       setAuthTargetProfile(conn);
       setPromptUsername(conn.username || '');
@@ -232,39 +237,49 @@ export function DatabaseConnectorsTab() {
       setShowAuthModal(true);
     } else {
       toast.success(`تم التبديل بنجاح إلى ملف الاتصال: (${conn.connection_name}) ⚡`);
-      fetchCatalog(conn.connection_id, '', conn.connection_name);
+      fetchCatalog(conn.connection_id, conn.connection_name);
     }
   };
 
-  // حفظ ملف الاتصال الحالي في Supabase DB
+  // حفظ سر الاتصال في الخادم ثم حفظ ملفه الوصفي باستخدام معرف ثابت.
+  const persistConnectionProfile = async (connectionId: string, connectionName: string, dsn: string) => {
+    const res = await fetch('/api/admin/database/connections', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        connectionId,
+        connectionName,
+        dbEngine: 'postgresql',
+        host: dbForm.host,
+        port: dbForm.port,
+        dbName: dbForm.dbName,
+        username: dbForm.username,
+        customDsn: dsn,
+        sslMode: dbForm.sslMode === 'require' ? 'require' : 'require',
+      }),
+    });
+    const data = await res.json();
+    if (!res.ok || !data.success) throw new Error(data.error || 'فشل حفظ الاتصال المشفر');
+    return data.connection;
+  };
+
+  // حفظ ملف الاتصال؛ كلمة المرور لا تبقى في حالة الواجهة بعد نجاح الحفظ.
   const handleSaveConnection = async () => {
     if (!dbForm.connectionName || !dbForm.customDsn) {
-      toast.error('يرجى كتابة اسم الاتصال ورابط DSN المباشر قبل الحفظ');
+      toast.error('يرجى كتابة اسم الاتصال ورابط DSN قبل الحفظ');
       return;
     }
     setSavingConnection(true);
     try {
-      const generatedId = dbForm.connectionName.toLowerCase().replace(/[^a-z0-9]/g, '_').slice(0, 30);
-      const res = await fetch('/api/admin/database/connections', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          connectionId: generatedId,
-          connectionName: dbForm.connectionName,
-          dbEngine: dbForm.dbEngine,
-          host: dbForm.host,
-          port: dbForm.port,
-          dbName: dbForm.dbName,
-          username: dbForm.username,
-          customDsn: dbForm.customDsn,
-          sslMode: dbForm.sslMode,
-        }),
-      });
-
-      const data = await res.json();
-      if (!res.ok || !data.success) throw new Error(data.error || 'فشل حفظ الاتصال');
-      toast.success(data.message || 'تم حفظ ملف الاتصال في المنظومة بنجاح! 💾');
-      fetchSavedConnections();
+      const generatedId = selectedConnectionId !== 'supabase_primary' && selectedConnectionId !== 'neon_test_db'
+        ? selectedConnectionId
+        : dbForm.connectionName.toLowerCase().replace(/[^a-z0-9]/g, '_').slice(0, 30);
+      await persistConnectionProfile(generatedId, dbForm.connectionName, dbForm.customDsn);
+      setSelectedConnectionId(generatedId);
+      setDbForm(prev => ({ ...prev, customDsn: '', password: '' }));
+      toast.success('تم حفظ الاتصال مشفراً. لن تحتاج لإدخال كلمة المرور في كل مرة.');
+      await fetchSavedConnections();
+      fetchCatalog(generatedId, dbForm.connectionName);
     } catch (err: any) {
       toast.error(err.message || 'حدث خطأ أثناء حفظ الاتصال');
     } finally {
@@ -272,37 +287,34 @@ export function DatabaseConnectorsTab() {
     }
   };
 
-  // تطبيق بيانات الدخول من مودال المصادقة
-  const handleApplyAuthPassword = () => {
-    if (!authTargetProfile) return;
-    let newDsn = authTargetProfile.custom_dsn;
-    if (promptUsername && promptPassword) {
-      // إحلال أو تركيبة الـ DSN باليوزر والنيم
-      newDsn = `postgresql://${encodeURIComponent(promptUsername)}:${encodeURIComponent(promptPassword)}@${authTargetProfile.host}:${authTargetProfile.port || '5432'}/${authTargetProfile.db_name}?sslmode=require`;
+  // حفظ بيانات الاعتماد مرة واحدة في مخزن الأسرار ثم اختبار الاتصال بالمعرف فقط.
+  const handleApplyAuthPassword = async () => {
+    if (!authTargetProfile || !promptUsername || !promptPassword) return;
+    try {
+      const port = authTargetProfile.port || '5432';
+      const database = encodeURIComponent(authTargetProfile.db_name || 'postgres');
+      const newDsn = `postgresql://${encodeURIComponent(promptUsername)}:${encodeURIComponent(promptPassword)}@${authTargetProfile.host}:${port}/${database}?sslmode=require`;
+      await persistConnectionProfile(authTargetProfile.connection_id, authTargetProfile.connection_name, newDsn);
+      setDbForm(prev => ({ ...prev, username: promptUsername, password: '', customDsn: '' }));
+      setPromptPassword('');
+      setShowAuthModal(false);
+      toast.success('تم حفظ بيانات الاعتماد مشفرة؛ لن تحتاج لإدخالها مجدداً.');
+      await fetchSavedConnections();
+      handleTestConnectionWithParams(authTargetProfile.connection_id, authTargetProfile.connection_name);
+    } catch (err: any) {
+      toast.error(err.message || 'تعذر حفظ بيانات الاعتماد بأمان');
     }
-    setDbForm(prev => ({
-      ...prev,
-      username: promptUsername || prev.username,
-      password: promptPassword || prev.password,
-      customDsn: newDsn,
-    }));
-    setShowAuthModal(false);
-    toast.success('تم تحديث بيانات الاعتماد وحفظها مؤقتاً للجلسة الحالية! 🔒');
-    handleTestConnectionWithParams(authTargetProfile.connection_id, newDsn, authTargetProfile.connection_name);
   };
 
-  // اختبار الاتصال مع بارامترات مخصصة
-  const handleTestConnectionWithParams = async (connId: string, dsnUrl: string, connName: string) => {
+  // اختبار الاتصال لا يقبل DSN من المتصفح؛ يرسل معرف الاتصال المحفوظ فقط.
+  const handleTestConnectionWithParams = async (connId: string, connName: string) => {
     setTesting(true);
     setTestResult(null);
     try {
       const res = await fetch('/api/admin/database/connectors/test', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          connectionId: connId,
-          customUrl: dsnUrl,
-        }),
+        body: JSON.stringify({ connectionId: connId }),
       });
       const data = await res.json();
       if (!res.ok || !data.success) throw new Error(data.error || 'فشل الاتصال');
@@ -321,21 +333,16 @@ export function DatabaseConnectorsTab() {
           isMetadataCustomized: false,
         }));
         setCatalog(mappedCatalog);
-
         const totalTables = mappedCatalog.length;
         const populatedTables = mappedCatalog.filter(t => t.hasData).length;
-        const emptyTables = totalTables - populatedTables;
-        const totalRowsApprox = mappedCatalog.reduce((sum, t) => sum + t.rowCount, 0);
-
         setStats({
           totalTables,
           populatedTables,
-          emptyTables,
-          totalRowsApprox,
+          emptyTables: totalTables - populatedTables,
+          totalRowsApprox: mappedCatalog.reduce((sum, t) => sum + t.rowCount, 0),
           categoriesCount: {},
         });
       }
-
       toast.success(data.message || 'تم فحص الاتصال واكتشاف الجداول بنجاح! 🟢');
     } catch (err: any) {
       toast.error(err.message || 'فشل فحص الاتصال');
@@ -344,9 +351,23 @@ export function DatabaseConnectorsTab() {
     }
   };
 
-  // اختبار الاتصال العادي
-  const handleTestConnection = () => {
-    handleTestConnectionWithParams(selectedConnectionId, dbForm.customDsn, dbForm.connectionName);
+  // إذا كان الاتصال جديداً، نحفظه أولاً ثم نختبره باستخدام معرفه.
+  const handleTestConnection = async () => {
+    try {
+      let connectionId = selectedConnectionId;
+      if (dbForm.customDsn.trim()) {
+        connectionId = selectedConnectionId !== 'supabase_primary' && selectedConnectionId !== 'neon_test_db'
+          ? selectedConnectionId
+          : dbForm.connectionName.toLowerCase().replace(/[^a-z0-9]/g, '_').slice(0, 30);
+        await persistConnectionProfile(connectionId, dbForm.connectionName, dbForm.customDsn);
+        setSelectedConnectionId(connectionId);
+        setDbForm(prev => ({ ...prev, customDsn: '', password: '' }));
+        await fetchSavedConnections();
+      }
+      await handleTestConnectionWithParams(connectionId, dbForm.connectionName);
+    } catch (err: any) {
+      toast.error(err.message || 'تعذر حفظ الاتصال قبل الاختبار');
+    }
   };
 
   // تصفية الجداول
@@ -1129,7 +1150,6 @@ export function DatabaseConnectorsTab() {
         onClose={() => setIsCatalogModalOpen(false)}
         connectionId={selectedConnectionId}
         connectionName={dbForm.connectionName}
-        customUrl={dbForm.customDsn}
       />
     </div>
   );
