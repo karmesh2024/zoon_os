@@ -74,12 +74,12 @@ describe('Phase K — Sovereign Product Lifecycle & Constitutional E2E Certifica
   // ============================================================================
   // K2: CRYPTOGRAPHIC ARTIFACT BOUNDARY (SHA256 & Ed25519)
   // ============================================================================
-  describe('K2 — Cryptographic SHA256 & Ed25519 Artifact Boundary', () => {
-    test('K2.1: Generates real SHA256 hash and Ed25519 signature on package export', async () => {
+  describe('K2 — Cryptographic artifact export containment', () => {
+    test('K2.1: browser/local export cannot issue a developer or Mother Core signature', async () => {
       DeveloperPlatformService.saveAgent({
         agent_id: 'ag-crypto-export',
         name: 'وكيل التشفير والسيادة',
-        description: 'وكيل اختبار التوقيع الرقمي المحصول',
+        description: 'وكيل اختبار التوقيع الرقمي',
         model_id: 'zoon.auto',
         system_prompt: 'أنت وكيل تشفير سيادي...',
         skills: ['sk-crypto'],
@@ -87,20 +87,16 @@ describe('Phase K — Sovereign Product Lifecycle & Constitutional E2E Certifica
         temperature: 0.1,
       });
 
-      const pkg = await DeveloperPlatformService.exportAgentPackage({
-        agentId: 'ag-crypto-export',
-        packageName: 'package-crypto-sec',
-        version: '1.0.0',
-      });
-
-      expect(pkg.package_id).toBeDefined();
-      expect(pkg.sha256_hash).toHaveLength(64); // Valid SHA256 hex string length
-      expect(pkg.ed25519_signature).toBeDefined();
-      expect(pkg.manifest_json).toContain('package-crypto-sec');
-      expect(pkg.agent_definition_yml).toContain('وكيل التشفير والسيادة');
+      await expect(
+        DeveloperPlatformService.exportAgentPackage({
+          agentId: 'ag-crypto-export',
+          packageName: 'package-crypto-sec',
+          version: '1.0.0',
+        })
+      ).rejects.toThrow('SERVER_SIDE_ARTIFACT_CERTIFICATION_REQUIRED');
     });
 
-    test('K2.2: Enforces SemVer version immutability when exporting signed artifact', async () => {
+    test('K2.2: version immutability is not bypassed by uncertified local export', async () => {
       DeveloperPlatformService.saveAgent({
         agent_id: 'ag-version-test',
         name: 'وكيل النسخ الثابتة',
@@ -112,20 +108,13 @@ describe('Phase K — Sovereign Product Lifecycle & Constitutional E2E Certifica
         temperature: 0.2,
       });
 
-      await DeveloperPlatformService.exportAgentPackage({
-        agentId: 'ag-version-test',
-        packageName: 'pkg-version-locked',
-        version: '1.0.0',
-      });
-
-      // Attempting to export the exact same version '1.0.0' again must throw version immutability error
       await expect(
         DeveloperPlatformService.exportAgentPackage({
           agentId: 'ag-version-test',
           packageName: 'pkg-version-locked',
           version: '1.0.0',
         })
-      ).rejects.toThrow('Version Immutability Violation');
+      ).rejects.toThrow('SERVER_SIDE_ARTIFACT_CERTIFICATION_REQUIRED');
     });
   });
 
@@ -133,81 +122,31 @@ describe('Phase K — Sovereign Product Lifecycle & Constitutional E2E Certifica
   // K3-K5: MOTHER CORE PUBLICATION CONTAINMENT
   // ============================================================================
   describe('K3-K5 — Mother Core publication requires V1 certification', () => {
-    test('exported browser-signed packages cannot be published as sovereign products', async () => {
-      DeveloperPlatformService.saveAgent({
-        agent_id: 'ag-mother-core-reg',
-        name: 'وكيل النشر السيادي المركزية',
-        description: 'ربط الحزمة بالمركزي',
-        model_id: 'zoon.auto',
-        system_prompt: 'أنت وكيل النشر المركزية...',
-        skills: ['sk-audit'],
-        tools: ['tool-register'],
-        temperature: 0.2,
-      });
-
-      const pkg = await DeveloperPlatformService.exportAgentPackage({
-        agentId: 'ag-mother-core-reg',
-        packageName: 'pkg-mother-core-sovereign',
-        version: '1.0.0',
-      });
-
-      expect(() =>
-        DeveloperPlatformService.publishPackageToMotherCore(pkg.package_id)
-      ).toThrow('MOTHER_CORE_V1_ARTIFACT_CERTIFICATION_REQUIRED');
-
-      expect(
-        SovereignProductLifecycleContract.getProduct('ag-mother-core-reg')
-      ).toBeUndefined();
-    });
-
-    test('dual-approval cannot turn an uncertified local package into a runtime product', async () => {
-      DeveloperPlatformService.saveAgent({
-        agent_id: 'ag-dual-approval',
-        name: 'وكيل المشتريات المزدوج التوثيق',
-        description: 'اختبار الاعتماد التجاري والأمني',
-        model_id: 'zoon.auto',
-        system_prompt: 'أنت وكيل المشتريات المعتمد...',
-        skills: ['sk-po-create'],
-        tools: ['tool-sap-connect'],
-        temperature: 0.2,
-      });
-
-      const pkg = await DeveloperPlatformService.exportAgentPackage({
-        agentId: 'ag-dual-approval',
-        packageName: 'pkg-dual-approved',
-        version: '1.0.0',
-      });
-
-      expect(() =>
-        DeveloperPlatformService.publishPackageToMotherCore(pkg.package_id)
-      ).toThrow('MOTHER_CORE_V1_ARTIFACT_CERTIFICATION_REQUIRED');
-    });
-
     test.each([
-      'MODE_A_DEVELOPER_SUSPENSION',
-      'MODE_B_PRODUCT_ENTITLEMENT_REVOKED',
-      'MODE_C_SECURITY_EMERGENCY_REVOCATION',
-    ])('revocation modes cannot be applied to an unpublished uncertified package (%s)', async () => {
+      ['ag-mother-core-reg', 'pkg-mother-core-sovereign'],
+      ['ag-dual-approval', 'pkg-dual-approved'],
+      ['ag-revocation-target', 'pkg-revocation-demo'],
+    ])('local package export cannot reach product registration or runtime (%s)', async (agentId, packageName) => {
       DeveloperPlatformService.saveAgent({
-        agent_id: 'ag-revocation-target',
-        name: 'وكيل الحظر والإلغاء الديناميكي',
-        description: 'اختبار الأنواع الثلاثة للحظر',
+        agent_id: agentId,
+        name: 'Test Agent',
+        description: 'Uncertified local artifact',
         model_id: 'zoon.auto',
-        system_prompt: 'أنت وكيل فحص الحظر...',
-        skills: ['sk-check'],
-        tools: ['tool-test'],
-        temperature: 0.1,
+        system_prompt: 'Test prompt',
+        skills: [],
+        tools: [],
+        temperature: 0.2,
       });
 
-      const pkg = await DeveloperPlatformService.exportAgentPackage({
-        agentId: 'ag-revocation-target',
-        packageName: 'pkg-revocation-demo',
-        version: '1.0.0',
-      });
+      await expect(
+        DeveloperPlatformService.exportAgentPackage({
+          agentId,
+          packageName,
+          version: '1.0.0',
+        })
+      ).rejects.toThrow('SERVER_SIDE_ARTIFACT_CERTIFICATION_REQUIRED');
 
-      expect(() =>
-        DeveloperPlatformService.publishPackageToMotherCore(pkg.package_id)
-      ).toThrow('MOTHER_CORE_V1_ARTIFACT_CERTIFICATION_REQUIRED');
+      expect(SovereignProductLifecycleContract.getProduct(agentId)).toBeNull();
     });
   });
 });
