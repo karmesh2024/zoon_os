@@ -38,13 +38,14 @@ describe("LocalDevelopmentCryptoProvider", () => {
     else process.env.ZOON_LOCAL_CRYPTO_KEY_DIR = originalEnv.keyDir;
   });
 
-  it("creates a real P-256 signing key and verifies signatures across provider instances", async () => {
+  it("creates a real Ed25519 signing key and verifies signatures across provider instances", async () => {
     const provider = new LocalDevelopmentCryptoProvider();
     const key = await provider.createSigningKey("artifact-signing");
     const message = new TextEncoder().encode("zoon artifact bytes v1");
     const signature = await provider.sign(key.keyRefId, "artifact-signing", message);
 
     expect(key.publicKeyPem).toContain("BEGIN PUBLIC KEY");
+    expect(signature.algorithm).toBe("ED25519_BASE64");
     expect(key.publicKeyFingerprint).toMatch(/^[0-9a-f]{64}$/);
     expect((key as any).privateKeyPem).toBeUndefined();
     await expect(provider.verify(signature, key.publicKeyPem!, message)).resolves.toBe(true);
