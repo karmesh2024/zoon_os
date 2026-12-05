@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 export const dynamic = 'force-dynamic';
-import { getSupabaseAdmin } from '@/lib/supabase/admin';
+import { getSupabaseAdmin } from '@/lib/supabase/zoon-admin';
 import { verifyEntityMutationAccess } from '@/domains/developer-platform/project-ownership-governance';
 import { resolveTrustedActorScope } from '@/domains/developer-platform/trusted-actor-context';
 
