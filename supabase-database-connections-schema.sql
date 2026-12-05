@@ -55,6 +55,23 @@ ALTER TABLE public.zoon_database_connections
 ALTER TABLE public.zoon_database_connections
     ALTER COLUMN custom_dsn DROP NOT NULL;
 
+DO $
+BEGIN
+    IF NOT EXISTS (
+        SELECT 1
+        FROM pg_constraint
+        WHERE conname = 'fk_zoon_db_connections_secret_ref'
+          AND conrelid = 'public.zoon_database_connections'::regclass
+    ) THEN
+        ALTER TABLE public.zoon_database_connections
+            ADD CONSTRAINT fk_zoon_db_connections_secret_ref
+            FOREIGN KEY (secret_ref)
+            REFERENCES public.zoon_connection_secrets(secret_ref)
+            ON DELETE SET NULL;
+    END IF;
+END;
+$;
+
 CREATE INDEX IF NOT EXISTS idx_zoon_db_connections_project
     ON public.zoon_database_connections(project_id);
 CREATE INDEX IF NOT EXISTS idx_zoon_db_connections_organization
