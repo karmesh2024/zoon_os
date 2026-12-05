@@ -22,8 +22,6 @@ export interface QueryResult {
 }
 
 export interface UseRealDatabaseQueryOptions {
-  /** DSN المباشر — إذا كان فارغاً يستخدم DATABASE_URL من الخادم */
-  customUrl?: string;
   /** معرف الاتصال للـ logging */
   connectionId?: string;
   /** الحد الأقصى للصفوف */
@@ -38,7 +36,7 @@ export interface UseRealDatabaseQueryOptions {
  * await runQuery('SELECT * FROM purchase_orders ORDER BY created_at DESC');
  */
 export function useRealDatabaseQuery(options: UseRealDatabaseQueryOptions = {}) {
-  const { customUrl, connectionId = 'default', limit = 100 } = options;
+  const { connectionId = 'default', limit = 100 } = options;
 
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -53,7 +51,6 @@ export function useRealDatabaseQuery(options: UseRealDatabaseQueryOptions = {}) 
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          customUrl,
           connectionId,
           sql,
           params,
@@ -76,7 +73,7 @@ export function useRealDatabaseQuery(options: UseRealDatabaseQueryOptions = {}) 
     } finally {
       setLoading(false);
     }
-  }, [customUrl, connectionId, limit]);
+  }, [connectionId, limit]);
 
   const reset = useCallback(() => {
     setData(null);
