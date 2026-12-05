@@ -23,7 +23,7 @@ export class PostgresAdapter implements IDatabaseAdapter {
     this.dsn = dsn;
     this.client = new Client({
       connectionString: dsn,
-      ssl: { rejectUnauthorized: false },
+      ssl: { rejectUnauthorized: true },
       connectionTimeoutMillis: 8000,
     });
 
@@ -152,20 +152,44 @@ export class PostgresAdapter implements IDatabaseAdapter {
   async executeReadOnly(sql: string, params?: unknown[]): Promise<Record<string, unknown>[]> {
     await this.connect();
 
-    const normalized = sql.trim().toLowerCase();
-    if (!normalized.startsWith('select')) {
-      throw new Error('READ_ONLY_VIOLATION: يتيح المنفذ استعلامات القراءة فقط (SELECT).');
+    const statement = sql
+      .replace(/\/\*[\s\S]*?\*\//g, " ")
+      .replace(/--.*$/gm, " ")
+      .trim();
+    const normalized = statement.toLowerCase();
+    const singleStatement = statement.replace(/;\s*$/, "");
+
+    if (!/^select\b/.test(normalized)) {
+      throw new Error("READ_ONLY_VIOLATION: يتيح المنفذ استعلامات SELECT فقط.");
+    }
+    if (singleStatement.includes(";")) {
+      throw new Error("READ_ONLY_VIOLATION: يمنع تنفيذ أكثر من عبارة SQL في الطلب الواحد.");
     }
 
-    const forbidden = ['drop', 'truncate', 'alter', 'delete', 'grant', 'revoke', 'create', 'insert', 'update'];
+    const forbidden = [
+      "drop", "truncate", "alter", "delete", "grant", "revoke",
+      "create", "insert", "update", "commit", "rollback", "begin",
+      "transaction", "copy", "call", "do", "vacuum", "refresh",
+    ];
     for (const word of forbidden) {
-      if (normalized.includes(word)) {
-        throw new Error(`READ_ONLY_VIOLATION: تم رصد كلمة محظورة بالأمان: ${word.toUpperCase()}`);
+      if (new RegExp(`\\b${word}\\b`, "i").test(normalized)) {
+        throw new Error(`READ_ONLY_VIOLATION: تم رصد عملية غير مسموح بها: ${word.toUpperCase()}`);
       }
     }
 
-    const res = await this.client.query(sql, params);
-    return res.rows;
+    await this.client.query("BEGIN READ ONLY");
+    try {
+      await this.client.query("SET LOCAL statement_timeout = '10000'");
+      const res = await this.client.query(singleStatement, params);
+      await this.client.query("COMMIT");
+      return res.rows;
+    } catch (error: any) {
+      await this.client.query("ROLLBACK").catch(() => undefined);
+      if (error?.code === "25006") {
+        throw new Error("READ_ONLY_VIOLATION: رفض PostgreSQL عملية كتابة داخل معاملة القراءة فقط.");
+      }
+      throw error;
+    }
   }
 
   async executeWrite(sql: string, params?: unknown[]): Promise<{ rowsAffected: number; returning?: Record<string, unknown>[] }> {
