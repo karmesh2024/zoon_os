@@ -76,12 +76,20 @@ export async function GET(req: NextRequest) {
 }
 
 export async function POST(req: NextRequest) {
-  const actorResult = await resolveTrustedActorScope(req, { operationType: 'MUTATION' });
-  if (!actorResult.success) {
-    return NextResponse.json({ success: false, error: actorResult.message, code: actorResult.code }, { status: actorResult.status });
-  }
   try {
     const body = await req.json();
+    const headerProj = req.headers.get('x-project-id');
+    const headerOrg = req.headers.get('x-organization-id');
+    const requestedProjectId = body.project_id || (headerProj ? decodeURIComponent(headerProj) : undefined);
+    const requestedOrganizationId = body.organization_id || (headerOrg ? decodeURIComponent(headerOrg) : undefined);
+    const actorResult = await resolveTrustedActorScope(req, {
+      requestedProjectId,
+      requestedOrganizationId,
+      operationType: 'MUTATION',
+    });
+    if (!actorResult.success) {
+      return NextResponse.json({ success: false, error: actorResult.message, code: actorResult.code }, { status: actorResult.status });
+    }
     const { agent_key, role, allowed_tools } = body;
     const client = getSupabaseAdmin();
     const projectId = actorResult.scope.projectId;
