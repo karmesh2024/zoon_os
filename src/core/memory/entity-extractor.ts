@@ -56,6 +56,7 @@ export async function extractAndSaveKGEdges(params: {
   userId:      string;
   teamId:      string | null;
 }): Promise<void> {
+  throw new Error('ZOON_KNOWLEDGE_GRAPH_WRITE_AUTHORITY_REQUIRED');
   const { factContent, factType, memoryId, userId, teamId } = params;
 
   console.log(`[KG Extractor] 🔄 Starting extraction for: "${factContent.slice(0, 50)}..." (type: ${factType})`);
