@@ -11,7 +11,7 @@
  *   5. Strict Tenant Isolation (RLS / Tenant ID Boundary).
  */
 
-import { supabase, supabaseAdmin } from '../../lib/supabase';
+import { getSupabaseAdmin } from '@/lib/supabase/zoon-admin';
 import {
   AgentRuntimeBinding,
   AgentRuntimeBindingStatus,
@@ -35,7 +35,7 @@ export class SupabaseBindingStore implements AgentBindingStore {
   private inFlightBindings = new Map<string, Promise<AgentRuntimeBinding>>(); // Track in-flight promises for concurrency
 
   constructor(customClient?: unknown) {
-    this.client = customClient || supabaseAdmin || supabase;
+    this.client = customClient || getSupabaseAdmin();
   }
 
   /**
@@ -44,13 +44,8 @@ export class SupabaseBindingStore implements AgentBindingStore {
   async saveBinding(binding: AgentRuntimeBinding): Promise<AgentRuntimeBinding> {
     const memoryKey = `${binding.tenant_id}:${binding.idempotency_key}`;
 
-    // 1. فحص التكرارية في الذاكرة أولاً لمنع السباق المتوازي (Concurrency Check)
-    if (this.memoryStore.has(memoryKey)) {
-      return this.memoryStore.get(memoryKey)!;
-    }
-
-    if (this.client) {
-      try {
+    // Durable DB is authoritative. The in-memory map is never a persistence fallback.
+    try {
         const { data, error } = await (this.client as any)
           .from('zoon_agent_bindings')
           .insert({
@@ -83,34 +78,24 @@ export class SupabaseBindingStore implements AgentBindingStore {
             const existing = await this.getBindingByIdempotencyKey(binding.tenant_id, binding.idempotency_key);
             if (existing) return existing;
           }
-          console.warn('[SupabaseBindingStore] DB insert warning, falling back to store:', error.message);
+          throw new Error(`BINDING_PERSISTENCE_FAILED: ${error.message}`);
         } else if (data) {
-          this.memoryStore.set(memoryKey, binding);
-          return binding;
+          this.memoryStore.set(memoryKey, data as AgentRuntimeBinding);
+          return data as AgentRuntimeBinding;
         }
-      } catch (err: unknown) {
-        console.warn('[SupabaseBindingStore] Exception during DB insert, using store:', err);
-      }
+        throw new Error('BINDING_PERSISTENCE_FAILED: Database returned no inserted row.');
+    } catch (err: unknown) {
+      if (err instanceof Error && err.message.startsWith('BINDING_PERSISTENCE_FAILED')) throw err;
+      throw new Error(`BINDING_PERSISTENCE_FAILED: ${err instanceof Error ? err.message : String(err)}`);
     }
-
-    this.memoryStore.set(memoryKey, binding);
-    return binding;
   }
 
   /**
    * استرجاع العقد بواسطة binding_id مع تطبيق عزل المستأجر (Tenant Isolation Boundary)
    */
   async getBindingById(bindingId: string, tenantId: string): Promise<AgentRuntimeBinding | null> {
-    // 1. البحث في الذاكرة المحلية
-    for (const binding of this.memoryStore.values()) {
-      if (binding.binding_id === bindingId && binding.tenant_id === tenantId) {
-        return binding;
-      }
-    }
-
-    // 2. البحث في قاعدة البيانات مع عزل المستأجر الصريح
-    if (this.client) {
-      try {
+    // Always re-read the authoritative database so stale process cache cannot bypass revocation.
+    try {
         const { data, error } = await (this.client as any)
           .from('zoon_agent_bindings')
           .select('*')
@@ -120,25 +105,16 @@ export class SupabaseBindingStore implements AgentBindingStore {
 
         if (error || !data) return null;
         return data as AgentRuntimeBinding;
-      } catch {
-        return null;
-      }
+    } catch {
+      return null;
     }
-
-    return null;
   }
 
   /**
    * استرجاع العقد بواسطة مفتاح منع التكرار idempotency_key ونطاق المستأجر tenant_id
    */
   async getBindingByIdempotencyKey(tenantId: string, idempotencyKey: string): Promise<AgentRuntimeBinding | null> {
-    const memoryKey = `${tenantId}:${idempotencyKey}`;
-    if (this.memoryStore.has(memoryKey)) {
-      return this.memoryStore.get(memoryKey)!;
-    }
-
-    if (this.client) {
-      try {
+    try {
         const { data, error } = await (this.client as any)
           .from('zoon_agent_bindings')
           .select('*')
@@ -148,12 +124,9 @@ export class SupabaseBindingStore implements AgentBindingStore {
 
         if (error || !data) return null;
         return data as AgentRuntimeBinding;
-      } catch {
-        return null;
-      }
+    } catch {
+      return null;
     }
-
-    return null;
   }
 
   /**
@@ -184,24 +157,20 @@ export class SupabaseBindingStore implements AgentBindingStore {
     };
 
     const memoryKey = `${tenantId}:${currentBinding.idempotency_key}`;
-    this.memoryStore.set(memoryKey, updatedBinding);
+    const { data, error } = await (this.client as any)
+      .from('zoon_agent_bindings')
+      .update({ status: targetStatus, updated_at: updatedBinding.updated_at })
+      .eq('binding_id', bindingId)
+      .eq('tenant_id', tenantId)
+      .eq('status', currentBinding.status)
+      .select('*')
+      .maybeSingle();
 
-    if (this.client) {
-      try {
-        await (this.client as any)
-          .from('zoon_agent_bindings')
-          .update({
-            status: targetStatus,
-            updated_at: updatedBinding.updated_at,
-          })
-          .eq('binding_id', bindingId)
-          .eq('tenant_id', tenantId);
-      } catch (err) {
-        console.warn('[SupabaseBindingStore] Error updating DB status:', err);
-      }
+    if (error || !data) {
+      throw new Error(`BINDING_STATUS_PERSISTENCE_FAILED: ${error?.message || 'No row updated'}`);
     }
-
-    return updatedBinding;
+    this.memoryStore.set(memoryKey, data as AgentRuntimeBinding);
+    return data as AgentRuntimeBinding;
   }
 
   /**
@@ -250,8 +219,7 @@ export class SupabaseBindingStore implements AgentBindingStore {
       }
     }
 
-    this.memoryStore.set(memoryKey, updatedBinding);
-    return { affected: true };
+    return { affected: false };
   }
 
   /**
@@ -365,6 +333,7 @@ export class SupabaseBindingStore implements AgentBindingStore {
     capabilityId: string,
     agentKey: string
   ): Promise<AgentRuntimeBinding> {
+    throw new Error('CANONICAL_EXECUTION_AUTHORITY_REQUIRED: Field-pilot binding creation cannot fabricate tenant authority or user authorization.');
     const idempotencyKey = `field-bind-${tenantId}-${capabilityId}`;
     const existing = await this.getBindingByIdempotencyKey(tenantId, idempotencyKey);
     if (existing) return existing;
