@@ -93,7 +93,23 @@ async function resolveSavedConnectionSecret(
     return provider.retrieveSecret(data.secret_ref);
   }
 
-  // One-time server-side migration of legacy plaintext DSNs.
+  // The two system-profile credentials were found committed to Git history.
+  // Never re-encrypt and reuse those compromised values; clear them and require
+  // rotated credentials through the dedicated server environment variables.
+  if (
+    isNonEmptyDsn(data.custom_dsn) &&
+    (connectionId === "supabase_primary" || connectionId === "neon_test_db")
+  ) {
+    const { error: clearError } = await admin
+      .from("zoon_database_connections")
+      .update({ custom_dsn: null })
+      .eq("connection_id", connectionId)
+      .is("secret_ref", null);
+    if (clearError) throw new Error("EXPOSED_SYSTEM_CONNECTION_CREDENTIAL_CLEAR_FAILED");
+    return null;
+  }
+
+  // One-time server-side migration of other legacy custom DSNs.
   // The value is never returned to a client or written to logs.
   if (isNonEmptyDsn(data.custom_dsn)) {
     const secretRef = await provider.storeSecret(data.custom_dsn);
