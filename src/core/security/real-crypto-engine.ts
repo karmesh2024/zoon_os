@@ -133,7 +133,7 @@ export class RealCryptoEngine {
       let resolvedPublicKey = publicKeyPem;
       if (keyId) {
         const keyPair = this.keyPairsMap.get(keyId);
-        if (!keyPair || keyPair.status !== "ACTIVE") return false;
+        if (!keyPair || keyPair.status === "REVOKED") return false;
         if (resolvedPublicKey && resolvedPublicKey !== keyPair.public_key_pem) {
           return false;
         }
