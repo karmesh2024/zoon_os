@@ -8,24 +8,27 @@
  */
 
 import { NextRequest, NextResponse } from 'next/server';
-import { supabaseServiceRole } from '@/lib/supabase';
+import { getSupabaseAdmin } from '@/lib/supabase/zoon-admin';
+import { authorizeDatabaseAdmin } from '@/lib/database/require-database-admin';
 import { ROLE_TOOL_MATRIX } from '@/core/swarm/role-tool-matrix';
 
-export async function GET() {
+export async function GET(req: NextRequest) {
+  const auth = await authorizeDatabaseAdmin(req);
+  if (!auth.ok) return NextResponse.json({ error: 'غير مصرح بإدارة إعدادات الوكلاء.', code: auth.code }, { status: auth.status });
   try {
     // 1. Fetch Roles Config
-    const { data: dbRolesData, error: rolesErr } = await (supabaseServiceRole as any)
+    const { data: dbRolesData, error: rolesErr } = await (getSupabaseAdmin() as any)
       .from('zoon_roles_config')
       .select('*')
       .order('created_at', { ascending: true });
 
     // 2. Fetch Response Styles
-    const { data: dbStylesData, error: stylesErr } = await (supabaseServiceRole as any)
+    const { data: dbStylesData, error: stylesErr } = await (getSupabaseAdmin() as any)
       .from('zoon_response_styles')
       .select('*');
 
     // 3. Fetch Few-Shot Examples
-    const { data: dbExamplesData, error: examplesErr } = await (supabaseServiceRole as any)
+    const { data: dbExamplesData, error: examplesErr } = await (getSupabaseAdmin() as any)
       .from('zoon_few_shot_examples')
       .select('*')
       .order('order_index', { ascending: true });
@@ -132,6 +135,8 @@ export async function GET() {
 }
 
 export async function POST(req: NextRequest) {
+  const auth = await authorizeDatabaseAdmin(req);
+  if (!auth.ok) return NextResponse.json({ error: 'غير مصرح بإدارة إعدادات الوكلاء.', code: auth.code }, { status: auth.status });
   try {
     const body = await req.json();
     const { action, roles, style } = body;
@@ -165,7 +170,7 @@ export async function POST(req: NextRequest) {
           updated_at: new Date().toISOString(),
         };
 
-        const { error } = await (supabaseServiceRole as any)
+        const { error } = await (getSupabaseAdmin() as any)
           .from('zoon_roles_config')
           .upsert(payload, { onConflict: 'role_key' });
 
@@ -198,7 +203,7 @@ export async function POST(req: NextRequest) {
         updated_at: new Date().toISOString(),
       };
 
-      const { data: upsertedStyle, error: sErr } = await (supabaseServiceRole as any)
+      const { data: upsertedStyle, error: sErr } = await (getSupabaseAdmin() as any)
         .from('zoon_response_styles')
         .upsert(stylePayload, { onConflict: 'style_key' })
         .select()
@@ -222,7 +227,7 @@ export async function POST(req: NextRequest) {
             order_index: i,
           };
 
-          await (supabaseServiceRole as any).from('zoon_few_shot_examples').upsert(exPayload);
+          await (getSupabaseAdmin() as any).from('zoon_few_shot_examples').upsert(exPayload);
         }
       }
 
