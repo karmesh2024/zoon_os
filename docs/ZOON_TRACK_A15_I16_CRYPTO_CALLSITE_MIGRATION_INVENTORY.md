@@ -3,7 +3,7 @@
 **Date:** 2026-12-05  
 **Branch:** `security/track-a-zoon-independent-identity-2026-12-04`  
 **Inventory baseline:** `e800c1ed202d022825bcd3caf72c5c465ed54a6c`  
-**Follow-up compatibility commits:** `587d5c4b2e98fc081763f9a5625c933f0cd77e30`, `2213470a0d77efec7c9ca4703eb95a90eebe19fc`, `aefd72580fe47f268b9892e540ba532a3d503c36`  
+**Follow-up compatibility commits:** `587d5c4b2e98fc081763f9a5625c933f0cd77e30`, `2213470a0d77efec7c9ca4703eb95a90eebe19fc`, `aefd72580fe47f268b9892e540ba532a3d503c36`, `11a978a5350d4f2c765a6a8cedf5aa10b5f73755`  
 **Change class:** Inventory and crypto-contract compatibility correction. No legacy consumer was migrated in this pass.
 
 ## 1. Executive result
