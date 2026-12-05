@@ -1,28 +1,18 @@
-import { NextRequest, NextResponse } from 'next/server';
-import { supabase } from '@/lib/supabase';
+/**
+ * Temporary fail-closed containment.
+ * Reads orchestration traces without verified actor or tenant/project scope.
+ * Re-enable only after canonical Zoon identity, ownership, and action authorization
+ * are implemented and covered by route-level adversarial tests.
+ */
+import { NextResponse } from 'next/server';
 
-export const dynamic = 'force-dynamic';
+const unavailable = () => NextResponse.json(
+  {
+    success: false,
+    error: 'ZOON_CANONICAL_AUTHORITY_REQUIRED',
+    message: 'This endpoint is temporarily unavailable until the independent Zoon identity and authorization boundary is implemented.',
+  },
+  { status: 503 }
+);
 
-export async function GET(req: NextRequest) {
-    try {
-        const { searchParams } = new URL(req.url);
-        const limit = parseInt(searchParams.get('limit') || '50');
-        const intent = searchParams.get('intent');
-
-        let query = supabase.from('zoon_orchestration_traces').select('*').order('created_at', { ascending: false }).limit(limit);
-        
-        if (intent && intent !== 'all') {
-            query = query.eq('intent', intent);
-        }
-        
-        const { data, error } = await query;
-        if (error) {
-            // Return empty array if table doesn't exist to prevent UI crashes
-            return NextResponse.json({ data: [] });
-        }
-        
-        return NextResponse.json({ data });
-    } catch (error: any) {
-        return NextResponse.json({ error: error.message }, { status: 500 });
-    }
-}
+export async function GET() { return unavailable(); }
