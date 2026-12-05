@@ -1,11 +1,8 @@
 // @ts-nocheck
-import { createClient } from '@supabase/supabase-js';
+import { getSupabaseAdmin } from '@/lib/supabase/zoon-admin';
 import { runAllEvals } from './eval-runner';
 
-const supabaseAdmin = createClient(
-  process.env.ZOON_SUPABASE_URL!,
-  process.env.ZOON_SUPABASE_SERVICE_ROLE_KEY!
-);
+const supabaseAdmin = getSupabaseAdmin();
 
 /**
  * يُعالج مهمة eval واحدة من الـ Queue.
