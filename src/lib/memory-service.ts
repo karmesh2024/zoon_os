@@ -10,6 +10,7 @@ const supabase = createClient(supabaseUrl, supabaseKey);
  * Ø­ÙØ¸ Ù†ØªÙŠØ¬Ø© Ø¨Ø­Ø« ÙÙŠ Ø§Ù„Ø°Ø§ÙƒØ±Ø© Ø·ÙˆÙŠÙ„Ø© Ø§Ù„Ø£Ù…Ø¯
  */
 export async function saveSearchToMemory(query: string, summary: string, category: string = 'general') {
+  throw new Error('ZOON_MEMORY_WRITE_AUTHORITY_REQUIRED');
   try {
     const embedding = await generateEmbedding(`${query}: ${summary}`);
     
