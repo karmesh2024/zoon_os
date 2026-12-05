@@ -12,6 +12,9 @@ export interface PipelineStep {
  * المحرك الموحد لتشغيل المسارات
  */
 export async function runPipeline(stepsOrId: any, context: any) {
+  // Temporary fail-closed containment: this legacy engine accepts caller-
+  // supplied graphs/steps and has no canonical ExecutionContext boundary.
+  throw new Error('ZOON_EXECUTION_AUTHORITY_REQUIRED');
   try {
     // ١. إذا كان المدخل ID لمسار محفوظ
     if (typeof stepsOrId === 'string') {
