@@ -49,6 +49,7 @@ export class SupabaseMemory {
    * في حال التعديل، يتم زيادة رقم النسخة وأرشفة النسخة السابقة تلقائياً
    */
   static async saveTool(params: {
+    throw new Error('ZOON_SMITH_MEMORY_WRITE_AUTHORITY_REQUIRED');
     toolId: string;
     description: string;
     code: string;
@@ -147,6 +148,7 @@ export class SupabaseMemory {
    * حذف أداة بشكل نهائي من الذاكرة
    */
   static async deleteTool(toolId: string): Promise<void> {
+    throw new Error('ZOON_SMITH_MEMORY_WRITE_AUTHORITY_REQUIRED');
     try {
       if (!db) return;
       await db.from('smith_tools').delete().eq('tool_id', toolId);
@@ -237,6 +239,7 @@ export class SupabaseMemory {
    * تحديث مؤشرات التعلم البرمجية للأداة (تُستدعى بعد كل تشغيل لتحديث المعرفة)
    */
   static async updateToolLearningSignals(toolId: string, success: boolean): Promise<void> {
+    throw new Error('ZOON_SMITH_MEMORY_WRITE_AUTHORITY_REQUIRED');
     try {
       if (!db) return;
       
@@ -279,6 +282,7 @@ export class SupabaseMemory {
    * حفظ تجربة ناجحة أو فاشلة للمهمة في الذاكرة التجريبية (Episodic Memory)
    */
   static async saveEpisode(params: {
+    throw new Error('ZOON_SMITH_MEMORY_WRITE_AUTHORITY_REQUIRED');
     taskDescription: string;
     embedding: number[];
     solutionPath: any;
@@ -343,6 +347,7 @@ export class SupabaseMemory {
    * التراجع لآخر نسخة تاريخية من الأداة في حال الفشل
    */
   static async rollbackTool(toolId: string): Promise<boolean> {
+    throw new Error('ZOON_SMITH_MEMORY_WRITE_AUTHORITY_REQUIRED');
     try {
       if (!db) return false;
 
@@ -396,6 +401,7 @@ export class SupabaseMemory {
    * لقطات الحالة (State Snapshot Engine) - حفظ لقطة الجلسة الحالية
    */
   static async saveSnapshot(sessionId: string, state: any): Promise<void> {
+    throw new Error('ZOON_SMITH_MEMORY_WRITE_AUTHORITY_REQUIRED');
     try {
       if (!db) return;
       
@@ -415,6 +421,7 @@ export class SupabaseMemory {
    * استرجاع لقطات الحالة والتراجع عنها في حال الفشل المستمر (Rollback Transaction)
    */
   static async popLatestSnapshot(sessionId: string): Promise<any | null> {
+    throw new Error('ZOON_SMITH_MEMORY_WRITE_AUTHORITY_REQUIRED');
     try {
       if (!db) return null;
 
@@ -448,6 +455,7 @@ export class SupabaseMemory {
    * يتم استدعاؤه بشكل دوري أو كخطوة نهاية تشغيل السرب
    */
   static async syncSwarmTracesToEpisodes(): Promise<number> {
+    throw new Error('ZOON_SMITH_MEMORY_WRITE_AUTHORITY_REQUIRED');
     try {
       if (!db) return 0;
 
