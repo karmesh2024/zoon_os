@@ -6,7 +6,8 @@
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
-    "lint": "eslint"
+    "lint": "eslint",
+    "check:zoon-boundary": "node scripts/check-zoon-db-boundary.mjs"
   },
   "dependencies": {
     "@ai-sdk/google": "^3.0.83",
