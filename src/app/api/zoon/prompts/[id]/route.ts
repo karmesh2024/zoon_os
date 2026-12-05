@@ -1,20 +1,22 @@
 // @ts-nocheck
 import { NextRequest, NextResponse } from 'next/server';
 export const dynamic = 'force-dynamic';
-import { createClient } from '@supabase/supabase-js';
+import { getSupabaseAdmin } from '@/lib/supabase/zoon-admin';
+import { authorizeDatabaseAdmin } from '@/lib/database/require-database-admin';
 
-const getSupabase = () => createClient(process.env.NEXT_PUBLIC_SUPABASE_URL || process.env.ZOON_SUPABASE_URL || "", process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.ZOON_SUPABASE_SERVICE_ROLE_KEY || "");
 
 // DELETE: حذف نسخة معينة من البرومبت
 export async function DELETE(
   req: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
+  const auth = await authorizeDatabaseAdmin(req);
+  if (!auth.ok) return NextResponse.json({ error: 'غير مصرح بإدارة برومبتات النظام.', code: auth.code }, { status: auth.status });
   const { id } = await params;
 
   try {
     // التحقق من أن النسخة ليست مفعلة قبل الحذف
-    const { data: prompt, error: fetchError } = await getSupabase()
+    const { data: prompt, error: fetchError } = await getSupabaseAdmin()
       .from('system_prompts')
       .select('id, is_active')
       .eq('id', id)
@@ -31,7 +33,7 @@ export async function DELETE(
       );
     }
 
-    const { error } = await getSupabase()
+    const { error } = await getSupabaseAdmin()
       .from('system_prompts')
       .delete()
       .eq('id', id);
@@ -62,7 +64,7 @@ export async function PUT(
       return NextResponse.json({ error: 'المحتوى مطلوب' }, { status: 400 });
     }
 
-    const { data, error } = await getSupabase()
+    const { data, error } = await getSupabaseAdmin()
       .from('system_prompts')
       .update({ content, note } as any)
       .eq('id', id);
