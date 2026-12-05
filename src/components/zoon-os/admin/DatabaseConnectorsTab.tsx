@@ -250,12 +250,12 @@ export function DatabaseConnectorsTab() {
         connectionId,
         connectionName,
         dbEngine: 'postgresql',
-        host: dbForm.host,
-        port: dbForm.port,
-        dbName: dbForm.dbName,
-        username: dbForm.username,
+        host: dbForm.host || new URL(dsn).hostname,
+        port: dbForm.port || new URL(dsn).port || '5432',
+        dbName: dbForm.dbName || decodeURIComponent(new URL(dsn).pathname.replace(/^\//, '')),
+        username: dbForm.username || decodeURIComponent(new URL(dsn).username),
         customDsn: dsn,
-        sslMode: dbForm.sslMode === 'require' ? 'require' : 'require',
+        sslMode: 'require',
       }),
     });
     const data = await res.json();
@@ -547,7 +547,6 @@ export function DatabaseConnectorsTab() {
                 >
                   <option value="require">🔒 SSL Active (مفروض ومشفر)</option>
                   <option value="prefer">🛡️ SSL Prefer (مُفضل)</option>
-                  <option value="disable">⚠️ Disabled (غير مشفر - محلي)</option>
                 </select>
               </div>
             </div>
