@@ -55,7 +55,11 @@ function detect(source, relativePath) {
   const envCount = countMatches(source, GENERIC_ENV);
   if (envCount) found.push({ path: relativePath, kind: "generic-supabase-env", count: envCount });
 
-  const approvedZoonFactories = new Set([\n    "src/lib/supabase/zoon-admin.ts",\n    "src/services/mother-core/mc-supabase-client.ts"\n  ]);\n  const isApprovedZoonFactory = approvedZoonFactories.has(relativePath);
+  const approvedZoonFactories = new Set([
+    "src/lib/supabase/zoon-admin.ts",
+    "src/services/mother-core/mc-supabase-client.ts"
+  ]);
+  const isApprovedZoonFactory = approvedZoonFactories.has(relativePath);
   if (!isApprovedZoonFactory && SUPABASE_PACKAGE_IMPORT.test(source) && DIRECT_CLIENT.test(source)) {
     found.push({ path: relativePath, kind: "direct-supabase-client", count: 1 });
   }
@@ -79,7 +83,8 @@ function runSelfTest() {
   assert.equal(detect("import { getSupabaseAdmin } from '../../lib/supabase/zoon-admin';", "src/core/security/example.ts").length, 0);
   assert.equal(detect(generic, "src/core/security/example.ts")[0].kind, "generic-supabase-import");
   assert.equal(detect(direct, "src/core/security/example.ts")[0].kind, "direct-supabase-client");
-  assert.equal(detect(direct, "src/lib/supabase/zoon-admin.ts").length, 0);\n  assert.equal(detect(direct, "src/services/mother-core/mc-supabase-client.ts").length, 0);
+  assert.equal(detect(direct, "src/lib/supabase/zoon-admin.ts").length, 0);
+  assert.equal(detect(direct, "src/services/mother-core/mc-supabase-client.ts").length, 0);
   assert.equal(detect("process.env.SUPABASE_SERVICE_ROLE_KEY", "src/lib/database/example.ts")[0].kind, "generic-supabase-env");
   console.log("Zoon boundary guard self-test: 7/7 passed");
 }
