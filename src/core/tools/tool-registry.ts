@@ -255,6 +255,10 @@ export function createDynamicTool(
     description: def.description,
     inputSchema: jsonSchema(def.input_schema || { type: 'object', properties: {} }),
     execute: async (args: any) => {
+      // Temporary fail-closed containment: tool execution currently passes
+      // plain args and descriptive metadata, not an opaque authorized task
+      // context. Do not invoke handlers until the canonical runtime is wired.
+      throw new Error('ZOON_TOOL_EXECUTION_AUTHORITY_REQUIRED');
       try {
         console.log(`🚀 [Tool Execution] Running: ${def.name}`, args);
         const response = await handler(args, {
