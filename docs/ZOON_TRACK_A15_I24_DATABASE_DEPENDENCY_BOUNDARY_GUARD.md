@@ -30,14 +30,14 @@ The script scans these trusted roots:
 - `src/core/security`
 - `src/core/phase2`
 - `src/core/execution`
-- `src/core/mother-core`
+- `src/core/mother-core`\n- `src/services/mother-core`
 
 It detects:
 1. Imports from generic Supabase compatibility modules (including the generic admin barrel).
 2. Reads of generic Supabase URL/service-role environment variable names.
 3. Direct `createClient()` construction from `@supabase/supabase-js` inside guarded authority code.
 
-The Zoon-specific `zoon-admin` import is deliberately allowed. The scanner includes self-tests for clean Zoon imports, generic imports, direct client construction, generic environment variables, and relative Zoon-admin imports.
+The Zoon-specific `zoon-admin` import is deliberately allowed. The Mother Core public-client factory (`mc-supabase-client.ts`) is also an explicit direct-client construction exception: it reads only the Zoon public URL/anon key and never accepts a service-role key. The scanner includes self-tests for clean Zoon imports, generic imports, direct client construction, generic environment variables, relative Zoon-admin imports, and the approved Mother Core public-client factory.
 
 ### 2.2 Bounded legacy debt allowlist
 
@@ -76,7 +76,7 @@ The check is not yet wired into GitHub Actions as a required status check. That 
 
 ## 4. Verification status
 
-- Script and package command added to the Track A branch.
+- Script and package command added to the Track A branch. The guard scope was extended to `src/services/mother-core` after inspection showed that Mother Core persistence services use a shared Zoon public-client factory. That factory is narrowly approved; generic Remony clients remain prohibited.
 - Self-test cases are embedded and execute automatically when the command runs.
 - **The script has not been executed in the repository runtime in this pass.**
 - No test suite, typecheck, lint, build, UI runtime, or GitHub Actions workflow was executed.
