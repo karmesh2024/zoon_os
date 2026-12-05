@@ -22,7 +22,7 @@ import {
   RuntimeSecurityEvidence,
 } from './sandbox-isolation-engine';
 import { DeveloperEntitlementGate } from './developer-entitlement-gate';
-import { computeSHA256, generateSecureUUID, signArtifactDeveloperMode } from '../security/browser-crypto-adapter';
+import { generateSecureUUID } from '../security/browser-crypto-adapter';
 import { SovereignProductLifecycleContract, SovereignProductRecord } from '../mother-core/sovereign-product-lifecycle-contract';
 
 
@@ -385,139 +385,15 @@ export class DeveloperPlatformService {
    * Now async — uses real SHA-256 via BrowserCryptoAdapter instead of Math.random().
    * Enforces DeveloperEntitlementGate (EXPORT right) before any signing operation.
    */
-  public static async exportAgentPackage({
-    agentId,
-    packageName,
-    version = '1.0.0',
-    ttlDays = 365,
-  }: {
+  public static async exportAgentPackage(_params: {
     agentId: string;
     packageName: string;
     version?: string;
     ttlDays?: number;
   }): Promise<ExportedPackageArtifact> {
-    this.init();
-
-    // Entitlement Gate: EXPORT right required before any crypto operation
-    const license = this.getLicenseContext();
-    const entitlementCheck = DeveloperEntitlementGate.checkDistributionRight(license, 'EXPORT');
-    if (!entitlementCheck.allowed) {
-      throw new Error(`ENTITLEMENT_DENIED: ${entitlementCheck.reason}`);
-    }
-
-    const agent = this.agentsMap.get(agentId);
-    if (!agent) throw new Error(`Agent not found: ${agentId}`);
-
-    // Check version immutability for existing SIGNED/PUBLISHED artifact
-    const existingRec = Array.from(this.artifactRecordsMap.values()).find(
-      (r) => r.product_id === agentId && r.version === version && (r.artifact_state === 'SIGNED' || r.artifact_state === 'PUBLISHED')
-    );
-
-    if (existingRec) {
-      throw new Error(`Version Immutability Violation: Version ${version} of product ${agentId} is already SIGNED and immutable. Increment SemVer to re-export.`);
-    }
-
-    const pkgId = generateSecureUUID();
-    const now = new Date().toISOString();
-
-    const modelPolicy: ModelPolicy = {
-      mode: 'gateway',
-      strategy: 'auto',
-      allowed_providers: ['openai', 'anthropic', 'google', 'groq'],
-      max_cost_micro_usd: 1000,
-      fallback_allowed: true,
-    };
-
-    const manifestObj = {
-      package_id: pkgId,
-      package_name: packageName,
-      version,
-      developer_id: this.developerId,
-      exported_at: now,
-      target_zoon_runtime: '>=v3.2.0',
-      model_policy: modelPolicy,
-      requirements: {
-        skills: agent.skills,
-        tools: agent.tools,
-        model_routing: agent.model_id,
-      },
-    };
-
-    const manifestJson = JSON.stringify(manifestObj, null, 2);
-    const agentYml = `
-name: ${agent.name}
-description: ${agent.description}
-model: ${agent.model_id}
-temperature: ${agent.temperature}
-system_prompt: |
-  ${agent.system_prompt}
-skills:
-  ${agent.skills.map((s) => `- ${s}`).join('\n  ')}
-tools:
-  ${agent.tools.map((t) => `- ${t}`).join('\n  ')}
-`.trim();
-
-    // Real SHA-256 hash via BrowserCryptoAdapter (replaces Math.random())
-    const contentData = manifestJson + agentYml;
-    const sha256Hash = await computeSHA256(contentData);
-    const manifestSha256 = await computeSHA256(manifestJson);
-
-    // Real Ed25519 signature via BrowserCryptoAdapter
-    const keyId = `dev_key_${this.developerId}`;
-    const { signatureHex } = await signArtifactDeveloperMode(contentData, keyId);
-
-    const pkgArtifact: ExportedPackageArtifact = {
-      package_id: pkgId,
-      package_name: packageName,
-      version,
-      sha256_hash: sha256Hash,
-      ed25519_signature: signatureHex,
-      exported_at: now,
-      product_license_ttl_days: ttlDays,
-      manifest_json: manifestJson,
-      agent_definition_yml: agentYml,
-    };
-
-    this.packagesMap.set(pkgId, pkgArtifact);
-
-    // Create Artifact Lifecycle Record (V3.2 Provenance)
-    const certId = generateSecureUUID();
-    const lifecycleRecord: ArtifactLifecycleRecord = {
-      artifact_id: pkgId,
-      schema_version: '3.2',
-      product_id: agentId,
-      developer_id: this.developerId,
-      version,
-      artifact_state: 'SIGNED',
-      governance_state: 'ACTIVE',
-      content_sha256: sha256Hash,
-      manifest_sha256: manifestSha256,
-      developer_signature: {
-        algorithm: 'Ed25519',
-        key_id: keyId,
-        signature: signatureHex,
-      },
-      mother_core_cert: {
-        cert_id: certId,
-        issued_at: now,
-        signature: `mc_dist_cert_${pkgId.substring(0, 8)}_entitlement_verified`,
-      },
-      model_policy: modelPolicy,
-      validation_evidence: ['PASSED_ZOD_STRICT_SCHEMA', 'PASSED_SHA256_REAL_HASH', 'ENTITLEMENT_GATE_CLEARED'],
-      security_evidence: ['ZERO_CREDENTIAL_LEAK_CONFIRMED', 'PII_BOUNDARY_SANITY_PASS', 'BROWSER_CRYPTO_ADAPTER_USED'],
-      created_at: now,
-      published_at: now,
-    };
-
-    const validation = validateArtifactLifecycleRecord(lifecycleRecord);
-    if (!validation.success) {
-      console.warn('ArtifactLifecycleRecord Zod validation warning:', validation.error);
-    }
-
-    this.artifactRecordsMap.set(pkgId, lifecycleRecord);
-    this.repository.saveArtifactRecord(lifecycleRecord);
-    this.syncToLocalStorage();
-    return pkgArtifact;
+    // Browser/local export cannot establish developer identity, durable key
+    // custody, Mother Core issuer authority, or V1 artifact certification.
+    throw new Error("SERVER_SIDE_ARTIFACT_CERTIFICATION_REQUIRED");
   }
 
   public static listExportedPackages(): ExportedPackageArtifact[] {
