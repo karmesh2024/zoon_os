@@ -260,3 +260,28 @@ The current V1 envelope is returned separately from the legacy manifest schema. 
 - No trust bundle or signing key was generated or configured.
 - No SQL/migrations, Supabase/Neon, environment files, credentials, production systems, merge, or deployment were changed.
 - B0 remains OPEN.
+
+
+## 8.6 Additional publication-path containment
+
+The follow-up callsite scan found additional legacy distribution paths. They have now been explicitly contained:
+
+- `SovereignDistributionService.publishRelease` no longer invokes the legacy `RealCryptoEngine` verifier or stores the release. It returns `ARTIFACT_CERTIFICATION_V1_REQUIRED` after existing developer/product revocation checks.
+- `ArtifactDistributionPackageEngine.createDistributionPackage` throws `LEGACY_DISTRIBUTION_PACKAGING_DISABLED_USE_CERTIFICATION_V1`.
+- `ArtifactDistributionPackageEngine.verifyDistributionPackage` always returns false for the legacy package contract.
+- `SovereignDistributionVerticalSliceEngine.executeVerticalSlice` throws `V1_CERTIFICATION_SERVICE_AND_TRUST_BUNDLE_REQUIRED`; the previous path is not allowed to certify, package, register, or install.
+- Existing M3 distribution tests were replaced with regression tests asserting these fail-closed boundaries.
+- The E2E release test now expects the legacy release to be blocked and verifies that no stable release is stored.
+
+The V1 package persistence contract and V1 asynchronous registry/admission integration are still pending. This is intentional: no repository SQL definition for `mc_signed_artifacts` or `mc_product_releases` was found in the inspected SQL files, so no schema change or invented column mapping was made. The V1 envelope currently remains a separate value returned by the certification API; durable storage and API/UI migration must be designed against authoritative schema evidence.
+
+Latest source updates include:
+- `src/core/mother-core/sovereign-distribution-service.ts`
+- `src/core/mother-core/artifact-distribution-package.ts`
+- `src/core/mother-core/sovereign-distribution-vertical-slice.ts`
+- `src/tests/mother-core/sovereign-distribution-revocation.test.ts`
+- `src/tests/mother-core/constitutional-e2e-certification.test.ts`
+- `src/tests/mother-core/m3-distribution-registry.test.ts`
+- `src/tests/mother-core/m3-3-distribution-vertical-slice.test.ts`
+
+These are containment changes, not a completed V1 distribution integration. Existing distribution functionality is intentionally unavailable until the V1 envelope is persisted and verified end-to-end.
