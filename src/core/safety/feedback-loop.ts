@@ -41,6 +41,10 @@ export class FeedbackLoopService {
    * فحص وكيل محدد: هل يحتاج تعديل SOP؟
    */
   async checkAndAdjust(agentKey: string): Promise<FeedbackResult> {
+      // Temporary fail-closed containment: feedback learning must create a
+      // versioned proposal for separately authorized approval, not mutate
+      // agent routing rules using global service-role access.
+      throw new Error('ZOON_FEEDBACK_APPROVAL_REQUIRED');
     try {
       // 1. جلب آخر 5 تجارب للوكيل
       const { data: recent } = await supabase
