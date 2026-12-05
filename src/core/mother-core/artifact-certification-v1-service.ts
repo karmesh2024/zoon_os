@@ -66,6 +66,10 @@ export class ArtifactCertificationServiceV1 {
 
     const anchor = await this.trustAnchors.assertSigningKeyAuthorized(descriptor);
     assertAnchorMatchesDescriptor(anchor, descriptor);
+    const actualFingerprint = await fingerprintPublicKey(this.cryptoProvider, descriptor.publicKeyPem!);
+    if (!actualFingerprint || actualFingerprint !== descriptor.publicKeyFingerprint || actualFingerprint !== anchor.publicKeyFingerprint) {
+      throw new Error("ARTIFACT_CERTIFICATION_SIGNING_KEY_FINGERPRINT_INVALID");
+    }
 
     const statement = createArtifactCertificationStatementV1({
       ...input,
