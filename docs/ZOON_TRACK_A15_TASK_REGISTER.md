@@ -631,3 +631,26 @@ Architecture: `docs/ZOON_TRACK_A15_D74_CUSTOMER_INTEGRATION_AND_DELEGATED_OPERAT
 | CIP-19 | P0 | OPEN | Execute multi-customer isolation and privilege-escalation acceptance suite | Required before claiming enterprise isolation |
 
 **D74 status:** CIP-01..13 DOCUMENTED; CIP-14..19 OPEN. No runtime implementation or customer integration was performed. B0 remains OPEN; B1 remains BLOCKED. D74 does not authorize project creation, SQL, changes to Remony, credential rotation, merge or deployment.
+
+
+## 24. Digital workforce provisioning and capability-gap lifecycle — D74 refinement
+
+Architecture refinement appended to `docs/ZOON_TRACK_A15_D74_CUSTOMER_INTEGRATION_AND_DELEGATED_OPERATIONS_ARCHITECTURE.md`. Provider baseline capabilities are distinct from customer digital-employee assignments; the organization owner approves the solution and commercial commitments; a delegated Business Domain administrator manages departments and workforce assignments; department managers define local resources and workflows within delegated limits. HR may be appointed as workforce administrator but does not automatically own every department's business policy. Capability-gap requests are classified before submission and require separate business, commercial and technical approvals. Connector remains a technical enforcement point, not the capability builder or pricing broker.
+
+| ID | Priority | Status | Task and acceptance evidence | Why / dependency |
+|---|---|---|---|---|
+| DWF-01 | P0 | DOCUMENTED | Provider baseline catalogue separated from customer assignments and enabled capabilities | Prevents vendor defaults becoming customer policy |
+| DWF-02 | P0 | DOCUMENTED | Organization owner, Business Domain administrator, HR delegation and department manager responsibilities separated | Avoids role ambiguity and overbroad HR authority |
+| DWF-03 | P0 | DOCUMENTED | Department manager owns local workflow/resource/policy proposals within delegated limits | Keeps operational design with domain experts |
+| DWF-04 | P0 | DOCUMENTED | Capability-gap classification distinguishes missing capability from assignment, authorization, connector, source and input failures | Prevents unnecessary development requests and unsafe workarounds |
+| DWF-05 | P0 | DOCUMENTED | User consent to submit request separated from spend, data disclosure, installation and execution approvals | Prevents consent escalation |
+| DWF-06 | P0 | DOCUMENTED | Capability Request workflow, provider quote, separate commercial/business/security approvals and release acceptance | Establishes traceable provider-customer change lifecycle |
+| DWF-07 | P0 | DOCUMENTED | Connector strictly technical enforcement point; not capability factory, price authority or commercial broker | Keeps commercial and technical planes separate |
+| DWF-08 | P1 | DOCUMENTED | Digital employee lifecycle, department assignment and capability composition separated | Supports governed digital workforce operations |
+| DWF-09 | P0 | OPEN | Implement request state machine, server-side authorization and immutable approval/audit history | Requires independent persistence and authorization foundation |
+| DWF-10 | P0 | OPEN | Implement provider collaboration, quote and commercial approval workflow | Requires publisher and customer control-plane contracts |
+| DWF-11 | P0 | OPEN | Implement capability catalogue, assignment and department-scoped policy enforcement | Requires canonical artifact and Business Domain repositories |
+| DWF-12 | P0 | OPEN | Implement connector grant diff and activation linked to approved capability release | Requires customer gateway and scoped grant enforcement |
+| DWF-13 | P0 | OPEN | Test that requester consent cannot authorize cost, data disclosure, install, grants or execution | Mandatory negative authorization tests |
+
+**Status:** DWF-01..08 DOCUMENTED; DWF-09..13 OPEN. No implementation or customer/provider action was performed. B0 remains OPEN; B1 remains BLOCKED.
