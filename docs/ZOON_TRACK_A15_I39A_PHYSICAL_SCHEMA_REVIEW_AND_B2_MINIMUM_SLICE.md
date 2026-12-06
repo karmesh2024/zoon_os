@@ -47,7 +47,8 @@ The first vertical slice remains:
 
 Create only after B1 and explicit schema approval:
 
-- `zoon_user_profiles` — non-authoritative profile fields; FK to this project's `auth.users`.
+- `zoon_identity_subjects` — durable internal principal with nullable unique Auth mapping.
+- `zoon_user_profiles` — non-authoritative profile fields keyed by `subject_id`, FK to `zoon_identity_subjects`.
 - `zoon_organizations`.
 - `zoon_organization_memberships`.
 - `zoon_projects` — include `description` and `metadata_version` to match I45.
@@ -332,7 +333,8 @@ Use these exact meanings consistently:
 | Logical table / record family | Owning package | Admission rule / dependency | Explicit exclusion |
 |---|---|---|---|
 | auth.users (Supabase-managed) | B1 provider foundation; consumed by B2.1 | Independent Zoon Auth only; no Remony identity reuse | Never create a shadow copy of Auth credentials |
-| zoon_user_profiles | B2.1 | Profile/display data only; user_id FK to Zoon auth.users | No role, tenant, entitlement or authorization claims in profile metadata |
+| zoon_identity_subjects | B2.1 | Durable internal principal; nullable unique auth_user_id FK to this project's auth.users with ON DELETE SET NULL | Auth account lifecycle must not erase Zoon membership history |
+| zoon_user_profiles | B2.1 | Profile/display data only; subject_id FK to zoon_identity_subjects | No role, tenant, entitlement or authorization claims in profile metadata |
 | zoon_organizations | B2.1 | Publisher organization root; normalized unique slug; creator subject | Not a customer tenant |
 | zoon_organization_memberships | B2.1 | Human membership with status/version and composite uniqueness | Does not imply membership in any customer tenant |
 | zoon_projects | B2.1 | Must include description and metadata_version bigint NOT NULL DEFAULT 1 to satisfy I45; composite owner FK; normalized slug | No tenant lifecycle or customer business data |
@@ -361,10 +363,11 @@ Use these exact meanings consistently:
 
 Physical FK edges to preserve:
 
-- zoon_user_profiles.user_id → independent Zoon auth.users.id.
-- zoon_organization_memberships → zoon_organizations and auth.users.
+- zoon_identity_subjects.auth_user_id → independent Zoon auth.users.id with ON DELETE SET NULL.
+- zoon_user_profiles.subject_id → zoon_identity_subjects.subject_id.
+- zoon_organization_memberships → zoon_organizations and zoon_identity_subjects.
 - zoon_projects.organization_id → zoon_organizations.
-- zoon_project_memberships → composite (project_id, organization_id) project key and composite (organization_membership_id, organization_id, user_id) organization-membership key.
+- zoon_project_memberships → composite (project_id, organization_id) project key and composite (organization_membership_id, organization_id, subject_id) organization-membership key.
 - Organization/project role assignments → their exact membership rows and the role catalogue.
 - zoon_tenants.owning_organization_id → zoon_organizations; optional (provisioning_project_id, owning_organization_id) → matching project composite key.
 - zoon_tenant_memberships → tenant + independent Auth user; do not FK to publisher organization membership.
@@ -867,11 +870,11 @@ The order below distinguishes:
 | Order | Package | Objects / work | Dependency and exit condition |
 |---|---|---|---|
 | M00 | Preflight and database foundation | Verify exact approved project identity; schemas/exposure; extensions; database roles/ownership capability; default privileges; migration ledger and backup checkpoint | Must be a newly approved independent Zoon project. Never infer target from local CLI link or environment defaults |
-| M01 | User profile | `zoon_user_profiles` with `user_id` FK to this project's `auth.users(id)`; profile-only non-authoritative fields | Auth schema exists in the same independent project; no Remony/Auth cross-reference |
+| M01 | Durable identity subject and profile | Create `zoon_identity_subjects` first with stable `subject_id` and nullable unique `auth_user_id` FK to this project's `auth.users(id) ON DELETE SET NULL`; then `zoon_user_profiles` keyed by `subject_id` | Membership history must survive Auth account deletion; no Remony/Auth cross-reference |
 | M02 | Organization root | `zoon_organizations`, canonical normalized slug, lifecycle/status and row version | No FK to an owner membership; avoids organization↔membership circular dependency |
-| M03 | Organization membership | `zoon_organization_memberships`, exact Auth user reference, lifecycle generation, status/version, organization/user uniqueness rules | Depends on M02 and Auth; retain revoked generations rather than hard-delete |
+| M03 | Organization membership | `zoon_organization_memberships`, FK to `zoon_organizations` and durable `zoon_identity_subjects.subject_id`, lifecycle generation, status/version and organization/subject uniqueness rules | Depends on M01/M02; retain revoked generations rather than hard-delete |
 | M04 | Project root | `zoon_projects`, organization ownership composite key, slug, `description`, `metadata_version`, timestamps | Depends on M02; metadata version must match I45 optimistic concurrency contract |
-| M05 | Project membership | `zoon_project_memberships`, composite FK to project+organization and exact organization-membership generation+organization+user | Depends on M03 and M04; proves project and parent membership belong to same organization and user |
+| M05 | Project membership | `zoon_project_memberships`, composite FK to project+organization and exact organization-membership generation+organization+subject_id | Depends on M03 and M04; proves project and parent membership belong to same organization and durable subject |
 | M06 | Permission catalogue | `zoon_roles`, `zoon_permissions`, `zoon_role_permissions`; stable keys, scope compatibility, immutable published versions and checksums | Independent of membership rows; seed only the minimum reviewed B2.1 permissions |
 | M07 | Scoped role assignments | `zoon_organization_membership_roles`, `zoon_project_membership_roles`; assignment generations, lifecycle/version and composite FKs | Depends on M03/M05 and M06; reserve owner role key and prohibit client/direct assignment |
 | M08 | Invitations and ownership transfer requests | `zoon_organization_invitations`; if accepted by review, a separate `zoon_organization_ownership_transfers` request record with initiator/successor membership generations, status/version/expiry/approvals | Depends on M03 and M07. Invitation is not membership; transfer request is not effective ownership until the controlled acceptance command commits |
