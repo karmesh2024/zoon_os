@@ -638,3 +638,44 @@ The separate invitation table is the recommended model. Before DDL freeze, confi
 - retention/redaction policy and operational delivery/rate-limit controls.
 
 **Review outcome:** recommend accepting the separate invitation table plus immutable membership generations and partial uniqueness for one current ACTIVE/SUSPENDED generation. This resolves the historical uniqueness conflict without treating email as identity. B0-04 remains OPEN until formal review and later independent Postgres constraint/RLS/concurrency tests pass.
+
+
+## 17. Invitation acceptance activation policy and privilege separation
+
+Status: **RECOMMENDED POLICY — DOCUMENTED, PENDING FORMAL OWNER/SECURITY ACCEPTANCE; NO IMPLEMENTATION**.
+
+### 17.1 Decision
+
+On successful acceptance of a valid organization invitation, create the new organization-membership generation in `ACTIVE` state in the same transaction that consumes the invitation, but grant **no administrative or project/runtime permissions by virtue of invitation acceptance alone**.
+
+Invitation acceptance proves admission to the organization as a member; it is not a role assignment, project membership, tenant membership, connector grant, or execution approval.
+
+This is preferred for the first B2.1 slice because it avoids introducing a second pending-approval state into the core identity lifecycle while preserving least privilege. If a future organization policy requires pre-activation approval for a regulated workflow, it must be modeled explicitly as a separate admission-policy state/approval record; it must not be simulated by silently changing invitation semantics.
+
+### 17.2 Role assignment is a separate command
+
+- The invitation record must not contain an authoritative role_id, permission list, grant ceiling, project role or platform-operator grant.
+- Any UI may show a suggested role as non-authoritative display metadata, but the server must ignore it for authorization and require a separate role-assignment command.
+- After membership creation, an authorized organization actor assigns a scope-specific role under the same-scope grant-ceiling rule and records the actor, reason, expected versions, audit and outbox.
+- Default authorization is deny until the member has an explicit role/permission assignment for the requested action and scope.
+- Project membership is also separate: joining an organization does not add the person to every project.
+- Tenant membership, Business Domain capabilities, approvals and connector grants remain separate decisions and are not implied by publisher organization membership.
+
+### 17.3 Inviter authority at acceptance
+
+The server must revalidate at acceptance that the inviter (or an explicitly authorized replacement approver) still has active organization membership and the exact permission to invite members. A pending invitation is not an irrevocable delegation of the inviter's former authority.
+
+If inviter authority has been revoked, suspended or reduced below the required grant, acceptance is denied until a currently authorized organization administrator explicitly reaffirms/reissues the invitation. The invitee must not be told whether the inviter account still exists or what its status is; return a privacy-safe generic result.
+
+### 17.4 Additional acceptance cases — defined, not executed
+
+| ID | Attempt | Expected |
+|---|---|---|
+| INV-14 | Invitation payload contains a privileged role_id or permission array | Ignore/reject as non-authoritative; no privilege assigned |
+| INV-15 | User accepts invitation and immediately calls organization-admin API without explicit role | DENY |
+| INV-16 | User accepts invitation and attempts project API without project membership | DENY |
+| INV-17 | User accepts invitation and attempts customer-tenant or connector action | DENY absent the separate tenant/capability/approval/connector grants |
+| INV-18 | Inviter loses membership or invite permission before acceptance | DENY until authorized reaffirmation/reissue |
+| INV-19 | Role assignment is attempted in same request as invitation acceptance using client-supplied role | DENY; separate authorized role-assignment command required |
+
+**Review outcome:** recommend immediate base membership activation on valid acceptance, with zero implicit privileges and separate post-acceptance role assignment. This decision is still subject to formal owner/security acceptance and policy review; it does not close B0-04.
