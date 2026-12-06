@@ -323,3 +323,41 @@
 | I66-F09 | Usage attribution and cost dimensions incomplete | BILL-04, BILL-05, BILL-10 |
 | I66-F10 | Reconciliation and finance controls unproven | BILL-02, BILL-06, BILL-07, BILL-09 |
 
+
+
+## 21. AI model cost governance and provider routing — I67
+
+| ID | Priority | Status | Task and acceptance evidence | Why / dependency |
+|---|---|---|---|---|
+| MODEL-01 | P0 | DOCUMENTED | Establish Mother Core server-authoritative model policy and provider-neutral gateway contract across Developer, Business Domain and customer-side runtime | I67-F01/F02; multiple competing routing paths |
+| MODEL-02 | P0 | DOCUMENTED | Build versioned provider/model/region catalog with capability, context, modality, tool, structured-output and streaming profiles | I67-F02/F10; hard-coded catalogs are incomplete |
+| MODEL-03 | P0 | DOCUMENTED | Implement policy-aware routing using trusted tenant context, classification, residency, approved provider list, quality, latency and cost | I67-F02/F08 |
+| MODEL-04 | P0 | DOCUMENTED | Require fallback to re-run data-egress, region, capability, payer, credential and I66 budget checks before payload transfer | I67-F03/F10; fallback is a new egress decision |
+| MODEL-05 | P0 | DOCUMENTED | Integrate immutable I66 rate-card versions, quota reservations, per-run/per-agent caps and actual usage settlement | I67-F04/F05/F11 |
+| MODEL-06 | P0 | DOCUMENTED | Define explicit payer/credential ownership modes: Zoon-managed, Developer BYOK, Customer BYOK, Customer-side local and contract-included | I67-F06/F12 |
+| MODEL-07 | P0 | DOCUMENTED | Implement provider credential references, secret broker, OS/customer-boundary custody, rotation, revocation and no-secret telemetry | I67-F06/F07 |
+| MODEL-08 | P0 | DOCUMENTED | Implement trusted provider usage evidence, unknown-usage handling, request correlation, deduplication and provider invoice reconciliation | I67-F05; adapter not proven wired to all paths |
+| MODEL-09 | P0 | DOCUMENTED | Enforce data classification, regional residency, customer egress approval, retention terms and customer-side/local routing | I67-F08 |
+| MODEL-10 | P0 | DOCUMENTED | Extend pinned model/version governance to all production Agents, workflows, fallbacks and prompt-policy releases with golden/adversarial certification | I67-F09 |
+| MODEL-11 | P0 | DOCUMENTED | Add routing/fallback/secret-isolation/budget concurrency tests and degraded-mode semantic safety tests | I67-F03/F06/F10/F11 |
+| MODEL-12 | P1 | OPEN | Define model quality/cost SLOs, provider risk scorecards, regional availability and contract-specific price/discount policy | I67-F04/F10; requires measured workloads and commercial/provider contracts |
+
+**I67 audit:** `docs/ZOON_TRACK_A15_I67_AI_MODEL_COST_GOVERNANCE_AND_PROVIDER_ROUTING_AUDIT.md` — DOCUMENTED, read-only source audit. No model API request, provider credential, runtime code, DB, payment, test, build or deployment was executed. B0 remains OPEN; B1 remains BLOCKED.
+
+## 22. I67 audit-to-task closure map
+
+| Finding | Subject | Follow-through |
+|---|---|---|
+| I67-F01 | Multiple model routing paths | MODEL-01, MODEL-02 |
+| I67-F02 | Hard-coded routing not tenant-policy-derived | MODEL-02, MODEL-03 |
+| I67-F03 | Fallback changes provider without proven policy re-check | MODEL-04, MODEL-11 |
+| I67-F04 | Duplicate/static pricing and unknown-model default | MODEL-05, BILL-05 |
+| I67-F05 | Simulated/estimated or incompletely wired usage telemetry | MODEL-08, BILL-04 |
+| I67-F06 | BYOK custody/ownership incomplete end-to-end | MODEL-06, MODEL-07 |
+| I67-F07 | Provider env credentials and fallback fail-closed controls | MODEL-07, MODEL-11 |
+| I67-F08 | Data sovereignty not integrated into routing | MODEL-03, MODEL-09 |
+| I67-F09 | Model pinning isolated to MTS | MODEL-10 |
+| I67-F10 | Capability and degraded-mode compatibility gaps | MODEL-02, MODEL-04, MODEL-11 |
+| I67-F11 | No proven dispatch-boundary budget reservation | MODEL-05, BILL-03 |
+| I67-F12 | Developer/customer/platform payer ambiguity | MODEL-06, BILL-07 |
+
