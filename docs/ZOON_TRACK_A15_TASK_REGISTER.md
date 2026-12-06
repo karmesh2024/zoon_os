@@ -654,3 +654,27 @@ Architecture refinement appended to `docs/ZOON_TRACK_A15_D74_CUSTOMER_INTEGRATIO
 | DWF-13 | P0 | OPEN | Test that requester consent cannot authorize cost, data disclosure, install, grants or execution | Mandatory negative authorization tests |
 
 **Status:** DWF-01..08 DOCUMENTED; DWF-09..13 OPEN. No implementation or customer/provider action was performed. B0 remains OPEN; B1 remains BLOCKED.
+
+
+## 25. D75 — Current Business Domain, Customer Chat and Connector UI implementation audit
+
+Architecture record: `docs/ZOON_TRACK_A15_D75_CURRENT_UI_IMPLEMENTATION_AUDIT.md`
+
+D75 audits the existing Business Domain workspace, Customer Chat, customer BD-CONNECT service and the separate administrative Database Connectors tab. The audit finds useful domain concepts, but local/demo persistence, hard-coded tenant/actor context, client-side approval/success state, auto-activation on generic connector approval, incomplete tenant enforcement in connector helpers and simulated production validation prevent these surfaces from being treated as enterprise authority. The `/api/zoon`, `/api/zoon/hitl-approve` and `/api/business-domains` routes currently fail closed with HTTP 503 pending canonical identity and authorization; preserve that containment.
+
+| ID | Priority | Status | Task and acceptance evidence |
+|---|---|---|---|
+| UI-01 | P0 | OPEN | Replace Business Domain local/demo authority with authenticated server APIs and tenant-scoped persistence |
+| UI-02 | P0 | OPEN | Derive actor, tenant, project, department and delegated role server-side; remove client-supplied identity/authority |
+| UI-03 | P0 | OPEN | Implement organization tree, departments, manager delegation and digital-employee lifecycle surfaces |
+| UI-04 | P0 | OPEN | Separate capability definitions/assignments/business mappings from customer connector grants |
+| UI-05 | P0 | OPEN | Implement customer connector approval, grant-diff, activation, expiry and revocation state machine |
+| UI-06 | P0 | OPEN | Remove automatic ACTIVE connection provisioning from generic integration approval |
+| UI-07 | P0 | OPEN | Make Chat approval server-authoritative, immutable-action-bound and durably audited |
+| UI-08 | P0 | OPEN | Persist conversations and execution events server-side with tenant/actor ownership and bounded local cache |
+| UI-09 | P0 | OPEN | Prevent client-side tool output from claiming execution success; render only server-owned run state |
+| UI-10 | P1 | OPEN | Separate Customer Connector UI from Admin Database Connectors and reconcile Supabase/Neon defaults |
+| UI-11 | P0 | OPEN | Replace simulated production validation with test-only simulation and verifiable real evidence |
+| UI-12 | P0 | OPEN | Add adversarial UI/API integration tests for tenant isolation, role escalation, approval replay, revocation and false success |
+
+**D75 status:** Source-level audit and documentation completed; UI-01..12 remain OPEN. No code, UI, database, SQL, credentials, connections, tests, build, merge or deployment changed/executed. No live browser visual inspection was performed. B0 remains OPEN; B1 remains BLOCKED. D75 is inserted before the planned Agent Runtime Internals design, now D76.
