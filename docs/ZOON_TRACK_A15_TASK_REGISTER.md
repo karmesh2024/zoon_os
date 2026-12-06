@@ -688,3 +688,32 @@ D75 additional connector-screen findings: `CustomerConnectionStudio` still has f
 | UI-15 | P0 | OPEN | Remove implicit demo credential fallback from production Odoo/customer connector flows; use customer-scoped secret handling |
 | UI-16 | P1 | OPEN | Label and isolate Neon demo preset to test-only tenant/environment; prevent demo source from appearing as customer production data |
 | UI-17 | P0 | OPEN | Implement explicit server-owned connector lifecycle states; separate connectivity validation from authorization/grant activation |
+
+
+## 26. D76 — Master execution portfolio and database roadmap
+
+Architecture/portfolio record: `docs/ZOON_TRACK_A15_D76_MASTER_EXECUTION_PORTFOLIO_AND_DATABASE_ROADMAP.md`
+
+D76 is now the governing cross-front priority and dependency plan. It consolidates B0/B1/B2/B3, I39/I41–I69, D70–D75, UI-01..17, CIP-14..19, DWF-09..13, EXEC-17..18 and RT-16..18. It establishes one active implementation front at a time and makes the current active front **B0 closure evidence + I39 schema review**. B2 schema preparation may continue offline/documentation-only, but no project or database action is permitted until B0 is evidenced closed and the user explicitly approves B1.
+
+| Phase | Priority | Status | Scope / exit gate |
+|---|---|---|---|
+| P0 B0 closure | P0 Critical | OPEN | B0-01..10 evidence; exact-HEAD scans, privileged-write and Remony census, I39 review, owner credential/log attestation, tests/typecheck/lint/build |
+| P1 B1 independent Zoon project | P0 Critical | BLOCKED | Only after B0 close + explicit owner/region/plan/cost approval |
+| P2 B2 schema/RLS/migrations | P0 Critical | BLOCKED | Only after B1 and reviewed migration/privilege matrix |
+| P3 B3 identity/org/project vertical slice | P0 Critical | BLOCKED | B2 and cross-tenant tests pass |
+| P4 core publisher/artifact/capability governance | P0 High | BLOCKED | B3 stable |
+| P5 Business Domain/workforce | P0 High | BLOCKED | B3 + P4 contracts |
+| P6 Customer Connector/Gateway | P0 High | BLOCKED | B3 + typed capabilities + customer delegation |
+| P7 Chat/Orchestration | P0 High | BLOCKED | B3/P4/P5 and authorized read-only connector path |
+| P8 Runtime/memory | P0 High | BLOCKED | Identity and first vertical slice contracts |
+| P9 controlled write/advanced operations | P1 | BLOCKED | Read-only path proven |
+| P10 Desktop/distribution/scale | P1 | BLOCKED | Stable APIs and measured workload |
+
+**Status distinction:** DOCUMENTED is not IMPLEMENTED. D70–D76 and earlier I-records are design/audit evidence; D75 UI-01..17, D74 CIP/DWF implementation tasks, D72 EXEC-17..18 and D73 RT-16..18 remain open. Existing targeted source changes and fail-closed API states do not establish B0 closure or end-to-end production readiness.
+
+**Database decision:** one independent Zoon Supabase/PostgreSQL project initially, not one DB per customer; customer ERP/Oracle/SAP/CRM records remain in customer systems. Neon remains test-only; Remony unchanged. No independent Zoon project or schema has been created. SQL migrations remain the sole schema history; Prisma is selective/server-only after census and schema review.
+
+**Current active front:** B0-01/02 local verification; B0-03/06 privileged-write and Remony dependency census; B0-04 I39 review; B0-05 owner credential rotation/provider log review; B0-07/08 exact-HEAD quality and blind-spot checks. If the user is away from the computer, only documentation/review continues and local evidence remains OPEN.
+
+**D76 status:** portfolio ordering documented. No code, database, SQL, credentials, connections, tests, build, merge or deployment changed/executed. B0 OPEN; B1/B2 BLOCKED.
