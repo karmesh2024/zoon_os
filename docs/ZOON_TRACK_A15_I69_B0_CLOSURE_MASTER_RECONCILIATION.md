@@ -1,0 +1,160 @@
+# Zoon Track A15 — I69 B0 Closure Master Reconciliation
+
+**Status:** DOCUMENTED — reconciliation of repository evidence; B0 remains OPEN  
+**Branch:** `security/track-a-zoon-independent-identity-2026-12-04`  
+**Reconciliation date:** 2026-12-06  
+**Reviewed HEAD before this document:** `8897cceaf1d846f7269d06c39207c16c5c36dc54`  
+**Decision:** Do not start B1 yet. Complete the named local and owner evidence gates first; do not wait for unrelated product features after B0 closes.
+
+## 1. Executive conclusion
+
+The architecture and audit work is substantial, but **B0 is not closed**. The current record contains designs, source audits, contracts, scripts and task definitions; it does not contain the execution evidence needed to prove the independent identity/persistence boundary safe.
+
+There is no verified evidence in the reviewed Track A record that:
+- the persistence census has been run and all results reviewed;
+- normal and strict DB boundary checks have been run;
+- the full privileged-write and runtime dependency inventory is complete;
+- the affected Supabase and Neon credentials have been rotated/revoked and provider logs reviewed by the owner;
+- focused tests, TypeScript validation, lint or production build have passed on this exact branch HEAD;
+- the I39 grants/RLS design has been formally reviewed and tested against a real independent Zoon project.
+
+Therefore B1 remains BLOCKED. This is a factual gate decision, not a recommendation to continue architecture documents indefinitely.
+
+## 2. Evidence vocabulary used in this reconciliation
+
+- **IMPLEMENTED + VERIFIED:** code is present and its acceptance command/test result is recorded against a known commit.
+- **DOCUMENTED:** architecture, contract, audit, test plan or script exists; runtime behavior is not proven.
+- **OPEN / NOT EVIDENCED:** required work or proof is absent.
+- **OWNER ACTION REQUIRED:** only the user/account owner can perform or attest the provider/account action.
+- **BLOCKED ON B1/B2:** cannot be completed until the independent Zoon environment exists and is approved.
+
+A Git commit, design document, test file, script or passing static self-test is not evidence that the production behavior works.
+
+## 3. B0 gate-by-gate reconciliation
+
+| Gate | Current classification | Evidence reviewed | What closes it |
+|---|---|---|---|
+| B0-01 persistence AST census | OPEN / NOT EXECUTED | I43 scanner and package script exist; generated report is not evidenced | Run `npm run audit:zoon-persistence`; review every finding and parser/read error; preserve counts and SHA256 |
+| B0-02 DB boundary checks | OPEN / NOT EXECUTED | Guard script exists; normal and strict outputs are absent | Run `npm run check:zoon-boundary` and `node scripts/check-zoon-db-boundary.mjs --strict`; remove all strict-mode debt or record reviewed exception |
+| B0-03 privileged-write census | OPEN / PARTIAL DOCUMENTATION | I47-I68 inspect many critical domains, but no exhaustive route/server-action/RPC/SQL/trigger/cron/worker/service-role inventory is evidenced | Complete one route-to-repository-to-table/RPC map; identify every privileged writer and owner |
+| B0-04 physical identity/RLS/grants review | DOCUMENTED / REVIEW OPEN | I39 contains a detailed physical schema, composite FK, grants and RLS design; no executable migration or applied/tested grants | Complete formal design review, record decisions, then test on the independent B2 database |
+| B0-05 exposed credential rotation and provider logs | OWNER ACTION REQUIRED / BLOCKED | Prior audits identify plaintext database connection strings in repository history; current cleanup does not revoke historical credentials | Owner rotates/revokes affected Supabase and Neon credentials, checks local/CI/deployment usage, reviews provider logs, decides Git-history remediation; attest without sharing secrets |
+| B0-06 Remony independence | OPEN / PARTIAL | Track A isolation and Zoon-specific configuration direction are documented; audits still show generic/legacy Supabase paths and no exhaustive runtime proof | Complete dependency/config/worker/desktop/CI/RPC census; prove no Zoon runtime resolves to Remony or generic legacy credentials |
+| B0-07 tests/typecheck/lint/build | OPEN / NOT EXECUTED | No exact-HEAD execution evidence; package has build/lint and no test/typecheck scripts | Install from lockfile with `npm ci`; run focused Jest, `npx tsc --noEmit`, `npm run lint`, `npm run build`; archive exact commit, versions, commands and exit codes |
+| B0-08 scanner blind-spot reconciliation | OPEN | I43 scanner is AST inventory aid, not semantic dataflow proof | Manually reconcile dynamic imports, RPC names, SQL, server actions, environment references and external Supabase config |
+| B0-09 backup/recovery/retention/key lifecycle | DOCUMENTED / IMPLEMENTATION OPEN | I62-I64 provide design and gaps; no independent project restore/retention/key recovery evidence exists | Carry design into B1/B2 and perform restore/key recovery drills before production data |
+| B0-10 architecture decision consolidation | DOCUMENTED / CLOSEOUT OPEN | I41/I53 and I39 decisions exist; I69 consolidates the B0 decision | Review I69 as current gate summary; update ADR/task register if decisions change |
+
+**Result:** no B0 P0 gate is evidenced COMPLETE. B0 stays OPEN.
+
+## 4. What is actually implemented versus documented
+
+### 4.1 Verified repository artifacts / code changes
+
+- Track A contains isolated documentation and code changes; current branch is not the protected branch or main.
+- I43 added an AST persistence scanner and npm script. Its existence is verified; its execution is not.
+- The DB boundary guard script exists and has a normal and strict mode. Its execution on this worktree is not evidenced.
+- Source changes in earlier Track A slices include targeted identity/admin scoping and removal of plaintext connection values from current SQL/test fixtures. These changes do not prove historical credential revocation or complete application isolation.
+- I68 and this I69 are audit/reconciliation documents, not runtime security remediations.
+
+### 4.2 Documented, but not implemented/proven end-to-end
+
+- Independent Zoon PostgreSQL/Auth/Storage topology and physical identity schema.
+- Canonical server-side ExecutionContext factory and membership/authorization repositories.
+- Business Domain durable persistence and customer-side connector gateway.
+- Durable Memory Access Layer, provenance, deletion propagation and tenant-safe retrieval.
+- Durable workflow/task queue, lease/fencing, approvals/outbox and side-effect reconciliation.
+- Desktop OS-backed key custody, native sandbox, installer and updater.
+- Artifact registry, installation, license issuance, revocation and update lifecycle.
+- Observability/incident response, backup/restore, privacy/deletion, tenant lifecycle, billing/ledger, model policy and integrated threat testing.
+
+### 4.3 Owner/environment evidence still missing
+
+- Supabase and Neon credential rotation/revocation.
+- Provider access-log review and Git history remediation decision.
+- Local exact-HEAD scanner, strict boundary, tests, typecheck, lint and build results.
+- New independent Zoon project creation approval and B1 setup choices.
+
+## 5. I39 schema/RLS review conclusion
+
+I39 is a substantive physical design package, not a vague placeholder. Its central choices are coherent for the first independent release:
+- separate Zoon Auth/PostgreSQL/Storage project;
+- server-mediated access to canonical identity tables;
+- no direct `anon` or `authenticated` privileges on protected identity/membership/role/entitlement/operator/audit tables;
+- RLS enabled as defense-in-depth, not as a substitute for grants or server authorization;
+- no permissive `USING (true)` policies;
+- service-role access restricted to server-side repositories with exact scope predicates;
+- composite foreign keys tying project and tenant memberships to the same organization/user;
+- versioned membership/assignment state and revalidation before sensitive side effects.
+
+Remaining review questions before B2:
+1. Confirm all table/column names and FK ordering against the complete first vertical slice and every current consumer.
+2. Confirm Supabase role defaults, grants, exposed schemas and migration-owner behavior on the new project.
+3. Confirm service-role bypass assumptions and ensure repositories always enforce authorization scope.
+4. Confirm bootstrap/operator elevation and dual-control procedure.
+5. Turn the package into migrations only after B1; test the actual privilege matrix and cross-tenant denials on the independent project.
+
+I39 does not require creating one database per Business Domain customer. The chosen initial topology remains one independent Zoon control-plane PostgreSQL project, with customer ERP data staying in the customer's data plane. Customer-local/on-prem components may be added as gateway/runtime deployments, not as a requirement to install a separate Zoon control-plane database for every customer.
+
+## 6. Dependency ordering — what must happen before B1 and what can follow
+
+### Must close before B1
+1. B0-01 and B0-02: local scanners and strict boundary evidence.
+2. B0-03 and B0-08: privileged-write and persistence dependency inventory sufficiently complete to bound the migration.
+3. B0-04: I39 physical identity/RLS/grants design review signed off as the B2 target.
+4. B0-05: owner confirms credential rotation/revocation and provider log review, plus history remediation decision.
+5. B0-06: no Remony runtime dependency proven for the intended first vertical slice.
+6. B0-07: focused tests, typecheck, lint and build on the exact Track A commit.
+7. Explicit user approval for B1 project creation, region, plan/cost and owning organization.
+
+### Can proceed after B1/B2 without blocking creation of the independent project
+- Full Business Domain persistence conversion beyond the first identity/organization/project vertical slice.
+- Full Memory Access Layer and all retrieval features.
+- Oracle/SAP/Workday connector implementations and synchronization/CDC.
+- Full billing, payment, developer payout and model cost settlement.
+- Native Desktop installer, advanced OS sandbox and full offline mode.
+- Full artifact rollout/update automation.
+- Comprehensive SLOs after workload baselines.
+- Customer-wide deletion/export automation beyond the first safe data inventory and retention controls.
+
+These remain product/security tasks with their own release gates; they are not reasons to postpone B1 indefinitely once B0 is genuinely closed.
+
+## 7. Recommended execution sequence after B0
+
+1. **B1:** create a new independent Zoon Supabase project under the approved owner/organization, after confirming available region, plan and budget. Do not reuse Remony.
+2. Verify project reference, Auth issuer, database endpoint, Storage and privileged access; store credentials only in approved secret settings.
+3. **B2:** create reviewed, versioned SQL migrations and pgTAP tests from I39; apply only to the new Zoon project after target identity preflight.
+4. Implement the first vertical slice: user profile -> organization -> membership -> project -> trusted ExecutionContext -> scoped repository/API.
+5. Prove two organizations/two projects isolation and negative authorization cases.
+6. Only then migrate the next domain slice.
+
+Prisma remains selective and server-only after the relational schema is established; SQL migrations remain the sole schema history. Supabase SDK remains for Auth/Storage/Realtime functions where appropriate. Neither Prisma nor Supabase service role replaces the Mother Core authorization decision.
+
+## 8. Immediate work queue
+
+| Order | Task | Owner | Evidence |
+|---|---|---|---|
+| 1 | Run local verification sequence on the exact Track A branch | Repository operator/user at local machine | Command outputs, commit SHA, runtime versions, census JSON SHA |
+| 2 | Complete provider credential rotation/revocation and access-log review | Account owner | Confirmation only; no secret values |
+| 3 | Complete privileged-write and Remony dependency review | Engineering audit | Route/RPC/worker/config inventory |
+| 4 | Review and accept I39 physical identity/RLS/grants package | Architecture/security owner | Recorded decisions and any changes |
+| 5 | Reconcile results in task register and decide B0 closure | Joint review | All P0 gates evidenced |
+| 6 | Request explicit B1 approval | User | Project owner, region, plan/cost and authorization |
+
+No local command should be claimed complete until actually executed in the user's repository environment. If the user is away from the computer, continue documentation/review only and leave local checks pending.
+
+## 9. Explicit non-actions
+
+- No Supabase project was created.
+- No database, SQL migration, schema, grant, RLS policy or Auth user was created or modified.
+- No connection to Remony or Neon was made.
+- No credentials were rotated, revoked, revealed or changed.
+- No provider logs or local environment settings were accessed.
+- No local scanner, tests, typecheck, lint or build was executed.
+- No main/protected branch merge, production change or deployment occurred.
+
+## 10. Final gate decision
+
+**B0 = OPEN. B1 = BLOCKED.**
+
+The next decisive step is not I70. It is to collect the outstanding local and owner evidence in Section 8. Once those items pass, request the user's explicit B1 approval. Do not create another architecture-only audit to avoid this gate.
