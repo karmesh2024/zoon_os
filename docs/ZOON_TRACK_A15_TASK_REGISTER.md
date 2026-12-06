@@ -948,6 +948,8 @@ D76 is now the governing cross-front priority and dependency plan. It consolidat
 | AUTHZ-05 | P0 | DOCUMENTED | Preserve separate organization-membership and project-membership role assignment tables pinned to exact role versions and membership generations | Prevents polymorphic scope ambiguity and stale-generation privilege carryover |
 | AUTHZ-06 | P0 | DOCUMENTED | Define default-deny runtime authorization chain across subject, organization, exact membership, project, assignment, role version, permission and contextual policy | Ensures no role bypasses parent lifecycle or resource ownership checks |
 | AUTHZ-07 | P0 | DOCUMENTED | Define DEPRECATED as no-new-grants and RETIRED as deny for existing pinned assignments; explicit audited role migration | Supports safe evolution and emergency withdrawal |
+| AUTHZ-13 | P0 | DOCUMENTED | Reconcile legacy Section 18 assignment actor/subject references with durable `subject_id`; preserve `(role_key, scope_type, role_version)` and permission-version uniqueness | Prevents conflicting identity and catalogue contracts across design sections |
+| AUTHZ-14 | P0 | DOCUMENTED | Reserve `organization.owner` from generic grant/revoke APIs; only bootstrap/ownership-transfer commands may mutate it while preserving last-owner invariant | Prevents accidental ownership escalation or removal of the final owner |
 | AUTHZ-08 | P0 | OPEN | Approve final permission matrix against actual Developer Platform UI/API operations and command handlers | Candidate permission families are not authorization approval |
 | AUTHZ-09 | P0 | OPEN | Decide custom organization-defined roles; recommendation is defer from B2.1 minimum slice | Avoids unreviewed privilege composition before system roles are stable |
 | AUTHZ-10 | P0 | OPEN | Define Platform Operator control-plane schema, bootstrap, MFA, dual-control and emergency access | Must not reuse organization/project assignment tables |
@@ -956,6 +958,7 @@ D76 is now the governing cross-front priority and dependency plan. It consolidat
 | AUTHZ-TEST-01 | P0 | OPEN | Test cross-scope role/permission FK rejection, no wildcard, role immutability/checksum, version pinning, DEPRECATED/RETIRED behavior and unauthorized self-promotion | Requires independent Zoon Postgres and command layer; not executed |
 | AUTHZ-TEST-02 | P0 | OPEN | Test org role cannot grant project execution, project role cannot cross projects, parent membership suspension/revocation denies, stale cache/session version denies | Requires integration/runtime test harness; not executed |
 | AUTHZ-TEST-03 | P0 | OPEN | Test concurrent grant/revoke CAS, duplicate current assignment, grant-ceiling enforcement, idempotent retries and audit/outbox atomicity | Requires independent Zoon Postgres; not executed |
+| AUTHZ-TEST-04 | P0 | OPEN | Test owner-role generic API denial, last-owner protection under concurrent revoke/transfer, and audited privileged ownership command | Requires independent Zoon Postgres and controlled command layer; not executed |
 | AUTHZ-REVIEW-01 | P0 | OPEN | Obtain formal owner/security approval of I39A Section 23 and permission-to-API matrix | Documentation is not formal B0-04 approval |
 
 ### Review checkpoint
