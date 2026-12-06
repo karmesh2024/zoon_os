@@ -224,3 +224,46 @@ Do not rewrite the interfaces first. Fix their authority and data contracts in t
 ## 10. Sequencing decision
 
 D75 inserts the current-UI audit before the previously planned Agent Runtime Internals design. The next architecture record is therefore **D76 — Agent Runtime Internals and Isolation**. Runtime design must use the UI/API trust boundaries and remediation findings recorded here; the audit does not replace D74 or authorize implementation.
+
+
+## 11. Additional connector workspace review — BD-CONNECT screens
+
+The source-level review was extended to the actual customer connector components that sit alongside the service:
+
+- `src/domains/bd-connect/CustomerConnectionStudio.tsx`
+- `src/domains/bd-connect/RealDataWorkspacePanel.tsx`
+- `src/domains/bd-connect/useRealDatabaseQuery.ts`
+
+### CON-UI-06 — Customer Connector Studio still defaults to a fixed customer context
+
+The component accepts `tenantId` and `domainId` props but defaults them to fixed demo identifiers. It obtains connection lists, connector definitions and approval requests from the client-side `CustomerConnectionService`. This is suitable only for a prototype. Production tenant and domain must come from verified server-side membership and delegation, not component defaults or caller props.
+
+### CON-UI-07 — Customer DSN testing is correctly fail-closed, but the UI still contains a demo shortcut
+
+The DSN test handler explicitly stops with `TENANT_CONNECTION_AUTHORITY_REQUIRED` rather than sending customer database credentials through the platform-admin database API. Preserve this fail-closed behavior. However, the UI offers a managed Neon preset path for demo convenience. It must remain isolated to an explicitly labelled test tenant/environment and must never be presented as a customer's real connection or as permission to use customer data.
+
+### CON-UI-08 — Odoo test form contains demo credential defaults
+
+The Odoo form initializes a sample username and substitutes a demo API key when no key is entered. A production connection form must not silently substitute demo credentials or imply a successful test; credentials must be supplied through a customer-scoped server-side secret flow and the result must identify the actual environment and authenticated principal without exposing secrets.
+
+### CON-UI-09 — RealDataWorkspacePanel exposes arbitrary SQL in a customer-facing workspace
+
+The panel allows custom SQL text and sends it through `useRealDatabaseQuery` to `/api/admin/database/query`, using a platform-admin database query route. Although that route is intended to be read-only/admin-authorized, this is not an acceptable customer Business Domain execution contract. It couples customer workspace behavior to platform database administration and exposes SQL as the interaction model.
+
+Required direction: replace this panel's customer workflow with typed business capabilities (for example, list purchase orders, inspect supplier status, summarize inventory) invoked through Zoon Authorization/Execution and a customer Connector Gateway. The gateway maps typed operations to source-specific queries. Do not expose arbitrary SQL to agents, Chat or ordinary Business Domain users. If a privileged database diagnostic console is retained, keep it in the platform-admin product with separate identity, elevated permission, audit and environment banners.
+
+### Connector UI acceptance refinement
+
+A customer connector cannot become usable merely because a row is visible or a connectivity test succeeds. The UI must distinguish: DRAFT configuration, pending business review, pending security/grant approval, credentials pending, connectivity tested, contract validated, ACTIVE, DEGRADED, EXPIRED, PAUSED and REVOKED. Every status must come from server-owned records. Test success proves connectivity/contract only; it does not itself issue or widen a grant.
+
+Add the following tasks to the D75 remediation set:
+
+| ID | Priority | Status | Task / acceptance evidence |
+|---|---|---|---|
+| UI-13 | P0 | OPEN | Remove fixed tenant/domain defaults from customer Connector Studio; derive trusted customer scope server-side |
+| UI-14 | P0 | OPEN | Replace customer-facing arbitrary SQL workspace with typed capability calls through Zoon Runtime and customer Gateway |
+| UI-15 | P0 | OPEN | Remove implicit demo credential fallback from production Odoo/customer connector flows; use customer-scoped secret handling |
+| UI-16 | P1 | OPEN | Label and isolate Neon demo preset to test-only tenant/environment; prevent demo source from appearing as customer production data |
+| UI-17 | P0 | OPEN | Implement explicit server-owned connector lifecycle states; separate connectivity validation from authorization/grant activation |
+
+**Additional review status:** Customer Connector Studio and the Real Data workspace were source-inspected. No live external system was contacted and no UI was exercised in a running browser.
