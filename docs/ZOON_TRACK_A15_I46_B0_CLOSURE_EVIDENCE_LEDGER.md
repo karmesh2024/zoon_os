@@ -40,14 +40,16 @@ Run from the repository root on the approved Track A branch. Never paste .env.lo
 
 1. Confirm branch: git status --short --branch
 2. Confirm HEAD: git rev-parse HEAD
-3. Identify the approved package manager. The inspected tracked tree had no root lockfile; do not generate one casually.
-4. Run: npm run audit:zoon-persistence
-5. Review reports/zoon-persistence-census.json and parser/read errors.
-6. Run: npm run check:zoon-boundary
-7. Run focused tests for Zoon config, Zoon admin, get-current-user, ExecutionContext contract, connection-secret provider, and impacted API containment.
-8. Run TypeScript no-emit using the actual tsconfig and approved script.
-9. Run production build.
+3. The current tracked tree contains `package-lock.json` with lockfileVersion 3. After confirming the worktree is clean and the branch is correct, use `npm ci` (not `npm install`) to reproduce the locked dependency tree. Stop if it fails; do not regenerate the lockfile as a workaround.
+4. Run: `npm run audit:zoon-persistence`.
+5. Review `reports/zoon-persistence-census.json`, all findings, and parser/read errors; the scanner is an inventory aid, not a complete semantic dataflow proof.
+6. Run: `npm run check:zoon-boundary` and separately `node scripts/check-zoon-db-boundary.mjs --strict`; the normal guard intentionally tolerates bounded legacy debt, while strict mode must fail until that debt is removed.
+7. Run focused tests with `npx jest --runInBand` and explicit paths for Zoon config, Zoon admin, get-current-user, ExecutionContext contract, connection-secret provider, and impacted API containment. The current `package.json` does not define a `test` script.
+8. Run TypeScript validation with `npx tsc --noEmit` against the tracked `tsconfig.json`; the current `package.json` does not define a `typecheck` script.
+9. Run production build with `npm run build`.
 10. Record command, exit code, runtime version, and concise output summary. Do not include secrets.
+
+The current branch tree has no `.github/workflows/` files, so do not treat the absence of CI runs as a successful CI result. Local execution evidence remains mandatory.
 
 If dependency installation or a check fails, record the exact error and stop. Do not weaken security checks merely to get a green result.
 
