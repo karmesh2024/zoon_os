@@ -289,3 +289,37 @@
 | I65-F09 | Offboarding and final closure | TEN-08, TEN-09, PRIV-04, PRIV-05 |
 | I65-F10 | Atomic lifecycle audit/outbox/notifications | TEN-10, OPS-01, OPS-02, OPS-04 |
 
+
+
+## 19. Usage metering, billing, quotas and credit ledger — I66
+
+| ID | Priority | Status | Task and acceptance evidence | Why / dependency |
+|---|---|---|---|---|
+| BILL-01 | P0 | DOCUMENTED | Define canonical commercial domain boundaries for subscription, entitlement, quota, reservation, usage, ledger, invoice/payment and settlement | I66-F01/F02/F05; existing concepts are split across local engines and schemas |
+| BILL-02 | P0 | DOCUMENTED | Define append-only double-entry credit ledger with integer minor units, balanced journals, compensating entries and immutable references | I66-F05; no durable authoritative ledger proven |
+| BILL-03 | P0 | DOCUMENTED | Implement idempotent quota reservation/capture/release and concurrency-safe limit enforcement | I66-F03/F04/F06; process-local counters and pre-dispatch increment risk |
+| BILL-04 | P0 | DOCUMENTED | Implement trusted usage event envelope, event deduplication, provenance, run/task/provider/model attribution and late-event handling | I66-F06/F09; no durable ingestion/deduplication proof |
+| BILL-05 | P0 | DOCUMENTED | Implement immutable versioned rate cards and deterministic settlement; separate Zoon units from BYOK/provider charges | I66-F08/F09; no complete pricing/rate snapshot model |
+| BILL-06 | P0 | DOCUMENTED | Implement invoice, payment attempt/webhook, refund, chargeback and period-close lifecycle with signature/replay validation | I66-F08/F10; no payment/finance lifecycle proven |
+| BILL-07 | P0 | DOCUMENTED | Implement separate developer payable/revenue-share and customer budget accounts with reconciled settlement | I66-F08; developer/platform/customer money must not be pooled |
+| BILL-08 | P1 | OPEN | Define Egypt market currency, tax, settlement, payment provider and merchant-of-record requirements with business/legal owner | I66-F08; EGP, VAT, payment and payout assumptions not approved |
+| BILL-09 | P0 | DOCUMENTED | Add adversarial concurrency/property tests for overspend, duplicate events, retries, partial failure, UNKNOWN outcomes, refund and ledger invariants | I66-F03/F04/F06/F10; no verified finance acceptance suite |
+| BILL-10 | P1 | OPEN | Define usage analytics, cost attribution, budget alerts, anomaly detection and customer/developer reporting without leaking other tenants | I66-F09; source metrics do not establish tenant-safe finance reporting |
+
+**I66 audit:** `docs/ZOON_TRACK_A15_I66_USAGE_METERING_BILLING_QUOTAS_AND_CREDIT_LEDGER_AUDIT.md` — DOCUMENTED, read-only source audit. No runtime billing implementation, financial transaction, database, payment provider, test, build or deployment was executed. B0 remains OPEN; B1 remains BLOCKED.
+
+## 20. I66 audit-to-task closure map
+
+| Finding | Subject | Follow-through |
+|---|---|---|
+| I66-F01 | Desktop usage meter is process-local | BILL-03, BILL-04 |
+| I66-F02 | Hard-coded commercial plan catalog and device plan assignment | BILL-01, BILL-05, TEN-05 |
+| I66-F03 | Resource ledger is in-memory and non-atomic | BILL-02, BILL-03, EX-02 |
+| I66-F04 | Usage increments before connector dispatch succeeds | BILL-03, BILL-04, EX-03 |
+| I66-F05 | No proven append-only credit ledger | BILL-02 |
+| I66-F06 | No durable idempotent usage ingestion/settlement | BILL-03, BILL-04, BILL-09, OPS-04 |
+| I66-F07 | Entitlement trust provider deliberately fail-closed | BILL-01, ART-06, ID-06 |
+| I66-F08 | Pricing/revenue share/payment lifecycle incomplete | BILL-05, BILL-06, BILL-07, BILL-08 |
+| I66-F09 | Usage attribution and cost dimensions incomplete | BILL-04, BILL-05, BILL-10 |
+| I66-F10 | Reconciliation and finance controls unproven | BILL-02, BILL-06, BILL-07, BILL-09 |
+
