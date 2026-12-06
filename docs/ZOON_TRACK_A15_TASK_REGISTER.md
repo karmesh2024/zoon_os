@@ -2,7 +2,7 @@
 
 **Purpose:** Single source of truth for unresolved findings, decisions, implementation tasks, acceptance evidence and reasons for deferral.  
 **Branch:** `security/track-a-zoon-independent-identity-2026-12-04`  
-**Last updated:** I39A (2026-12-06)  
+**Last updated:** I39A/I65 lifecycle reconciliation (2026-12-06)  
 **Program status:** B0 OPEN — independent Zoon database creation is not yet authorized.
 
 > A report is not implementation evidence. A task is COMPLETE only when its acceptance evidence is linked and verified. Documentation-only work is labeled DOCUMENTED, not COMPLETE. A task blocked by a prerequisite remains OPEN/BLOCKED and must not be silently dropped.
@@ -725,3 +725,26 @@ D76 is now the governing cross-front priority and dependency plan. It consolidat
 **Current active front:** B0-01/02 local verification; B0-03/06 privileged-write and Remony dependency census; B0-04 I39 review; B0-05 owner credential rotation/provider log review; B0-07/08 exact-HEAD quality and blind-spot checks. If the user is away from the computer, only documentation/review continues and local evidence remains OPEN.
 
 **D76 status:** portfolio ordering documented. No code, database, SQL, credentials, connections, tests, build, merge or deployment changed/executed. B0 OPEN; B1/B2 BLOCKED.
+
+## 17. I39A + I65 tenant lifecycle and customer activation reconciliation
+
+| ID | Priority | Status | Task and acceptance evidence | Why / dependency |
+|---|---|---|---|---|
+| TEN-01 | P0 | DOCUMENTED | Adopt I65 tenant lifecycle states and guarded transitions: requested, verification, provisioning, active, restricted, suspension/reinstatement, closure/offboarding and exceptional partial/failure/legal-hold states; every transition uses expected version/CAS, reason, idempotency and audit/outbox | I65-F01/F07/F09; prevent a status flag from bypassing lifecycle work |
+| TEN-02 | P0 | DOCUMENTED | Define lifecycle command authority and state transition matrix; prohibit arbitrary client status PATCH and client-supplied actor/tenant IDs as authority | I65-F02/F03; server-derived opaque ExecutionContext required |
+| TEN-03 | P0 | DOCUMENTED | Define idempotent customer onboarding and exact-release customer acceptance, with owner/delegate approval and atomic tenant provisioning/outbox | I65-F02; acceptance is distinct from provisioning and connector approval |
+| TEN-04 | P0 | DOCUMENTED | Define tenant membership invitation/acceptance/activation/suspension/removal, role ceiling, last-owner protection and scoped session/grant revocation | I65-F03/F08; membership removal must not delete global user or other memberships |
+| TEN-05 | P0 | DOCUMENTED | Separate commercial subscription state from scoped entitlement grants; verify provider events and derive entitlement server-side | I65-F04; billing state and entitlement are not tenant membership or role |
+| TEN-06 | P1 | DOCUMENTED | Keep device identity, workload identity and connector technical grants separate from human membership and Business Domain capability assignment; bounded expiry/revocation | I65-F05/F06; connector access must be exact workload/audience/resource/operation scoped |
+| TEN-07 | P0 | DOCUMENTED | Define reason-coded suspension/reinstatement matrix; stop new admissions, reconcile in-flight external effects, re-evaluate policy and never revive revoked credentials | I65-F07; external ERP side effects cannot be assumed rolled back |
+| TEN-08 | P0 | DOCUMENTED | Connect tenant closure to I64 export, retention, legal hold, deletion and I63 restore/tombstone rules; partial offboarding remains visible | I65-F08/F09; no false CLOSED state |
+| TEN-09 | P1 | OPEN | Implement durable offboarding case, fan-out acknowledgements, retry/reconciliation and final closure certificate | I65-F09; requires B1/B2 and domain-specific stores |
+| TEN-10 | P0 | DOCUMENTED | Specify atomic lifecycle event + outbox, event taxonomy, dedupe keys, correlation, before/after state and immutable evidence retention | I65-F10; depends on OPS-02/OPS-04 and B1/B2 for implementation |
+| TEN-11 | P0 | DOCUMENTED | Enforce runtime admission conjunction: tenant lifecycle + exact release acceptance + entitlement + active membership + capability/business approval + connector grant + execution admission | I39A Section 11; prevents one grant/status from substituting for another |
+
+### I39A/I65 review checkpoint
+
+- **DOCUMENTED:** I39A Sections 11–13 now reconcile I65 lifecycle states with the I39 identity boundary and explicitly separate customer solution acceptance, commercial entitlement, tenant membership, Business Domain capability/approval and connector technical grant.
+- **DOCUMENTED:** negative acceptance cases cover missing/revoked/expired state, stale versions, duplicate idempotency requests, publisher/customer boundary and partial offboarding.
+- **OPEN:** B0-04 remains OPEN. This is not formal design approval, SQL/migration implementation, live RLS/grant testing or B0 closure.
+- **Next:** resolve B2.1/B2.2/B2.3 physical ownership/FK dependency list against I22/I39/I45, then formalize B0-04 decisions. Local B0 checks and owner credential actions remain outstanding.
