@@ -141,3 +141,70 @@ B0-04 remains OPEN until the formal review decisions are recorded. Actual SQL gr
 ## 8. Next action
 
 Keep B0 as the sole execution front. At the next design checkpoint, reconcile I39A's schema corrections with I69 and the task register. When the user is at the computer, execute the local B0 evidence gates and owner credential actions; request B1 approval only after B0 is genuinely closed.
+
+
+## 9. Authority boundary scenario — software publisher to customer Business Domain
+
+This section resolves the identity semantics for the first customer deployment. It is a design contract only; it does not add runtime or database objects.
+
+### 9.1 Actors and authority ownership
+
+| Actor | Canonical authority scope | May do | Does not automatically gain |
+|---|---|---|---|
+| Zoon platform operator | Platform scope, separately elevated | Operate platform controls under explicit operator grant, purpose, expiry and audit | Customer business authority or unrestricted ERP data access |
+| Software publisher owner/admin | Publisher organization; publisher projects | Manage publisher users/projects, build and publish releases, administer its commercial relationship within granted scope | Membership in customer tenant; customer HR/finance/clinical authority; ability to approve customer-side business actions |
+| Publisher developer | Assigned publisher project | Build/test artifacts and request publication according to project permissions | Publisher billing/admin or customer production access |
+| Customer organization owner | Customer tenant ownership/admin scope | Accept the solution, appoint customer administrators, approve commercial/customer onboarding actions | Publisher project administration or platform operator authority |
+| Customer Business Domain admin | Exact customer tenant | Manage departments, digital workforce, local roles, policies and assignments within delegated tenant scope | Publisher organization administration or unrestricted connector secret access |
+| Department manager | Delegated department/resource scope | Approve local workflow/process/resource operations within delegation | Tenant-wide administration, publisher authority, or unrelated department access |
+| Customer employee | Assigned user/department/capability scope | Use approved digital employee/workflow capabilities | Configure connector grants, assign platform roles, or alter tenant-wide policies |
+| Customer connector workload | Exact workload identity + connector grant + audience | Execute only named technical operations against approved customer endpoints | Human identity, organization admin, capability approval, or permission to invent new business capabilities |
+
+### 9.2 Critical distinction: provisioning link is not membership
+
+A software publisher may provision a customer tenant through one of its projects. The relationship between `zoon_tenants.owning_organization_id` and optional `provisioning_project_id` records who commercially/technically provisioned the tenant. It does **not** create a publisher user membership in the customer tenant, nor a customer user membership in the publisher organization.
+
+The tenant owner appoints customer administrators. Customer-side membership is independently established and verified. A publisher user may receive a narrowly scoped support/deployment grant only through a separately approved, expiring, purpose-bound delegation. No implicit access is created by project ownership, license issuance, connector installation, or possession of a connection identifier.
+
+### 9.3 Lifecycle and authorization sequence
+
+1. Publisher user authenticates against independent Zoon Auth and is resolved to active publisher organization/project membership.
+2. Publisher project submits a release/provisioning request. The request identifies the intended customer organization/tenant as an untrusted target selector; server verifies the publisher's permission and the target onboarding workflow.
+3. Customer owner (or explicitly delegated customer approver) accepts the solution and the applicable commercial/security terms. This is distinct from technical connector authorization.
+4. Zoon creates/activates the tenant through an idempotent server-side lifecycle command and records owner, provisioning publisher/project, release digest, terms/policy versions and audit/outbox evidence.
+5. Customer owner appoints a Business Domain administrator. That person receives a customer-tenant membership and tenant-scoped role assignment; they do not become a publisher organization member.
+6. Business Domain admin configures departments, digital employees and business assignments. Department managers receive only explicitly delegated scope.
+7. Connector setup is a separate technical workflow. Customer-authorized technical approver grants a connector workload identity named endpoints, operations, resources, validity and revocation conditions. Credentials remain in the approved secret custody boundary and are never exposed to the browser or ordinary tenant members.
+8. A user request enters Chat/Orchestration as intent only. Runtime resolves the user's customer membership, assigned capability, business policy, connector grant and required approval independently before any side effect.
+9. Revoking a tenant membership, capability assignment, connector grant, or publisher support delegation invalidates only the relevant authority; it must not silently mutate the other state machines.
+
+### 9.4 Required independent records and FK semantics
+
+- Publisher organization/project membership remains separate from customer tenant membership.
+- Tenant owner is an organization FK. Provisioning project, if present, uses a composite FK to the same owning organization.
+- Customer user membership references the tenant and the independent Zoon Auth user; it does not require a publisher organization membership.
+- Publisher support access, if offered, must be a separate delegation/grant record with issuer, approver, purpose, exact tenant/resource scope, allowed operations, expiry, revocation, version and audit evidence. Do not model it as a normal customer membership.
+- Connector workload identity and connector grant are separate from human membership and Business Domain capability assignment.
+- A capability assignment is a business authorization record; a connector grant is technical access. Neither substitutes for the other.
+- Customer acceptance of a release, commercial subscription/entitlement, tenant membership, and connector authorization are four separate decisions and records.
+
+### 9.5 Negative authorization cases required in acceptance tests
+
+| Attempt | Expected result | Reason |
+|---|---|---|
+| Publisher developer reads customer tenant merely because their project provisioned it | DENY | Provisioning link is not tenant membership or support delegation |
+| Publisher organization admin edits customer department policy | DENY absent explicit customer delegation | Publisher admin scope ends at publisher organization |
+| Customer Business Domain admin edits publisher artifact source | DENY | Customer tenant role does not grant publisher project authority |
+| Customer employee invokes an unassigned digital employee capability | DENY | Login and tenant membership do not equal capability assignment |
+| Connector workload attempts an operation outside its connector grant | DENY | Technical grant is exact-operation and resource scoped |
+| Connector grant exists but no business capability/approval exists | DENY | Technical connectivity is not business authorization |
+| Business capability exists but connector grant is revoked/expired | DENY | Business authorization cannot bypass technical access |
+| Department manager acts in another department | DENY | Delegated scope is bounded |
+| Publisher support delegation expires but publisher project membership remains active | DENY customer support action | Independent authority lifecycles |
+| Customer user ID or tenant ID is supplied in request body/header | Ignore as authority; resolve canonical records | Caller-controlled selectors are not proof |
+
+## 10. Final design disposition
+
+The first B2.1 schema must not include customer tenant tables simply because the first publisher organization/project slice needs to be implemented. However, the FK and identity contracts must not block B2.2: a tenant belongs to a publisher organization, but customer users are independently admitted to the tenant. Any publisher support access is an explicit delegated grant, not a hidden membership.
+
+This scenario is now documented as part of I39A. It resolves the conceptual ownership boundary, but does not close B0-04: the remaining schema parity, audit semantics, bootstrap, grant/RLS and formal review gates in Sections 4 and 6 remain open.
