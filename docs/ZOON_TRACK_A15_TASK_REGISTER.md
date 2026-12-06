@@ -361,3 +361,47 @@
 | I67-F11 | No proven dispatch-boundary budget reservation | MODEL-05, BILL-03 |
 | I67-F12 | Developer/customer/platform payer ambiguity | MODEL-06, BILL-07 |
 
+
+
+## 23. Platform threat model and trust boundaries — I68
+
+| ID | Priority | Status | Task and acceptance evidence | Why / dependency |
+|---|---|---|---|---|
+| THREAT-01 | P0 | DOCUMENTED | Implement canonical server-side ExecutionContext issuer; prohibit caller-created/cast contexts; test authentication, membership, entitlement, audience, expiry and resource scope | I68-F01/F06 |
+| THREAT-02 | P0 | DOCUMENTED | Remove demo/default secrets and hard-coded connector credential fixtures from production paths; scan full Git history and rotate any real exposed credentials | I68-F02/F10; critical credential hygiene |
+| THREAT-03 | P0 | DOCUMENTED | Replace caller-supplied identity, tenant, approval and license booleans with canonical authority and durable approval lookups | I68-F02/F03 |
+| THREAT-04 | P0 | DOCUMENTED | Build connector egress gateway with URL canonicalization, host/IP allowlists, DNS rebinding/redirect protections and TLS destination identity | I68-F04; customer network boundary |
+| THREAT-05 | P0 | DOCUMENTED | Harden webhook verification: no default secret or deployed dev bypass; raw-body HMAC, timestamp window, replay/idempotency store and rotation | I68-F05 |
+| THREAT-06 | P0 | DOCUMENTED | Make TenantContext provenance server-verifiable and enforce scope predicates/RLS/grants on every repository operation | I68-F06, ID-01 |
+| THREAT-07 | P0 | DOCUMENTED | Prove OS-enforced Desktop/Worker sandbox, filesystem/network restrictions, resource limits and secret isolation on supported platforms | I68-F07 |
+| THREAT-08 | P0 | DOCUMENTED | Persist grants, connector registrations, approvals, revocations and security audit; enforce atomic revocation-at-use across instances | I68-F08, OPS-01 |
+| THREAT-09 | P0 | DOCUMENTED | Constrain service-role memory/data access to narrow server-only scoped repositories/RPCs; adversarial cross-tenant tests | I68-F09, MEM-01 |
+| THREAT-10 | P0 | DOCUMENTED | Establish workload identity, signed immutable task envelope, lease/fencing, single-use grant and revocation checks at side-effect boundary | I68-F11, EX-01/EX-02 |
+| THREAT-11 | P0 | DOCUMENTED | Make approval consumption, audit and outbox/task creation atomic; idempotent retries and UNKNOWN side-effect reconciliation | I68-F12, EX-03, OPS-04 |
+| THREAT-12 | P0 | DOCUMENTED | Enforce AI-provider egress policy and reauthorize every fallback for data classification, region, payer and budget | I68-F13, MODEL-03/MODEL-04 |
+| THREAT-13 | P1 | DOCUMENTED | Complete artifact supply-chain trust: immutable digest, publisher, provenance, dependency lock, anti-downgrade, signing-key rotation and revocation | I68-F14, ART-01/ART-02 |
+| THREAT-14 | P1 | DOCUMENTED | Complete independent audit, incident response, immutable backup, restore and key/artifact recovery drills | I68-F15, OPS-01, DR-01 |
+| THREAT-15 | P0 | OPEN | Run integrated adversarial threat scenarios across identity, tenants, desktop, worker, connector, AI, finance and offboarding; retain evidence and remediation sign-off | I68 TH-01..TH-15; requires implementation and isolated test environment |
+
+**I68 audit:** `docs/ZOON_TRACK_A15_I68_PLATFORM_THREAT_MODEL_AND_TRUST_BOUNDARY_AUDIT.md` — DOCUMENTED, read-only threat-model audit. No runtime remediation, DB, secret, CI, penetration test, build, merge or deployment was performed. B0 remains OPEN; B1 remains BLOCKED.
+
+## 24. I68 finding-to-task closure map
+
+| Finding | Subject | Follow-through |
+|---|---|---|
+| I68-F01 | ExecutionContext contract has no issuer | THREAT-01 |
+| I68-F02 | Demo trust state and embedded sample credential material | THREAT-02, THREAT-08 |
+| I68-F03 | Caller-supplied proxy approval/identity selectors | THREAT-03 |
+| I68-F04 | Connector destination/SSRF controls unproven | THREAT-04 |
+| I68-F05 | Default webhook secret and development bypass | THREAT-05 |
+| I68-F06 | Tenant guard checks shape, not provenance | THREAT-06 |
+| I68-F07 | Desktop sandbox not proven OS-enforced | THREAT-07 |
+| I68-F08 | Process-local grants/revocations/registries | THREAT-08 |
+| I68-F09 | Service-role memory path increases blast radius | THREAT-09 |
+| I68-F10 | Hard-coded connector credential fixtures/synthetic health | THREAT-02, THREAT-04 |
+| I68-F11 | Workload/task authority binding incomplete | THREAT-10 |
+| I68-F12 | Approval, audit and side effect lifecycle split | THREAT-11 |
+| I68-F13 | AI provider fallback egress policy incomplete | THREAT-12 |
+| I68-F14 | Artifact supply-chain and update trust | THREAT-13 |
+| I68-F15 | Incident, backup and recovery evidence incomplete | THREAT-14 |
+
