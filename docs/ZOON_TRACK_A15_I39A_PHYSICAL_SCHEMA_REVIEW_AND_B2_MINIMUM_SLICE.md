@@ -1144,6 +1144,7 @@ The two composite FKs are mandatory: separate single-column FKs would not prove 
 | `scope_type` | `PLATFORM`, `ORGANIZATION`, `PROJECT` | Permission is valid in one explicit scope class |
 | `resource_key`, `action_key` | Bounded canonical text | Machine-readable resource/action; avoid ambiguous free-form strings |
 | `description` | Text | Human explanation only; never authorization input |
+| `permission_version` | Positive integer | Immutable version within permission_key + scope_type |
 | `catalog_version` | Positive integer or bigint | Controlled catalogue release marker |
 | `status` | `ACTIVE`, `DEPRECATED`, `RETIRED` | Retired permission always denies; deprecation blocks new role-version publication unless explicitly approved |
 
@@ -1151,6 +1152,7 @@ The two composite FKs are mandatory: separate single-column FKs would not prove 
 
 - PK on `id`; UNIQUE on `permission_key`.
 - UNIQUE on `(id, scope_type)` to support scope-safe composite FKs from role-permission rows.
+- UNIQUE on `(permission_key, scope_type, permission_version)`; each semantic change creates a new permission version/key as appropriate.
 - CHECK on allowed `scope_type`, key grammar/length and positive `catalog_version`.
 - Index on `(scope_type, status)` only if catalogue filtering/query plans require it; the unique permission key is the primary lookup path.
 - Permission keys are never silently renamed or reused for a different semantic meaning. A breaking semantic change creates a new key; the old key is deprecated/retired with an explicit compatibility/migration record.
@@ -1174,7 +1176,7 @@ Treat each published role version as a distinct immutable row. Do not mutate the
 **Keys/checks/indexes:**
 
 - PK on `id`.
-- UNIQUE on `(role_key, role_version)`.
+- UNIQUE on `(role_key, scope_type, role_version)`; this preserves the existing Section 18 identity contract.
 - UNIQUE on `(id, scope_type)` for assignment and role-permission composite FKs.
 - CHECK on positive version, allowed scope and valid status/publication timestamp combination.
 - Index on `(scope_type, status, role_key)` for role selection and administrative catalogue views.
@@ -1195,7 +1197,7 @@ Treat each published role version as a distinct immutable row. Do not mutate the
 
 - Composite PK/UNIQUE on `(role_id, permission_id)`; no duplicate permission in a role bundle.
 - Composite FK `(role_id, role_scope_type) → zoon_roles(id, scope_type)`.
-- Composite FK `(permission_id, permission_scope_type) → zoon_permissions(id, scope_type)`.
+- Composite FK `(permission_id, permission_scope_type) → zoon_permissions(id, scope_type)`; permission_id identifies one exact permission-version row.
 - CHECK `role_scope_type = permission_scope_type`; prevents an organization role from containing a project or platform permission and vice versa.
 - No wildcard permission keys and no free-form JSON permission arrays.
 - A role bundle is frozen once its role version is PUBLISHED. Bundle changes require a new role version and checksum.
@@ -1209,8 +1211,11 @@ Keep the two assignment tables already defined; do not replace them with a polym
 - References the exact organization-membership generation and its `subject_id`/organization composite identity.
 - References `zoon_roles(id, scope_type)` with required scope `ORGANIZATION`.
 - Assignment lifecycle/version is independent: `ACTIVE`, `REVOKED`, `EXPIRED`; positive `assignment_version`.
+- Store verified grant/revoke/approval actor `subject_id`s, reason, timestamps, expiry and idempotency/correlation references; reference the exact role-version row.
 - A partial unique index prevents duplicate current assignment of the same role version to the same membership generation.
+- Use a composite FK to the exact organization-membership generation and subject; do not store a caller-authoritative user_id.
 - No assignment can be granted to a suspended/revoked membership or by an actor whose own active organization-scoped authority/grant ceiling is insufficient.
+- The reserved `organization.owner` role is excluded from generic grant/revoke APIs; ownership commands must preserve the last-active-owner invariant atomically.
 
 **`zoon_project_membership_roles`:**
 
@@ -1218,7 +1223,9 @@ Keep the two assignment tables already defined; do not replace them with a polym
 - References `zoon_roles(id, scope_type)` with required scope `PROJECT`.
 - Assignment lifecycle/version is independent: `ACTIVE`, `REVOKED`, `EXPIRED`; positive `assignment_version`.
 - A partial unique index prevents duplicate current assignment of the same role version to the same project-membership generation.
+- Use a composite FK to the exact project-membership generation, project, organization and subject; do not store a caller-authoritative user_id.
 - No project role can be granted through an organization-membership-only API or to a project membership whose parent organization membership is inactive.
+- A project role cannot grant Platform Operator or Business Domain tenant/customer permissions.
 
 **Both tables:**
 
