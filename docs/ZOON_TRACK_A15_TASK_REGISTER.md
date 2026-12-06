@@ -2,7 +2,7 @@
 
 **Purpose:** Single source of truth for unresolved findings, decisions, implementation tasks, acceptance evidence and reasons for deferral.  
 **Branch:** `security/track-a-zoon-independent-identity-2026-12-04`  
-**Last updated:** D70  
+**Last updated:** D71  
 **Program status:** B0 OPEN — independent Zoon database creation is not yet authorized.
 
 > A report is not implementation evidence. A task is COMPLETE only when its acceptance evidence is linked and verified. Documentation-only work is labeled DOCUMENTED, not COMPLETE. A task blocked by a prerequisite remains OPEN/BLOCKED and must not be silently dropped.
@@ -493,3 +493,52 @@ No new architecture-only audit should replace these evidence actions. Continue e
 | I68: caller-supplied identity, trust and revocation gaps | DATA-OWN-02, DATA-OWN-03, DATA-OWN-10 |
 
 No database, schema, SQL, credentials, customer source, local storage, runtime code, dependencies, tests, deployment or production configuration changed. B0 remains OPEN; B1 remains BLOCKED pending I69 evidence and explicit approval.
+
+
+## 27. Central memory architecture and lifecycle — D71
+
+**Decision record:** `docs/ZOON_TRACK_A15_D71_CENTRAL_MEMORY_ARCHITECTURE_AND_LIFECYCLE.md`  
+**Status:** DOCUMENTED architecture contract; implementation OPEN.  
+**Gate:** Required for B2 memory schema and production Business Domain memory; does not close B0 or authorize B1.
+
+### Core decisions
+
+- All memory reads and writes pass through a server-side Memory Access Layer; no direct agent/browser/Desktop access to canonical stores or privileged memory RPC.
+- Memory is typed: session working, user preference, agent procedural, business knowledge, operational observation, episodic execution, semantic projection and platform memory.
+- Every persisted item carries trusted scope, owner, source/provenance, authority class, validity, freshness, sensitivity, permitted purposes, lifecycle and deletion lineage.
+- Authority and confidence are separate. Similarity never establishes truth or authorization; retrieval applies trusted scope/purpose/lifecycle filters before similarity ranking.
+- Operational observations are timestamped and freshness-bound; stale/unknown/unavailable/partial states must be explicit.
+- Canonical PostgreSQL metadata/lifecycle is authoritative; vector and graph indexes are derived, rebuildable projections.
+- Writes use idempotency and transactional outbox; deletion/revocation immediately blocks retrieval and propagates through chunks, embeddings, graph edges, caches and restore lifecycle.
+- Offline Desktop memory is bounded and encrypted; pending intents are reauthorized on reconnect and never treated as committed writes.
+
+### D71 task register
+
+| ID | Priority | Status | Acceptance evidence |
+|---|---|---|---|
+| MEM-01 | P0 | DOCUMENTED | Versioned memory envelope and enumerated classes |
+| MEM-02 | P0 | DOCUMENTED | Server-side Memory Access Layer; no direct agent/browser store access |
+| MEM-03 | P0 | DOCUMENTED | Trusted scope derivation and tenant/project/user/agent isolation |
+| MEM-04 | P0 | DOCUMENTED | Authority, provenance, validity and conflict resolution |
+| MEM-05 | P0 | DOCUMENTED | Freshness states and purpose-specific source revalidation |
+| MEM-06 | P0 | DOCUMENTED | Idempotent writes and transactional outbox/index lifecycle |
+| MEM-07 | P0 | DOCUMENTED | Revocation, expiry, correction and deletion propagation |
+| MEM-08 | P1 | DOCUMENTED | Consent, export, retention and legal hold controls |
+| MEM-09 | P1 | DOCUMENTED | Encrypted Desktop cache and offline intent reconciliation |
+| MEM-10 | P0 | DOCUMENTED | Adversarial memory poisoning, prompt injection and cross-tenant tests |
+| MEM-11 | P1 | DOCUMENTED | Provider-neutral vector/graph adapters and measured provider decision |
+| MEM-12 | P1 | DOCUMENTED | Backup restore and deletion rehydration protection |
+
+### Traceability
+
+| Prior finding | D71 response |
+|---|---|
+| I48-I50: Business Domain state in local JSON/localStorage/Map and incomplete APIs | MEM-01, MEM-02 |
+| I57: mixed memory stores, raw IDs and unclear scope | MEM-01..03 |
+| I58: weak provenance, authority and conflict handling | MEM-04 |
+| I59: missing freshness and failure semantics | MEM-05 |
+| I60/I63: Desktop state and recovery/key lifecycle gaps | MEM-09, MEM-12 |
+| I64: privacy, retention, deletion and export | MEM-07, MEM-08 |
+| I68: identity, trust and revocation weaknesses | MEM-02, MEM-03, MEM-07, MEM-10 |
+
+No runtime code, database, SQL, migration, RLS, grants, vector provider, credentials, customer data, Desktop storage, dependencies, tests, build or deployment changed. B0 remains OPEN; B1 remains BLOCKED pending I69 evidence and explicit approval.
