@@ -890,7 +890,7 @@ D76 is now the governing cross-front priority and dependency plan. It consolidat
 - **Tests:** specified only; none executed. **B0-04:** OPEN. **B1/B2:** BLOCKED. No SQL/database/runtime changes were made.
 
 
-## 24. Durable identity subject and physical organization/membership review — I39A Section 21
+## 26. Durable identity subject and physical organization/membership review — I39A Section 21
 
 | ID | Priority | Status | Task and acceptance evidence | Why / dependency |
 |---|---|---|---|---|
@@ -915,7 +915,7 @@ D76 is now the governing cross-front priority and dependency plan. It consolidat
 - **B0-04:** OPEN. **B1/B2:** BLOCKED. No SQL, migration, database, Auth, runtime or test execution was performed.
 
 
-## 25. Project and project-membership physical schema review — I39A Section 22
+## 27. Project and project-membership physical schema review — I39A Section 22
 
 | ID | Priority | Status | Task and acceptance evidence | Why / dependency |
 |---|---|---|---|---|
