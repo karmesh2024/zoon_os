@@ -572,3 +572,33 @@ No runtime code, database, SQL, migration, RLS, grants, vector provider, credent
 **D72 closure map:** ZTOE v1.1; I52, I54–I68; D70 and D71; ID-01..07; EX-01..06; OPS-01..10; DR-01..14; ART-01..10; GW-01..04. D72 consolidates these contracts into one execution lifecycle and does not supersede their task ownership.
 
 **Not done:** No code, DB, SQL, migration, RLS, grants, credentials, provider, customer connector, Desktop package, tests, build, merge or deployment changed/executed. EXEC-01..16 are DOCUMENTED only; EXEC-17..18 remain OPEN. B0 remains OPEN; B1 remains BLOCKED. “استمر” is not authorization to create the independent Zoon project or apply schema.
+
+
+## 21. D73 — Enterprise runtime architecture
+
+**Architecture record:** `docs/ZOON_TRACK_A15_D73_ENTERPRISE_RUNTIME_ARCHITECTURE.md` — DOCUMENTED, target runtime topology and deployment boundaries. It separates Zoon Control Plane, Execution Plane and Customer Data Plane; defines the server application, separately runnable workers, optional customer-side gateway and two distinct Desktop products. Initial direction is modular server-first, not premature microservices; one independent Zoon PostgreSQL after B0/B1/B2 gates; customer source systems remain the source of truth.
+
+| ID | Priority | Status | Task and acceptance evidence | Why / dependency |
+|---|---|---|---|---|
+| RT-01 | P0 | DOCUMENTED | Control Plane / Execution Plane / Customer Data Plane boundaries | Prevents platform governance, execution and customer records from being conflated |
+| RT-02 | P0 | DOCUMENTED | Modular server-first architecture; no premature microservice fleet | Reduces early operational complexity while preserving module boundaries |
+| RT-03 | P0 | DOCUMENTED | Runtime component ownership and forbidden responsibilities | Prevents ambiguous authority and privilege sharing |
+| RT-04 | P0 | DOCUMENTED | Separate deployable worker and task-scoped workload identity | Supports durable independent execution and blast-radius control |
+| RT-05 | P0 | DOCUMENTED | Desktop is client only; Developer and Business products remain distinct | Prevents local client state from becoming platform authority |
+| RT-06 | P0 | DOCUMENTED | Customer Runtime Gateway and private network boundary | Enables controlled access to private customer systems |
+| RT-07 | P0 | DOCUMENTED | Zoon-owned versus customer-owned data placement | Protects customer source-of-truth ownership |
+| RT-08 | P0 | DOCUMENTED | Communication channels and trust requirements | Internal network location is not an authorization boundary |
+| RT-09 | P0 | DOCUMENTED | Initial durable queue/outbox design and broker deferral criteria | Avoids process-local queue state and premature infrastructure |
+| RT-10 | P0 | DOCUMENTED | Secret, network, artifact and tenant blast-radius controls | Reduces cross-tenant and credential compromise impact |
+| RT-11 | P1 | DOCUMENTED | SaaS/hybrid/customer-hosted deployment profiles and restrictions | Makes hosting promises explicit and testable |
+| RT-12 | P1 | DOCUMENTED | Scaling, backpressure and service-separation criteria | Scales by measured bottleneck rather than fashion |
+| RT-13 | P1 | DOCUMENTED | Failure/degraded behavior and truthful availability semantics | Prevents false success and fail-open behavior |
+| RT-14 | P1 | DOCUMENTED | Version compatibility, rollout, migration and rollback principles | Prevents unsafe mixed-version deployment |
+| RT-15 | P1 | DOCUMENTED | End-to-end placement scenarios and architecture acceptance tests | Makes topology testable before implementation |
+| RT-16 | P1 | OPEN | Prototype and threat-review Tauri 2 versus Electron; no shell decision yet | Requires local prototype and security evidence |
+| RT-17 | P1 | OPEN | Measure workload and validate PostgreSQL queue/outbox before broker decision | Avoids premature broker/Redis selection |
+| RT-18 | P1 | OPEN | Define and test customer-hosted execution profile only when customer requirement exists | Requires a real customer deployment requirement and operational model |
+
+**D73 closure map:** ZTOE v1.1, I53–I68, D70, D71 and D72. D73 defines physical placement and communication boundaries for the prior identity, artifact, execution, memory, connector, observability, metering and threat contracts; it does not supersede their task ownership.
+
+**Not done:** No code, DB, SQL, migration, RLS, grants, credentials, provider/network configuration, Desktop package, customer gateway, tests, build, merge or deployment changed/executed. RT-01..15 are DOCUMENTED only; RT-16..18 remain OPEN. B0 remains OPEN; B1 remains BLOCKED. No authority to create the independent Zoon project or modify Remony is implied.
