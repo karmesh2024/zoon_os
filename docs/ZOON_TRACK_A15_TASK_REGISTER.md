@@ -888,3 +888,28 @@ D76 is now the governing cross-front priority and dependency plan. It consolidat
 - **DOCUMENTED:** dependency order M00–M12, circular-FK avoidance, atomic first-owner bootstrap, evidence-before-mutation sequencing and Supabase role/grant verification gate.
 - **OPEN:** exact DDL/index details, ownership-transfer table scope, function ownership feasibility, rollback/recovery and formal approval.
 - **Tests:** specified only; none executed. **B0-04:** OPEN. **B1/B2:** BLOCKED. No SQL/database/runtime changes were made.
+
+
+## 24. Durable identity subject and physical organization/membership review — I39A Section 21
+
+| ID | Priority | Status | Task and acceptance evidence | Why / dependency |
+|---|---|---|---|---|
+| IDN-01 | P0 | DOCUMENTED | Recommend durable `zoon_identity_subjects.subject_id` separate from Supabase Auth account; memberships/roles reference subject ID | Prevents Auth account deletion/provider change from deleting Zoon identity history |
+| IDN-02 | P0 | DOCUMENTED | Define nullable unique `auth_user_id` FK to this project's `auth.users(id)` with `ON DELETE SET NULL` | Detaches login mapping while preserving subject and membership history |
+| IDN-03 | P0 | OPEN | Approve subject creation, Auth link/unlink/relink, account deletion, PII erasure and membership-offboarding command semantics | FK action alone does not revoke sessions or business access |
+| IDN-04 | P0 | OPEN | Revise M01 and all identity/profile/membership FK references to use durable subject; formally reconcile prior direct-auth-FK wording | Prevents inconsistent identity keys across schema packages |
+| ORG-01 | P0 | DOCUMENTED | Define organization UUID PK, canonical lowercase ASCII slug, Unicode display name, lifecycle/version and no owner_id authority | Provides stable identifiers and one canonical ownership authority |
+| ORG-02 | P0 | OPEN | Approve slug reserved-word policy, immutability/rename aliases, lifecycle CHECKs and exact index names | Required before executable organization DDL |
+| MEM-05 | P0 | DOCUMENTED | Define membership UUID generations, subject FK, positive CAS version, state/timestamp checks and no invitation rows in membership table | Preserves immutable admission history |
+| MEM-06 | P0 | DOCUMENTED | Define composite UNIQUE `(id, organization_id, subject_id)` and partial UNIQUE current membership index for ACTIVE/SUSPENDED | Enables exact downstream composite FKs and blocks concurrent duplicate current memberships |
+| MEM-07 | P0 | DOCUMENTED | Define subject/status and organization/status lookup indexes; add further indexes only from query plans | Avoids both missing access paths and premature index bloat |
+| MEM-08 | P0 | OPEN | Freeze transition timestamp semantics, audit event linkage, Auth deletion policy and retention behavior | Required before DDL freeze and account-erasure acceptance |
+| IDN-TEST-01 | P0 | OPEN | Test Auth deletion SET NULL, detached subject retention, attempted unsafe relink, membership/session revocation and PII erasure | Requires independent Zoon Auth/Postgres after B1/B2 |
+| ORG-MEM-TEST-01 | P0 | OPEN | Test slug canonicalization/uniqueness, concurrent admission, ACTIVE↔SUSPENDED, terminal REVOKED generation, composite FK and no-cascade behavior | Requires independent Zoon Postgres; not executed |
+| IDN-REVIEW-01 | P0 | OPEN | Obtain formal owner/security approval of I39A Section 21 and revised M01 identity contract | Documentation is not formal B0-04 approval |
+
+### Review checkpoint
+
+- **DOCUMENTED:** I39A Section 21 records the recommended durable subject model, Auth detachment semantics, organization physical contract and membership key/index/lifecycle design.
+- **OPEN:** formal approval, Auth account deletion/erasure policy, revised M01 dependency, exact DDL and adversarial tests.
+- **B0-04:** OPEN. **B1/B2:** BLOCKED. No SQL, migration, database, Auth, runtime or test execution was performed.
