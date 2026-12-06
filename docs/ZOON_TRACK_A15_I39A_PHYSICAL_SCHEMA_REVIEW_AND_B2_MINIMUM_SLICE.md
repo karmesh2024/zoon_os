@@ -310,3 +310,92 @@ These are acceptance requirements, not executed tests.
 ## 13. Next focused work item
 
 Do not create another lifecycle audit. Reconcile the exact B2.1 versus B2.2/B2.3 table ownership and FK dependency list against I22/I39/I45, then record the formal B0-04 decisions. After that, B0 execution evidence and owner actions—not more speculative schema expansion—remain the path to B1.
+
+
+## 14. B2.1 / B2.2 / B2.3 physical ownership and dependency baseline
+
+This section is the controlling package-boundary matrix for the next schema review. It reconciles I22's logical inventory with I39's physical review, I45's first vertical slice, and D76's portfolio sequencing. It is a design baseline only; it does not authorize B1, SQL, or migration execution.
+
+### 14.1 Canonical phase names — resolve the B2.3 collision
+
+Use these exact meanings consistently:
+
+- **B2.1 — Identity + Developer Platform foundation:** human Auth subject, publisher organization/project membership, scoped roles/permissions, minimum bootstrap and audit primitives.
+- **B2.2 — Customer tenant boundary:** customer tenant ownership, tenant membership/roles and tenant lifecycle. Publisher membership is not customer membership.
+- **B2.3 — Licensing and entitlement expansion:** product/plan/feature catalogue and organization-/tenant-scoped entitlement assignments, with commercial event reconciliation contracts.
+- **B3 — Identity/org/project first runtime vertical slice:** server-only repositories and ExecutionContext, organization/project APIs, safe project metadata mutation, concurrency and audit. B3 depends on accepted B2 schema and security tests; it is not a B2.3 schema package.
+
+**Correction required in I45:** its heading “B2.3 — first runtime vertical slice” conflicts with I39A and D76, where B2.3 is licensing and B3 is the first identity runtime vertical slice. I45 must use “B3 — first runtime vertical slice.” No other sequencing is changed.
+
+### 14.2 Table ownership and phase admission matrix
+
+| Logical table / record family | Owning package | Admission rule / dependency | Explicit exclusion |
+|---|---|---|---|
+| auth.users (Supabase-managed) | B1 provider foundation; consumed by B2.1 | Independent Zoon Auth only; no Remony identity reuse | Never create a shadow copy of Auth credentials |
+| zoon_user_profiles | B2.1 | Profile/display data only; user_id FK to Zoon auth.users | No role, tenant, entitlement or authorization claims in profile metadata |
+| zoon_organizations | B2.1 | Publisher organization root; normalized unique slug; creator subject | Not a customer tenant |
+| zoon_organization_memberships | B2.1 | Human membership with status/version and composite uniqueness | Does not imply membership in any customer tenant |
+| zoon_projects | B2.1 | Must include description and metadata_version bigint NOT NULL DEFAULT 1 to satisfy I45; composite owner FK; normalized slug | No tenant lifecycle or customer business data |
+| zoon_project_memberships | B2.1 | Composite FK proves project, organization and same active organization membership/user | No customer tenant membership |
+| zoon_roles, zoon_permissions, zoon_role_permissions | B2.1 | Seed only stable minimum keys needed for org/project first slice; version/checksum catalogue | No broad Business Domain capability catalogue |
+| zoon_organization_membership_roles, zoon_project_membership_roles | B2.1 | Scope-specific assignment tables, effective interval, status and version | No tenant role assignments in B2.1 |
+| Minimum platform operator assignment/grant + bootstrap evidence | B2.1 | Out-of-band bootstrap, explicit subject, reason, issuer and immutable evidence; separate elevation/dual-control before sensitive operator mutations | No signup/first-login self-promotion; do not prematurely enable high-risk operator actions |
+| Authorization decision evidence | B2.1 foundation | Append-only allow/deny evidence for first slice; actor/scope/action/policy/version/reason and correlation | Not a substitute for business audit or operator audit |
+| Business/security mutation audit + transactional outbox | B2.1 foundation | Atomic with first project mutation; insert-only application path, dedupe/correlation and failure rollback | Not merged into authorization decisions or operator audit |
+| Operator audit events | B2.1 minimum bootstrap evidence; expand with governance | Separate event family, tightly controlled reader/writer and retention | Not ordinary project business history |
+| zoon_tenants | B2.2 | Mandatory owning organization; optional provisioning project composite FK to same owner; lifecycle version and guarded transitions | Do not create in B2.1 merely to anticipate Business Domain |
+| zoon_tenant_memberships | B2.2 | Tenant + independent Zoon Auth user; customer users may be external to publisher org; lifecycle/version | No required publisher organization membership |
+| zoon_tenant_membership_roles | B2.2 | Tenant-scoped role assignment tied to exact tenant membership | No implicit org/project role inheritance |
+| Tenant lifecycle events / offboarding case references | B2.2 or dedicated lifecycle package at B2.2 admission | State transitions, CAS, idempotency, audit/outbox, legal hold/export/deletion dependencies; use I65/I64/I63 contracts | Do not mark CLOSED while offboarding remains partial |
+| zoon_entitlements | B2.3 | Versioned product/plan/feature catalogue | Not a user role or business approval |
+| zoon_organization_entitlement_assignments | B2.3 | Organization FK; explicit scope, validity, issuer and version | Do not use a polymorphic scope_id without a real FK |
+| zoon_tenant_entitlement_assignments | B2.3 | Tenant FK; add only after B2.2 tenant exists | Not a membership or connector grant |
+| Customer solution acceptance records | P4/P5 artifact-install/customer-onboarding contract; physical schema admitted only with that domain package | Must pin publisher, product, immutable release digest and terms/policy versions; customer-authorized approver; idempotent audit | Not a tenant status, entitlement, membership or connector grant |
+| Business Domain departments, digital employees, policies and capability assignments | P5 Business Domain | Tenant boundary + domain lifecycle + capability and business-approval model first | Not part of identity B2.1 or licensing B2.3 |
+| Connector configuration, workload identity, connector grants, secret references and gateway state | P6 Customer Connector | Separate workload principal, audience/resource/operation scope, expiry/revocation and customer technical approval | No credentials in browser; no connector access from human membership or capability assignment alone |
+| Workflow/task/run/lease/outbox worker state | P8 Runtime | Durable execution and worker identity contract; D72/D73/I55/I56 | Do not add to identity migration; B2.1 outbox primitive is not a runtime queue schema |
+| Memory, vectors, provenance and retention projections | P8 Memory | Memory Access Layer and source-of-truth/derivative boundaries from D71/I57/I58 | No memory/vector tables in B2.1 |
+| Desktop device/workspace/update state | P10 Desktop/distribution | OS-protected local state, device identity and signed distribution lifecycle | Desktop is not database host and no desktop tables in B2.1 |
+
+### 14.3 Dependency graph — physical foreign keys versus runtime prerequisites
+
+Physical FK edges to preserve:
+
+- zoon_user_profiles.user_id → independent Zoon auth.users.id.
+- zoon_organization_memberships → zoon_organizations and auth.users.
+- zoon_projects.organization_id → zoon_organizations.
+- zoon_project_memberships → composite (project_id, organization_id) project key and composite (organization_membership_id, organization_id, user_id) organization-membership key.
+- Organization/project role assignments → their exact membership rows and the role catalogue.
+- zoon_tenants.owning_organization_id → zoon_organizations; optional (provisioning_project_id, owning_organization_id) → matching project composite key.
+- zoon_tenant_memberships → tenant + independent Auth user; do not FK to publisher organization membership.
+- Tenant role assignments → exact tenant membership + role catalogue.
+- Organization entitlement assignments → organization; tenant entitlement assignments → tenant; both → entitlement catalogue.
+
+Do not create physical foreign keys from customer ERP records, connector secrets, runtime tasks, or memory projections into B2.1 identity tables unless a later domain package documents ownership, deletion behavior and evidence retention. Where an audit must survive deletion, store immutable subject/resource snapshots or use restrictive/tombstone semantics; never cascade-delete evidence.
+
+Runtime prerequisites are not automatically FK dependencies. For example, customer solution acceptance requires a tenant, product/release and commercial terms, but the acceptance record is a domain decision record; it must not be collapsed into the tenant row or entitlement assignment. Connector grant depends on a customer tenant and workload identity, but is not a tenant membership row. Business capability assignment and connector grant are both required where the action needs them; neither is a foreign-key substitute for the other.
+
+### 14.4 I22 / I39A reconciliation corrections
+
+1. I22's generic zoon_entitlement_assignments description is only a logical placeholder. Physical B2.3 must use zoon_organization_entitlement_assignments and zoon_tenant_entitlement_assignments with real scope-specific FKs; do not implement a polymorphic owner ID.
+2. I22's complete logical catalogue is not a single B2.1 migration inventory. B2.1 admission is controlled by Section 14.2; tenant tables are B2.2 and entitlement tables are B2.3.
+3. I45's “B2.3” runtime label is corrected to B3. D76 remains the governing portfolio order: B2 schema/security first, B3 identity runtime vertical slice second, then P4/P5/P6 domain foundations.
+4. Project metadata must be consistent across I39/I45 and the eventual SQL/Prisma generated types: description, metadata_version, and explicit optimistic concurrency. SQL migration is the schema source of truth; Prisma is a selective server adapter, not a second migration authority.
+5. Outbox in B2.1 is the transactional event-delivery primitive for identity/project mutations only. It is not a prematurely created workflow queue, task lease or worker runtime schema.
+
+### 14.5 B0-04 review checklist update
+
+- [x] Package ownership B2.1/B2.2/B2.3 versus B3 runtime is explicitly classified at design level.
+- [x] Physical FK dependencies and the no-polymorphic-scope-FK rule are stated.
+- [x] Customer acceptance, entitlement, membership, capability/approval and connector grant are assigned to distinct domain packages.
+- [ ] Formal architecture/security approval of this baseline.
+- [ ] Review exact DDL, composite FK/index ordering, slug normalization and lifecycle constraints.
+- [ ] Approve audit/outbox immutability and evidence retention semantics.
+- [ ] Verify actual independent Supabase grants, exposed schemas and service-role bypass behavior after B1/B2.
+- [ ] Execute cross-org/project/tenant RLS and constraint negative tests against independent Zoon Postgres.
+
+The checked items mean the design classification is documented in this section; they do not mean B0-04 is closed. B0-04 remains OPEN.
+
+## 15. Next focused work item
+
+Reconcile the I22 logical table definitions and I45 runtime sequencing against this package baseline, then update the task register with any explicit correction tasks. Do not generate SQL until B0 closes, B1 is explicitly approved, and the schema review is formally accepted.
