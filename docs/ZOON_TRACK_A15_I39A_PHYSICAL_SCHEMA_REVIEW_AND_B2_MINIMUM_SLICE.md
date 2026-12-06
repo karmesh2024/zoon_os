@@ -1036,3 +1036,84 @@ A nullable unique FK permits multiple detached subjects because PostgreSQL uniqu
 - **DOCUMENTED:** stable internal subject, nullable unique Auth mapping with SET NULL, organization UUID/slug/lifecycle contract, membership generations, composite key and partial uniqueness.
 - **OPEN:** formal approval, exact DDL, Auth unlink/erasure policy, transition-history decision, query-plan validation and live negative/concurrency tests.
 - **B0-04:** OPEN. **B1/B2:** BLOCKED. This section is design documentation only; no SQL, database, Auth user, connection, runtime code or test was changed/executed.
+
+
+## 25. Physical project and project-membership constraints — I39A Section 22
+
+**Status:** DOCUMENTED recommendation; exact DDL and formal approval remain open. This section applies the durable `subject_id` correction from Section 21 to the Developer Platform project boundary.
+
+### 25.1 `zoon_projects` — proposed physical contract
+
+| Element | Recommendation | Constraint / rationale |
+|---|---|---|
+| `id` | UUID primary key | Stable project identifier; trusted server/database generated |
+| `organization_id` | UUID NOT NULL | Owning publisher organization; never caller-authoritative |
+| `slug` | Canonical lowercase ASCII text | Unique within the owning organization, not globally |
+| `display_name` | Text NOT NULL | Human-facing project name; Unicode allowed |
+| `description` | Nullable text | Required by the I45 metadata-update contract; bounded length at API boundary |
+| `status` | Controlled lifecycle: `ACTIVE`, `SUSPENDED`, `ARCHIVED` | Archived is terminal in the first slice; suspended blocks execution without deleting history |
+| `metadata_version` | `bigint NOT NULL DEFAULT 1` | Required optimistic concurrency/CAS token for safe metadata updates |
+| `created_by_subject_id` | UUID FK to durable subject | Audit/creator attribution; not an owner or permission grant |
+| timestamps | `created_at`, `updated_at` as `timestamptz`; optional `archived_at` | UTC; updated only through trusted commands |
+
+**Keys and checks:**
+
+1. PK on `id`.
+2. Composite UNIQUE on `(id, organization_id)` for project-membership and tenant-provisioning FKs.
+3. UNIQUE on `(organization_id, slug)`; the same slug may exist in two different organizations.
+4. CHECK on slug grammar/length using the same canonical lowercase ASCII rule as organization slugs; uniqueness is scoped to organization.
+5. CHECK `metadata_version > 0`; enforce status/archived_at consistency.
+6. FK `organization_id → zoon_organizations.id ON DELETE RESTRICT`.
+7. FK `created_by_subject_id → zoon_identity_subjects.subject_id ON DELETE RESTRICT` where creator attribution is required; bootstrap/system creation may use a separately modeled system actor, not a fake human subject.
+
+A project is not a tenant and does not own customer operational records. Project archive/suspension must not cascade-delete published artifacts, workflow versions, audit, customer tenant or connector history. Those domains apply their own lifecycle and retention rules.
+
+### 25.2 `zoon_project_memberships` — proposed physical contract
+
+| Element | Recommendation | Constraint / rationale |
+|---|---|---|
+| `id` | UUID primary key | Immutable project-membership generation |
+| `project_id`, `organization_id` | UUID NOT NULL pair | Composite FK proves project belongs to the same organization |
+| `organization_membership_id` | UUID NOT NULL | References exact organization-membership generation |
+| `subject_id` | UUID NOT NULL | Must match the subject on that exact organization-membership generation |
+| `status` | `ACTIVE`, `SUSPENDED`, `REVOKED` | Project-scoped lifecycle, independent but subordinate to organization membership |
+| `membership_version` | `bigint NOT NULL DEFAULT 1` | Positive CAS token for project-membership transitions |
+| timestamps | `joined_at`, `suspended_at`, `revoked_at`, `created_at`, `updated_at` | UTC; consistency checks mirror organization membership |
+
+**Required keys and indexes:**
+
+1. PK on `id`.
+2. Composite FK `(project_id, organization_id) → zoon_projects(id, organization_id)`.
+3. Composite FK `(organization_membership_id, organization_id, subject_id) → zoon_organization_memberships(id, organization_id, subject_id)`.
+4. Composite UNIQUE on `(id, project_id, organization_id, subject_id)` so project role assignments can reference the exact generation and scope.
+5. Partial UNIQUE index on `(project_id, subject_id)` WHERE status IN (`ACTIVE`, `SUSPENDED`); historical revoked generations remain.
+6. B-tree index on `(subject_id, status, project_id)` for a user's project resolution.
+7. B-tree index on `(project_id, status, created_at)` for project administration.
+
+The two composite FKs are mandatory: separate single-column FKs would not prove that the project, organization, organization-membership generation and subject all belong together.
+
+### 25.3 Parent-state and lifecycle rules
+
+- A project membership may be created only when the project is ACTIVE and the exact parent organization membership is ACTIVE.
+- If the organization membership becomes SUSPENDED or REVOKED, all dependent project memberships must be suspended/revoked through one controlled transactional command; runtime must still revalidate parent state as defense in depth.
+- Suspending a project membership blocks project-scoped permissions but does not suspend the user's organization membership or other project memberships.
+- Revocation is terminal for that generation; re-admission creates a new project-membership UUID.
+- A project being SUSPENDED or ARCHIVED blocks new project membership and execution. Archive is not a cascade delete.
+- Every transition uses expected version, actor authorization, reason/idempotency, audit and outbox in the same transaction.
+- Project role assignments reference the exact project-membership generation; they must not reference only `project_id + subject_id` and accidentally survive a re-admission.
+
+### 25.4 Open design decisions before DDL
+
+- [ ] Confirm exact project display-name and description column names/length limits against I45 API contract.
+- [ ] Approve project status transitions, especially whether ARCHIVED is terminal and whether restore is allowed.
+- [ ] Freeze composite FK/UNIQUE names and partial-index predicates.
+- [ ] Define atomic fan-out behavior when an organization membership is suspended/revoked; bound large-organization work without leaving effective access active.
+- [ ] Confirm creator attribution for system/bootstrap-created projects.
+- [ ] Validate representative query plans and index necessity after B1/B2.
+- [ ] Formal owner/security approval; no DDL until B0 closes and B1 is explicitly approved.
+
+### 25.5 Review checkpoint
+
+- **DOCUMENTED:** project organization ownership, metadata_version, per-organization slug uniqueness, exact project-membership composite FKs, generation semantics and parent-state rules.
+- **OPEN:** exact I45 column parity, status/restore policy, cascade/fan-out command design, DDL/index freeze and formal approval.
+- **B0-04:** OPEN. **B1/B2:** BLOCKED. No SQL, database, migration, runtime code or test was changed/executed.
