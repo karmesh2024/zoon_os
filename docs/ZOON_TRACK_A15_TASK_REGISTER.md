@@ -2,7 +2,7 @@
 
 **Purpose:** Single source of truth for unresolved findings, decisions, implementation tasks, acceptance evidence and reasons for deferral.  
 **Branch:** `security/track-a-zoon-independent-identity-2026-12-04`  
-**Last updated:** I61  
+**Last updated:** I62  
 **Program status:** B0 OPEN — independent Zoon database creation is not yet authorized.
 
 > A report is not implementation evidence. A task is COMPLETE only when its acceptance evidence is linked and verified. Documentation-only work is labeled DOCUMENTED, not COMPLETE. A task blocked by a prerequisite remains OPEN/BLOCKED and must not be silently dropped.
@@ -154,3 +154,33 @@
 8. A source review can close an audit question, but it does not close implementation tasks.
 9. No task authorizes changing Remony, main, the protected branch, live DBs, secrets, provider settings, deployment or B1 without explicit approval.
 10. Review this register at the start and end of each continuation. No new topic is left without closure or a task ID.
+
+
+## 11. Operational observability and incident operations — I62
+
+| ID | Priority | Status | Task and acceptance evidence | Why / dependency |
+|---|---|---|---|---|
+| OPS-01 | P0 | DOCUMENTED | Define canonical versioned event envelope and trusted correlation propagation; IDs must never act as authority | I62-F01; contracts duplicated and provenance not established |
+| OPS-02 | P0 | DOCUMENTED | Separate security audit, business action history, execution trace and metrics contracts, access policies and retention | I62-F03; event families currently overlap |
+| OPS-03 | P0 | OPEN | Implement field classification, allowlisted structured events and adversarial redaction tests across console/DB/webhook/exporter/UI/error paths | I62-F06; policy docs exist but end-to-end enforcement is unproven |
+| OPS-04 | P0 | BLOCKED | Implement durable server-only audit/trace repositories and transactional outbox with explicit failure/partial-write semantics | I62-F02/F03; requires ID-01, B1/B2 |
+| OPS-05 | P1 | OPEN | Define provider-neutral metrics/tracing/alert interfaces; choose vendors only after cost, residency, portability and volume review | I62-F04; no verified complete telemetry provider stack |
+| OPS-06 | P1 | OPEN | Define liveness/readiness/health freshness semantics, measure workload baselines, then establish SLOs and alert ownership | I62-F04; existing 15s threshold is not a measured SLO |
+| OPS-07 | P0 | DOCUMENTED | Define failure taxonomy, UNKNOWN external outcome, reconciliation-before-retry and incident lifecycle | I62-F07; I55 external callback race and rollback overclaim |
+| OPS-08 | P0 | BLOCKED | Secure trace history/live-stream APIs with verified ownership, role filtering, bounded access and adversarial route tests | I62-F05; routes intentionally return 503 until canonical authority exists |
+| OPS-09 | P1 | OPEN | Add privacy-preserving customer gateway health/offline/reconnect/revocation-freshness telemetry | I60/I62; depends on GW-02 and gateway workload identity |
+| OPS-10 | P1 | OPEN | Define retention, deletion, legal hold, export, backup/restore and evidence integrity per event family | I62; required before customer production data is retained |
+
+**I62 audit:** `docs/ZOON_TRACK_A15_I62_OPERATIONAL_OBSERVABILITY_AND_INCIDENT_RESPONSE_AUDIT.md` — DOCUMENTED, read-only source audit. No runtime changes or tests were executed. B0 remains OPEN; B1 remains BLOCKED.
+
+## 12. I62 audit-to-task closure map
+
+| Finding | Subject | Follow-through |
+|---|---|---|
+| I62-F01 | Correlation provenance and duplicated IDs | OPS-01, ID-01, EX-01, EX-02 |
+| I62-F02 | Legacy trace persistence and silent loss | OPS-04, B0-03, B0-06 |
+| I62-F03 | Audit/business/operational log mixing | OPS-02, OPS-03, OPS-04 |
+| I62-F04 | Partial metrics and alert delivery | OPS-05, OPS-06 |
+| I62-F05 | Fail-closed trace routes | OPS-08, ID-01, ID-03 |
+| I62-F06 | Privacy policy enforcement gap | OPS-02, OPS-03 |
+| I62-F07 | Uncertain external outcomes and incident handling | OPS-07, EX-03, EX-06, OPS-10 |
