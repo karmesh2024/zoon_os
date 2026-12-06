@@ -913,3 +913,25 @@ D76 is now the governing cross-front priority and dependency plan. It consolidat
 - **DOCUMENTED:** I39A Section 21 records the recommended durable subject model, Auth detachment semantics, organization physical contract and membership key/index/lifecycle design.
 - **OPEN:** formal approval, Auth account deletion/erasure policy, revised M01 dependency, exact DDL and adversarial tests.
 - **B0-04:** OPEN. **B1/B2:** BLOCKED. No SQL, migration, database, Auth, runtime or test execution was performed.
+
+
+## 25. Project and project-membership physical schema review — I39A Section 22
+
+| ID | Priority | Status | Task and acceptance evidence | Why / dependency |
+|---|---|---|---|---|
+| PRJ-01 | P0 | DOCUMENTED | Define project UUID, organization composite key, per-organization canonical slug, display name, description, status and metadata_version | Aligns physical schema with I45 metadata concurrency contract |
+| PRJ-02 | P0 | DOCUMENTED | Define project FK to organization with RESTRICT and no cascade deletion of project/domain history | Project closure is lifecycle, not destructive deletion |
+| PRJ-03 | P0 | OPEN | Approve exact project column names/lengths, slug/reserved-word policy, status transitions and archive restoration policy | Required before executable DDL |
+| PM-01 | P0 | DOCUMENTED | Define project membership with exact composite FKs to project+organization and organization-membership generation+organization+subject | Proves all four identities/scopes belong together |
+| PM-02 | P0 | DOCUMENTED | Define immutable project-membership generations, positive CAS version, ACTIVE/SUSPENDED/REVOKED lifecycle and partial uniqueness | Prevents duplicate current access and stale-generation role carryover |
+| PM-03 | P0 | DOCUMENTED | Define exact-generation composite key for project role assignments and subject/status + project/status lookup indexes | Preserves scope integrity and supports core authorization queries |
+| PM-04 | P0 | OPEN | Freeze parent suspension/revocation fan-out command, large-membership handling and runtime parent-state revalidation | Prevents residual project access after org membership termination |
+| PM-05 | P0 | OPEN | Confirm system/bootstrap project creator attribution and archive/restore behavior | Avoids fake human actors and ambiguous terminal states |
+| PRJ-PM-TEST-01 | P0 | OPEN | Test cross-org/project/subject composite-FK rejection, duplicate current membership race, re-admission generation, parent suspension/revocation and metadata CAS conflicts | Requires independent Zoon Postgres; not executed |
+| PRJ-PM-REVIEW-01 | P0 | OPEN | Obtain formal owner/security approval of I39A Section 22 and exact I45 schema parity | Documentation is not formal B0-04 approval |
+
+### Review checkpoint
+
+- **DOCUMENTED:** I39A Section 22 records project and project-membership key/index/lifecycle recommendations and preserves the durable subject identity model.
+- **OPEN:** exact DDL, project lifecycle/restore, parent fan-out behavior, I45 field parity, adversarial tests and formal approval.
+- **B0-04:** OPEN. **B1/B2:** BLOCKED. No SQL, migration, database, runtime or test execution was performed.
