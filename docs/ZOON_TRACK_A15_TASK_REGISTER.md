@@ -797,3 +797,24 @@ D76 is now the governing cross-front priority and dependency plan. It consolidat
 - **DOCUMENTED:** I39A Section 15 now defines the proposed logical lifecycle, composite membership coupling, last-owner protection, grant ceiling, scoped revocation, bootstrap/recovery principles, audit/outbox atomicity and negative acceptance cases.
 - **OPEN:** DDL decisions and formal approval remain outstanding; the tests are specified but not executed.
 - **B0-04:** OPEN. **B1/B2:** BLOCKED. No SQL, migration, database, connection, runtime code or test execution was performed by this documentation update.
+
+
+## 20. Organization invitation separation and membership generations — I39A Section 16
+
+| ID | Priority | Status | Task and acceptance evidence | Why / dependency |
+|---|---|---|---|---|
+| INV-01 | P0 | DOCUMENTED | Recommend separate zoon_organization_invitations lifecycle; pending/accepted/revoked/expired, hashed single-use token, issuer/acceptor evidence | Separates temporary invitation credentials from durable membership authority |
+| INV-02 | P0 | DOCUMENTED | Define acceptance transaction: verified Auth email binding, invitation/issuer revalidation, membership creation, invitation consumption, audit and outbox atomically | Prevents token replay, email substitution and partial admission |
+| INV-03 | P0 | DOCUMENTED | Define immutable membership generations; new UUID after terminal revocation; partial uniqueness for one current ACTIVE/SUSPENDED generation | Preserves history while permitting legitimate re-admission |
+| INV-04 | P0 | DOCUMENTED | Define one pending invitation per organization + normalized email, token rotation/reissue, generic privacy-safe responses and rate limits | Prevents duplicate pending invitations and account enumeration |
+| INV-05 | P0 | OPEN | Confirm whether invitation acceptance activates membership immediately or requires a distinct onboarding/approval state | Product/policy decision required before DDL freeze |
+| INV-06 | P0 | OPEN | Approve exact email normalization, token hash/rotation parameters, partial-index predicates, locking and retention/redaction | Security and physical DDL review required |
+| INV-07 | P0 | OPEN | Specify issuer authority revocation behavior, project membership/delegation revocation on generation termination, and delivery/rate-limit operations | Prevents stale invitation authority and orphaned access |
+| INV-TEST-01 | P0 | OPEN | Execute INV-01..13 negative/replay/concurrency/privacy tests on independent Zoon Postgres | Requires B1/B2; tests are specified, not executed |
+| INV-REVIEW-01 | P0 | OPEN | Obtain owner/security acceptance of I39A Section 16 recommended invitation/membership-generation model | Documentation is not formal B0-04 approval |
+
+### Review checkpoint
+
+- **DOCUMENTED:** I39A Section 16 recommends a separate invitation table, single-use hashed token, verified Auth subject/email binding, atomic acceptance, immutable membership generations and partial uniqueness for one current membership.
+- **OPEN:** Activation policy, exact token/email/retention controls, DDL details and adversarial tests.
+- **B0-04:** OPEN. **B1/B2:** BLOCKED. No SQL, migration, database, connection, runtime code or test execution was performed by this documentation update.
