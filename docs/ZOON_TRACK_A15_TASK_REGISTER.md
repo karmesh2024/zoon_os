@@ -678,3 +678,13 @@ D75 audits the existing Business Domain workspace, Customer Chat, customer BD-CO
 | UI-12 | P0 | OPEN | Add adversarial UI/API integration tests for tenant isolation, role escalation, approval replay, revocation and false success |
 
 **D75 status:** Source-level audit and documentation completed; UI-01..12 remain OPEN. No code, UI, database, SQL, credentials, connections, tests, build, merge or deployment changed/executed. No live browser visual inspection was performed. B0 remains OPEN; B1 remains BLOCKED. D75 is inserted before the planned Agent Runtime Internals design, now D76.
+
+D75 additional connector-screen findings: `CustomerConnectionStudio` still has fixed tenant/domain defaults and client-service state; its customer DSN test path is intentionally fail-closed and must stay that way until tenant-scoped API/secret handling exists. Odoo form has demo credential fallback. `RealDataWorkspacePanel` exposes custom SQL through the platform-admin database query route and must be replaced in the customer workspace by typed capabilities through Zoon Runtime and the Customer Gateway. Neon demo preset must be explicitly test-only. Connector connectivity validation must remain distinct from grant approval and activation.
+
+| ID | Priority | Status | Task and acceptance evidence |
+|---|---|---|---|
+| UI-13 | P0 | OPEN | Remove fixed tenant/domain defaults from customer Connector Studio; derive trusted customer scope server-side |
+| UI-14 | P0 | OPEN | Replace customer-facing arbitrary SQL workspace with typed capability calls through Zoon Runtime and customer Gateway |
+| UI-15 | P0 | OPEN | Remove implicit demo credential fallback from production Odoo/customer connector flows; use customer-scoped secret handling |
+| UI-16 | P1 | OPEN | Label and isolate Neon demo preset to test-only tenant/environment; prevent demo source from appearing as customer production data |
+| UI-17 | P0 | OPEN | Implement explicit server-owned connector lifecycle states; separate connectivity validation from authorization/grant activation |
