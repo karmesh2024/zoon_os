@@ -2,7 +2,7 @@
 
 **Purpose:** Single source of truth for unresolved findings, decisions, implementation tasks, acceptance evidence and reasons for deferral.  
 **Branch:** `security/track-a-zoon-independent-identity-2026-12-04`  
-**Last updated:** I63  
+**Last updated:** I69  
 **Program status:** B0 OPEN — independent Zoon database creation is not yet authorized.
 
 > A report is not implementation evidence. A task is COMPLETE only when its acceptance evidence is linked and verified. Documentation-only work is labeled DOCUMENTED, not COMPLETE. A task blocked by a prerequisite remains OPEN/BLOCKED and must not be silently dropped.
@@ -405,3 +405,45 @@
 | I68-F14 | Artifact supply-chain and update trust | THREAT-13 |
 | I68-F15 | Incident, backup and recovery evidence incomplete | THREAT-14 |
 
+
+
+## 25. B0 closure master reconciliation — I69
+
+**Reconciliation:** `docs/ZOON_TRACK_A15_I69_B0_CLOSURE_MASTER_RECONCILIATION.md`  
+**Decision:** B0 remains OPEN; B1 remains BLOCKED. No P0 B0 gate is evidenced COMPLETE.
+
+| B0 item | Reconciled status | Evidence / closure requirement |
+|---|---|---|
+| B0-01 persistence AST census | OPEN — not executed | Run scanner locally, review all findings/errors, archive JSON and SHA256 |
+| B0-02 normal + strict DB boundary | OPEN — not executed | Run both commands; strict debt must be zero or explicitly reviewed |
+| B0-03 privileged-write census | OPEN — partial audits only | Complete routes/actions/RPC/SQL/triggers/jobs/workers/service-role inventory |
+| B0-04 I39 physical identity/RLS/grants | DOCUMENTED — review open | I39 physical design exists; complete formal review and then actual B2 DB tests |
+| B0-05 exposed credential rotation/provider logs | BLOCKED — owner action | Owner rotates/revokes affected Supabase and Neon credentials and reviews provider logs; never share secrets |
+| B0-06 Remony independence | OPEN — partial evidence | Prove no Zoon runtime/config/worker/desktop/CI path resolves to Remony |
+| B0-07 tests/typecheck/lint/build | OPEN — not executed | Exact-HEAD local commands and outputs required |
+| B0-08 scanner blind-spot review | OPEN | Manual reconciliation of dynamic imports, RPC, SQL, server actions and external config |
+| B0-09 backup/recovery/retention/key lifecycle | DOCUMENTED — implementation open | I62-I64/I63 define requirements; actual independent project drills remain later gates |
+| B0-10 architecture decision consolidation | DOCUMENTED — closeout open | I39/I41/I53 and I69 are current decisions; reconcile conflicts if discovered |
+
+### I69 closure map
+
+| I69 conclusion | Existing tasks affected |
+|---|---|
+| Local persistence and boundary commands have not been evidenced | B0-01, B0-02, B0-08 |
+| Privileged writer and legacy dependency review remains incomplete | B0-03, B0-06 |
+| I39 is a physical design package, not an applied/tested schema | B0-04, ID-03 |
+| Historical credentials require owner rotation and provider audit | B0-05, ID-07 |
+| Exact-HEAD tests/typecheck/lint/build remain unverified | B0-07 |
+| Recovery/privacy/retention designs exist but need implementation | B0-09, DR-01–DR-14, PRIV-01–PRIV-10 |
+| B1 must not start before B0 evidence and explicit approval | B1 gate |
+
+### Execution order agreed for closure
+
+1. Collect local verification evidence on the exact Track A branch.
+2. Complete owner credential rotation/revocation and provider log review.
+3. Finish privileged-write and Remony dependency inventory.
+4. Review and accept I39 schema/grants/RLS design.
+5. Reconcile the evidence; close B0 only if every mandatory P0 gate is satisfied.
+6. Only then ask for explicit B1 approval (new project owner, region, plan and budget).
+
+No new architecture-only audit should replace these evidence actions. Continue existing tasks; do not silently downgrade any P0 requirement. No database, SQL, credential, provider, production, merge or deployment action was performed by I69.
