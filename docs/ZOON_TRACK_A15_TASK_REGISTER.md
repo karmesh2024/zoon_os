@@ -220,3 +220,38 @@
 | I63-F07 | Auth/Storage/database coordinated recovery | DR-02, DR-03, DR-11, ID-01, ID-03 |
 | I63-F08 | Customer ERP data ownership | DR-09, DR-10, GW-02, GW-03, CON-01, CON-03 |
 | I63-F09 | Backup integrity and restore proof | DR-11, DR-12, DR-13, DR-14, OPS-10 |
+
+
+## 15. Data governance, privacy, retention, deletion and customer export — I64
+
+| ID | Priority | Status | Task and acceptance evidence | Why / dependency |
+|---|---|---|---|---|
+| PRIV-01 | P0 | DOCUMENTED | Define data ownership and controller/processor responsibility per processing activity, contract and deployment; identify accountable customer/Zoon owners | I64-F01; no canonical responsibility inventory |
+| PRIV-02 | P0 | DOCUMENTED | Define classification, data inventory, purpose limitation and field-level minimization across DB, Storage, prompts, traces, exports and Desktop | I64-F02; existing trace policy is not an end-to-end inventory |
+| PRIV-03 | P0 | DOCUMENTED | Define versioned retention schedules, trigger events, expiry actions, legal-hold checks and enforceable lifecycle jobs for each data category | I64-F04; no centralized enforceable schedule verified |
+| PRIV-04 | P0 | DOCUMENTED | Implement tenant-scoped export/portability requests, signed manifest, integrity digests, temporary package expiry and access audit | I64-F06; no canonical tenant data export path identified |
+| PRIV-05 | P0 | DOCUMENTED | Implement idempotent deletion orchestration across canonical rows, objects, vectors, memory, caches, processors, Desktop/gateway and backup tombstones; provide partial/completion evidence | I64-F05/F07; UI delete controls do not prove propagation |
+| PRIV-06 | P0 | DOCUMENTED | Implement narrow legal-hold workflow, approval/review/release, minimal audit retention, anonymization and backup expiry/tombstone semantics | I64-F08; immutable audit must not become blanket indefinite retention |
+| PRIV-07 | P0 | DOCUMENTED | Persist server-authorized consent/capability grants bound to tenant, exact release digest, purpose, approver, policy version, expiry and revocation | I64-F03; current consent modal is presentation/callback only |
+| PRIV-08 | P1 | OPEN | Build deployment-specific residency, data-flow and subprocessor register; verify regions, transfers, support access, backups and contractual terms, including Egypt/customer requirements | I64-F10; UI residency claims are not provider evidence |
+| PRIV-09 | P0 | DOCUMENTED | Enforce prompt/model-context minimization, retrieval scope before ranking, provider disclosure policy, memory consent and redaction tests | I64-F02/F09; I57/I62 expose inconsistent memory/log paths |
+| PRIV-10 | P1 | DOCUMENTED | Implement tenant offboarding state machine, connector revocation, export window, device/gateway acknowledgement, deletion deadlines and final certificate | I64-F07; no unified offboarding lifecycle identified |
+| DATA-02 | P0 | DOCUMENTED | Maintain canonical data-category inventory linking owner, purpose, source, scope, classification, retention, export/deletion and derived projections | I64-F01/F02/F04; foundational governance metadata |
+
+**I64 audit:** `docs/ZOON_TRACK_A15_I64_DATA_GOVERNANCE_PRIVACY_RETENTION_DELETION_AND_EXPORT_AUDIT.md` — DOCUMENTED, read-only source audit. No data export/deletion, retention job, database, provider or runtime change was executed. B0 remains OPEN; B1 remains BLOCKED.
+
+## 16. I64 audit-to-task closure map
+
+| Finding | Subject | Follow-through |
+|---|---|---|
+| I64-F01 | Ownership and controller/processor role | PRIV-01, DATA-02 |
+| I64-F02 | Classification and minimization | PRIV-02, PRIV-09, OPS-03 |
+| I64-F03 | Consent evidence and revocation | PRIV-07, ID-01, ART-05 |
+| I64-F04 | Retention schedule and enforcement | PRIV-03, OPS-10, DR-12 |
+| I64-F05 | Delete controls vs actual deletion | PRIV-05, BD-01, MEM-03 |
+| I64-F06 | Tenant export and portability | PRIV-04 |
+| I64-F07 | Offboarding and deletion fan-out | PRIV-05, PRIV-10, MEM-03, DR-03, DR-08, DR-09 |
+| I64-F08 | Legal holds and immutable audit | PRIV-06, OPS-02, OPS-10 |
+| I64-F09 | Prompt/model/memory minimization | PRIV-09, MEM-01, MEM-03, OPS-03 |
+| I64-F10 | Residency and subprocessors | PRIV-08, DR-02, DR-03 |
+
