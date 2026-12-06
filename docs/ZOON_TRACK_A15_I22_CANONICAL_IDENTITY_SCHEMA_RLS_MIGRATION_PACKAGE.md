@@ -280,3 +280,46 @@ No tests were run in this documentation-only slice. Before B0 closure, create an
 - No application source, SQL migration, environment file, secret, database, Auth, Storage, Remony, Neon, production, or desktop artifact changed.
 - No tests, typecheck, lint, build, or UI runtime verification run.
 - No branch merge or deployment.
+
+
+
+## 12. Package admission and physical-scope reconciliation — I39A Section 14
+
+This section clarifies that I22 is the complete logical identity/authorization catalogue, not a single initial migration. For physical package admission and phase naming, I39A Section 14 is controlling.
+
+### 12.1 Package boundaries
+
+- B2.1: independent Auth subject consumption, user profile, publisher organizations, organization memberships, projects, project memberships, organization/project role assignments, minimum role/permission catalogue, minimum operator bootstrap evidence, authorization decision evidence, business/security mutation audit and transactional outbox primitives.
+- B2.2: customer tenant, tenant memberships and tenant-scoped roles, plus tenant lifecycle/offboarding evidence and constraints. Customer users may be external to the publisher organization.
+- B2.3: product/plan/feature entitlement catalogue and separate organization- and tenant-scoped entitlement assignment tables.
+- B3: first identity runtime vertical slice (repositories, server-only ExecutionContext, org/project APIs and safe project metadata mutation). B3 is not a B2 schema package.
+
+I22's broader logical entities remain valid future contracts where appropriate, but their presence in this document does not authorize creating them in B2.1. In particular, do not create tenant, tenant-role, tenant-entitlement, connector, Business Domain, workflow, memory or desktop tables in the B2.1 identity migration.
+
+### 12.2 Entitlement assignment must use real scope-specific FKs
+
+The earlier logical label zoon_entitlement_assignments is not an instruction to implement a polymorphic scope_type + scope_id relation without a foreign key. The physical design is:
+
+- zoon_organization_entitlement_assignments: FK to zoon_organizations and zoon_entitlements.
+- zoon_tenant_entitlement_assignments: FK to zoon_tenants and zoon_entitlements; admitted only after B2.2.
+
+Each assignment must carry explicit status, effective interval, issuer/source, version and audit evidence. Exactly-one-scope constraints on a generic table are not an adequate substitute for enforceable owner FKs. Entitlement remains separate from role, membership, customer solution acceptance, Business Domain capability and connector grant.
+
+### 12.3 Project metadata parity
+
+The physical zoon_projects definition used by B2.1 must include description and metadata_version bigint NOT NULL DEFAULT 1, with metadata_version incremented atomically for every accepted metadata mutation. I45's optimistic-concurrency contract depends on these fields. The SQL migration remains the sole schema history; Prisma models/types are generated or aligned after SQL review and must not introduce a competing migration authority.
+
+### 12.4 Audit and outbox package boundary
+
+B2.1 includes only the minimum primitives needed for the first identity/project mutation path. Keep these event families distinct:
+
+1. authorization decision evidence (allow/deny decision and policy/context versions);
+2. business/security audit (who changed which organization/project resource and before/after versions);
+3. platform operator audit (privileged operator actions and bootstrap/elevation evidence);
+4. transactional outbox (durable delivery intent atomically committed with the mutation).
+
+The B2.1 outbox is not the workflow/task/worker queue described by I55/I56. Runtime queue, lease, attempt, fencing and worker state remain deferred to P8. Evidence must survive deletion through immutable snapshots or restrictive/tombstone semantics; do not cascade-delete audit history.
+
+### 12.5 Status and precedence
+
+I39A Section 14 resolves the package ownership and FK admission baseline at design level. I45 now labels the first runtime vertical slice as B3, consistent with D76. These corrections do not constitute formal B0-04 approval, SQL generation, migration execution, RLS/grant verification or test completion. B0-04 remains OPEN; B1 remains blocked until B0 closure and explicit user approval.
