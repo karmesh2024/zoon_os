@@ -748,3 +748,26 @@ D76 is now the governing cross-front priority and dependency plan. It consolidat
 - **DOCUMENTED:** negative acceptance cases cover missing/revoked/expired state, stale versions, duplicate idempotency requests, publisher/customer boundary and partial offboarding.
 - **OPEN:** B0-04 remains OPEN. This is not formal design approval, SQL/migration implementation, live RLS/grant testing or B0 closure.
 - **Next:** resolve B2.1/B2.2/B2.3 physical ownership/FK dependency list against I22/I39/I45, then formalize B0-04 decisions. Local B0 checks and owner credential actions remain outstanding.
+
+
+
+## 18. B2 schema package ownership reconciliation — I39A Section 14
+
+| ID | Priority | Status | Task and acceptance evidence | Why / dependency |
+|---|---|---|---|---|
+| SCH-01 | P0 | DOCUMENTED | Freeze package ownership: B2.1 identity/Developer Platform, B2.2 customer tenant, B2.3 licensing/entitlements; B3 is the first identity runtime vertical slice | Resolves phase-name collision between I39A and I45; D76 is the portfolio authority |
+| SCH-02 | P0 | DOCUMENTED | Define B2.1 admitted tables and explicit exclusions; preserve independent Auth FK, composite organization/project membership FKs and project metadata_version | Prevents broad logical inventory from becoming an oversized first migration |
+| SCH-03 | P0 | DOCUMENTED | Replace polymorphic entitlement assignment placeholder with organization- and tenant-specific assignment tables and enforceable FKs | Prevents scope_id without real referential integrity; tenant assignment waits for B2.2 |
+| SCH-04 | P0 | DOCUMENTED | Define B2.2 tenant ownership, tenant memberships and tenant roles as a distinct customer security boundary | Customer users need not belong to publisher organization |
+| SCH-05 | P0 | DOCUMENTED | Separate B2.1 authorization decisions, business/security audit, operator audit and transactional outbox; defer runtime task queue | Prevents evidence taxonomy collapse and premature runtime schema |
+| SCH-06 | P0 | OPEN | Formal architecture/security approval of I39A Section 14, I22 Section 12 and I45 B3 phase correction; record approvers and accepted baseline | Documentation reconciliation is not formal B0-04 approval |
+| SCH-07 | P0 | OPEN | Review exact DDL ordering, composite FK/index design, slug normalization, lifecycle transitions, evidence retention and migration preflight | Requires formal B0-04 review; implementation only after B1/B2 gates |
+| SCH-08 | P0 | BLOCKED | Execute actual grants/RLS/service-role bypass and two-org/two-project/two-tenant negative tests on independent Zoon Postgres | Requires B1 project and approved B2 migrations; no database exists/approved yet |
+| SCH-09 | P1 | DOCUMENTED | Assign customer solution acceptance to artifact/customer onboarding domain; connector grants to P6; business capabilities to P5; runtime queue/memory to P8; desktop state to P10 | Keeps domain ownership and lifecycle separate from identity schema |
+
+### Reconciliation evidence
+
+- **DOCUMENTED:** I39A Section 14 provides the package admission matrix, FK dependency list, domain ownership and explicit B0-04 checklist.
+- **DOCUMENTED:** I45 now labels the first runtime vertical slice B3, consistent with D76; the former B2.3 label was a phase-name collision.
+- **DOCUMENTED:** I22 Section 12 clarifies that its full logical catalogue is not a single B2.1 migration and replaces the polymorphic entitlement placeholder with scope-specific physical assignment tables.
+- **OPEN:** B0-04 remains OPEN pending formal review, exact DDL/grants/RLS review and later real independent database tests. B1 remains blocked; no SQL/database action was performed.
