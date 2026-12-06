@@ -870,7 +870,7 @@ D76 is now the governing cross-front priority and dependency plan. It consolidat
 | ID | Priority | Status | Task and acceptance evidence | Why / dependency |
 |---|---|---|---|---|
 | MIG-01 | P0 | DOCUMENTED | Define M00 exact-project preflight, database role/extension/exposure checks and backup checkpoint | Prevents applying migrations to Remony, Neon or an unintended Supabase project |
-| MIG-02 | P0 | DOCUMENTED | Order profile → organization → organization membership → project → project membership; retain composite FKs and exact membership generations | Eliminates circular ownership FK and proves same-org/user relationships |
+| MIG-02 | P0 | DOCUMENTED | Order durable identity subject + nullable Auth mapping → profile → organization → organization membership → project → project membership; memberships reference subject_id, not auth.users.id | Preserves history across Auth deletion and proves same-org/subject relationships |
 | MIG-03 | P0 | DOCUMENTED | Separate versioned role/permission catalogue from organization/project role assignment tables | Keeps catalogue semantics immutable and assignment history explicit |
 | MIG-04 | P0 | DOCUMENTED | Place invitation and optional ownership-transfer request records after membership and role foundations | Prevents invitations or pending transfers from becoming implicit authority |
 | MIG-05 | P0 | DOCUMENTED | Create authorization/business/operator evidence and outbox before enabling mutation commands | Makes mutation + audit + outbox atomic from the first write endpoint |
@@ -897,7 +897,7 @@ D76 is now the governing cross-front priority and dependency plan. It consolidat
 | IDN-01 | P0 | DOCUMENTED | Recommend durable `zoon_identity_subjects.subject_id` separate from Supabase Auth account; memberships/roles reference subject ID | Prevents Auth account deletion/provider change from deleting Zoon identity history |
 | IDN-02 | P0 | DOCUMENTED | Define nullable unique `auth_user_id` FK to this project's `auth.users(id)` with `ON DELETE SET NULL` | Detaches login mapping while preserving subject and membership history |
 | IDN-03 | P0 | OPEN | Approve subject creation, Auth link/unlink/relink, account deletion, PII erasure and membership-offboarding command semantics | FK action alone does not revoke sessions or business access |
-| IDN-04 | P0 | OPEN | Revise M01 and all identity/profile/membership FK references to use durable subject; formally reconcile prior direct-auth-FK wording | Prevents inconsistent identity keys across schema packages |
+| IDN-04 | P0 | DOCUMENTED | Revise M01 and B2.1 identity/profile/membership FK references to use durable subject; formally reconcile prior direct-auth-FK wording | Prevents inconsistent identity keys across schema packages; formal approval remains tracked separately |
 | ORG-01 | P0 | DOCUMENTED | Define organization UUID PK, canonical lowercase ASCII slug, Unicode display name, lifecycle/version and no owner_id authority | Provides stable identifiers and one canonical ownership authority |
 | ORG-02 | P0 | OPEN | Approve slug reserved-word policy, immutability/rename aliases, lifecycle CHECKs and exact index names | Required before executable organization DDL |
 | MEM-05 | P0 | DOCUMENTED | Define membership UUID generations, subject FK, positive CAS version, state/timestamp checks and no invitation rows in membership table | Preserves immutable admission history |
