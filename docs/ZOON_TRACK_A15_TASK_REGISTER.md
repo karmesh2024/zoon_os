@@ -602,3 +602,32 @@ No runtime code, database, SQL, migration, RLS, grants, vector provider, credent
 **D73 closure map:** ZTOE v1.1, I53–I68, D70, D71 and D72. D73 defines physical placement and communication boundaries for the prior identity, artifact, execution, memory, connector, observability, metering and threat contracts; it does not supersede their task ownership.
 
 **Not done:** No code, DB, SQL, migration, RLS, grants, credentials, provider/network configuration, Desktop package, customer gateway, tests, build, merge or deployment changed/executed. RT-01..15 are DOCUMENTED only; RT-16..18 remain OPEN. B0 remains OPEN; B1 remains BLOCKED. No authority to create the independent Zoon project or modify Remony is implied.
+
+
+## 23. Customer integration and delegated operations — D74
+
+Architecture: `docs/ZOON_TRACK_A15_D74_CUSTOMER_INTEGRATION_AND_DELEGATED_OPERATIONS_ARCHITECTURE.md`
+
+| ID | Priority | Status | Task and acceptance evidence | Why / dependency |
+|---|---|---|---|---|
+| CIP-01 | P0 | DOCUMENTED | Developer Company role and explicit delegated-operator boundary | Separates technical delivery from customer authority |
+| CIP-02 | P0 | DOCUMENTED | Customer remains authority for data access, business approvals and revocation | Prevents vendor self-grant and customer lock-in |
+| CIP-03 | P0 | DOCUMENTED | Platform, business and technical connector permission families separated | Prevents broad business roles from overriding source controls |
+| CIP-04 | P0 | DOCUMENTED | Customer Integration Package contents and immutable digest contract | Makes installation and permission requests reviewable |
+| CIP-05 | P0 | DOCUMENTED | End-to-end install, grant, configure, validate, operate and revoke lifecycle | Closes lifecycle gaps between publisher and customer |
+| CIP-06 | P0 | DOCUMENTED | Customer Chat → Business Domain → Zoon Runtime → Connector → source flow | Establishes the authorized request path |
+| CIP-07 | P0 | DOCUMENTED | Versioned customer-owned connector grant and layered enforcement | Keeps customer-side technical access enforceable |
+| CIP-08 | P1 | DOCUMENTED | Delegated support consent, expiry, observability and redacted telemetry | Prevents support access becoming a backdoor |
+| CIP-09 | P0 | DOCUMENTED | Multi-customer publisher/operator isolation requirements | Prevents cross-customer privilege leakage |
+| CIP-10 | P0 | DOCUMENTED | Offline, failure, suspension and revocation semantics | Avoids stale authority and false success |
+| CIP-11 | P0 | DOCUMENTED | Data ownership and persistence boundary aligned to D70/D71 | Customer source systems remain source of truth |
+| CIP-12 | P1 | DOCUMENTED | Package/version compatibility and permission-change review | Ensures scope expansion requires customer approval |
+| CIP-13 | P1 | DOCUMENTED | Required Developer, Customer Admin and Department Manager surfaces | Makes responsibilities operable in product UI |
+| CIP-14 | P0 | OPEN | Implement and adversarially test delegated installation and customer grant approval | Requires B1/B2 and server-side authorization |
+| CIP-15 | P0 | OPEN | Implement one read-only typed connector vertical slice with real customer-authorized source | Requires gateway workload identity and customer test system |
+| CIP-16 | P0 | OPEN | Implement server-side Business Domain policy evaluation and Customer Chat execution path | Requires canonical policy and execution repositories |
+| CIP-17 | P1 | OPEN | Implement support-session consent, redacted diagnostics and vendor access audit | Requires identity, audit and telemetry enforcement |
+| CIP-18 | P0 | OPEN | Implement permission-aware package update, suspension and revocation reconciliation | Requires immutable releases and active-run reconciliation |
+| CIP-19 | P0 | OPEN | Execute multi-customer isolation and privilege-escalation acceptance suite | Required before claiming enterprise isolation |
+
+**D74 status:** CIP-01..13 DOCUMENTED; CIP-14..19 OPEN. No runtime implementation or customer integration was performed. B0 remains OPEN; B1 remains BLOCKED. D74 does not authorize project creation, SQL, changes to Remony, credential rotation, merge or deployment.
