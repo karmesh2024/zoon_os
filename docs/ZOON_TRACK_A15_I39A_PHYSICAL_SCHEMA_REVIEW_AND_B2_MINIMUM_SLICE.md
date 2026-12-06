@@ -762,3 +762,86 @@ Revoking a membership must revoke its role assignments and scoped delegations th
 | ROLE-12 | Audit/outbox write fails during assignment mutation | Entire transaction rolls back |
 
 **Review outcome:** recommend two concrete assignment tables with composite FKs and immutable role-definition versions. This avoids polymorphic scope references, preserves historical grants and makes role meaning auditable. Exact RLS/grants, FK names, index predicates and role-key catalogue remain part of DDL freeze. B0-04 remains OPEN pending formal acceptance and real database tests.
+
+
+## 19. Last-owner enforcement, durable audit evidence and transactional outbox — physical review
+
+This section is a design recommendation for B2.1. It is not executable DDL and does not close B0-04.
+
+### 19.1 Last active organization owner — recommended enforcement
+
+**Decision proposal:** represent ownership as a reserved organization-scoped role assignment (for example, `organization.owner`) attached to an exact active organization-membership generation in `zoon_organization_membership_roles`. Do not add a second, competing owner_id authority column unless a later reviewed requirement proves it necessary. The owner role is an authorization assignment, not a separate user identity.
+
+Use the `zoon_organizations` parent row as the serialization mutex for every operation that can change the active owner set. A single controlled database command must:
+
+1. Lock the organization row with `SELECT ... FOR UPDATE`.
+2. Re-read the current active owner assignments and their exact membership generations after acquiring the lock.
+3. Validate the acting user's current authority, expected membership/assignment versions, reason, idempotency key and any required second approver.
+4. Validate that the proposed successor is an ACTIVE member of the same organization and is eligible to hold ownership.
+5. Apply the successor grant and outgoing-owner revoke/demotion in the same transaction, preserving at least one active owner at every committed state.
+6. Increment affected membership/organization authority versions and append audit + outbox records before commit.
+
+For transfer, grant the successor first and revoke/demote the outgoing owner second, inside the same transaction. No intermediate state is externally visible. If the successor is not eligible or any write/evidence insert fails, roll back the whole transaction. A transfer request may be initiated by the current owner and accepted by the successor; high-risk ownership changes should require independent second approval. The acceptance command must re-check both parties' current authority and the pending transfer version.
+
+**Enforcement choice:** do not rely on a PostgreSQL CHECK constraint; it cannot safely enforce a count of rows in another table. Do not rely on an application-only pre-check because concurrent requests can both observe two owners and each remove one. The primary enforcement is a narrow, audited SECURITY DEFINER command/function owned by a dedicated NOLOGIN database role, with a fixed safe search_path, fully qualified object references, validated inputs, and PUBLIC execution revoked. Revoke direct INSERT/UPDATE/DELETE on owner-role assignment rows from client roles and ordinary application roles; grant only the approved command entry point to the trusted server execution role. A deferred constraint trigger may be considered as defense in depth, but it is not a replacement for the organization-row lock and controlled write path.
+
+The invariant is: every non-closed organization must have at least one ACTIVE owner assignment pointing to an ACTIVE membership generation. Organization closure is a separate lifecycle command with its own approvals and must not be used as a shortcut to remove the final owner. Platform recovery is a separately bootstrapped, time-bounded, purpose-bound operator procedure; it must not silently create a customer organization owner or bypass customer-side recovery evidence.
+
+**Important limit:** database superusers and privileged table owners can bypass ordinary grants/triggers. This is why privileged-role custody, provider access, migration controls, backup recovery and external audit retention remain B0/B2 operational requirements. Do not claim absolute immutability against the database owner.
+
+### 19.2 Audit evidence — preserve history independently of mutable rows
+
+Keep four distinct evidence families:
+- authorization decision evidence (allow/deny, policy and permission versions, evaluated scope);
+- business/security mutation audit (who/what/when, action, outcome, reason, correlation and resource);
+- platform-operator audit (operator identity, elevation/approval, purpose, target and expiry);
+- transactional outbox (events awaiting reliable delivery; not itself the complete audit ledger).
+
+For B2.1 business/security audit, define a stable event UUID, occurred_at, actor type and stable actor subject ID, organization/project/membership generation identifiers where applicable, action key, resource type + stable resource ID, outcome, reason code, request/correlation/causation IDs, policy/role/catalogue versions, and carefully redacted before/after representation or hashes. Record enough to explain the decision without copying secrets, access tokens, DSNs, connector credentials, raw invitation tokens, full customer payloads or unnecessary personal data.
+
+**FK and deletion rule:** audit evidence must not depend on a cascading FK to a user, membership, project or organization row that may later be revoked, anonymized or retired. Store immutable subject/resource identifiers and the minimum safe historical labels/snapshots needed for interpretation. If a restrictive FK is retained for a specific immutable catalogue/version row, document why its lifecycle is permanent and ensure it cannot prevent lawful offboarding. Never use ON DELETE CASCADE from business identity/resource tables into audit evidence. User deletion or organization closure must not erase the historical event trail.
+
+**Append-only controls:** ordinary application/client roles receive INSERT only through approved transaction commands and no UPDATE/DELETE/TRUNCATE. Add defensive mutation-rejection triggers where useful, separate migration/retention authority, partition and archive according to an approved retention schedule, and monitor privileged access. A trigger and RLS alone are not a cryptographic or superuser-proof immutability guarantee. For stronger tamper evidence, periodically export signed/hash-chained batches to separately controlled append-only/WORM storage after B0-09 key custody and recovery design is approved. Redaction must be explicit, reasoned, audited and narrowly scoped; prefer not collecting sensitive data in the first place.
+
+Authorization decisions should capture both allow and deny outcomes, but avoid turning routine denials into an uncontrolled high-volume data store: define event sampling/rate controls for low-risk denials while always preserving high-risk/security-relevant decisions and mutations. The retention policy must state the distinction.
+
+### 19.3 Transactional outbox — reliable event publication, not a task queue
+
+Every state-changing command that promises an event must commit its business mutation, corresponding audit evidence and outbox event in one PostgreSQL transaction: all three commit or all three roll back. The outbox event should carry a stable event_id, aggregate_type/id/version, event_type, schema_version, occurred_at, correlation_id, causation_id, idempotency_key and a minimal allow-listed payload. Add a unique constraint for the producer idempotency key within its defined scope. Do not place secrets or full customer records in event payloads.
+
+Dispatcher state should include available_at, attempt_count, lease_owner/lease_expires_at (or equivalent bounded claim), delivered_at, last_error_code and dead-letter/reconciliation status. Claim batches using a short transaction and row locking (for example, FOR UPDATE SKIP LOCKED), commit the claim, then perform network delivery outside the database transaction. Use bounded leases, retry with exponential backoff + jitter, classify permanent vs transient failures, and alert/reconcile poison events. Never hold database locks while waiting on an external provider.
+
+Delivery is **at least once**, not exactly once. A crash after a consumer applies an event but before the producer records delivery can cause redelivery. Every consumer that performs a state change must persist an inbox/deduplication record keyed by consumer + event_id in the same transaction as its own mutation. External side effects that cannot share a transaction require provider idempotency keys where available and reconciliation for uncertain outcomes. Do not promise that an email, webhook or ERP operation happens exactly once.
+
+An outbox delivery failure does not undo a business mutation that already committed; it leaves a durable retry/reconciliation obligation. Conversely, if the outbox insert fails before commit, the business mutation and audit insert must roll back together. Outbox is an integration-delivery mechanism, not the B3 workflow/task/lease runtime queue. Retention/deletion is permitted only after delivery/reconciliation and the approved archive/retention policy; preserve stable event evidence.
+
+### 19.4 Minimum adversarial acceptance matrix — specified, not executed
+
+| ID | Scenario | Expected result |
+|---|---|---|
+| OWN-01 | Revoke, suspend or demote the sole active organization owner | DENY; no committed zero-owner state |
+| OWN-02 | Two concurrent requests attempt to remove different owners from a two-owner organization | Serialized; at most one succeeds; organization retains an active owner |
+| OWN-03 | Transfer to a suspended, revoked, cross-organization or stale membership generation | DENY; no partial transfer |
+| OWN-04 | Successor grant succeeds but outgoing-owner revoke or audit/outbox insert fails | Entire transfer transaction rolls back |
+| OWN-05 | Client directly writes reserved owner role or calls an unapproved function | DENY by grants/command boundary |
+| OWN-06 | Organization closure is used to bypass owner protection | DENY absent the distinct approved closure lifecycle |
+| AUD-01 | Delete/revoke user, membership, project or organization | Historical audit remains readable to authorized auditors |
+| AUD-02 | Application role attempts UPDATE/DELETE/TRUNCATE on audit | DENY; evidence unchanged |
+| AUD-03 | Audit insert fails during a protected mutation | Mutation and outbox roll back |
+| AUD-04 | Audit payload includes token, DSN, secret or prohibited customer payload | Reject/redact before persistence; test log scrubbing |
+| AUD-05 | Privileged operator accesses or changes retention/archive policy | Separate operator audit and approval evidence |
+| OUT-01 | Same command/event idempotency key is submitted twice | One logical event; deterministic replay response |
+| OUT-02 | Dispatcher crashes after claim | Lease expires; another dispatcher safely retries |
+| OUT-03 | Consumer receives the same event more than once | Inbox dedupe prevents duplicate consumer mutation |
+| OUT-04 | External delivery times out after provider may have applied it | Mark uncertain/retry with provider idempotency or reconciliation; never claim exactly once |
+| OUT-05 | Permanent poison event repeatedly fails | Dead-letter/reconciliation alert; evidence retained |
+| OUT-06 | Audit or outbox insert fails before transaction commit | Entire business mutation rolls back |
+| OUT-07 | Dispatcher performs network call while holding row lock/transaction | Architecture/test rejects this behavior |
+
+### 19.5 Open decisions and disposition
+
+- **DOCUMENTED recommendation:** owner role assignment + organization-row serialization + one controlled transactional command; no cross-row CHECK or app-only guard.
+- **DOCUMENTED recommendation:** audit stores stable historical identifiers/snapshots without cascading FKs to mutable business rows; insert-only application boundary plus separate archive/tamper-evidence controls.
+- **DOCUMENTED recommendation:** transactional outbox with bounded leases, at-least-once delivery, consumer inbox dedupe and explicit reconciliation; separate from runtime tasks.
+- **OPEN:** exact table/column names, indexes, partition/retention schedule, archive provider and key custody, owner transfer approval matrix, function owner/grants, event schema registry and formal owner/security acceptance.
+- **B0-04 remains OPEN. B1/B2 remain BLOCKED.** This section is a proposal for review, not formal approval or executable schema.
