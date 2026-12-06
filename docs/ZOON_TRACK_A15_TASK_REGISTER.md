@@ -771,3 +771,29 @@ D76 is now the governing cross-front priority and dependency plan. It consolidat
 - **DOCUMENTED:** I45 now labels the first runtime vertical slice B3, consistent with D76; the former B2.3 label was a phase-name collision.
 - **DOCUMENTED:** I22 Section 12 clarifies that its full logical catalogue is not a single B2.1 migration and replaces the polymorphic entitlement placeholder with scope-specific physical assignment tables.
 - **OPEN:** B0-04 remains OPEN pending formal review, exact DDL/grants/RLS review and later real independent database tests. B1 remains blocked; no SQL/database action was performed.
+
+
+## 19. B2.1 membership, RBAC, bootstrap and evidence review — I39A Section 15
+
+| ID | Priority | Status | Task and acceptance evidence | Why / dependency |
+|---|---|---|---|---|
+| MEM-01 | P0 | DOCUMENTED | Define organization membership states, invitation binding/acceptance/expiry, suspension, terminal revocation, reinstatement and re-admission generation | Prevents stale or misbound membership authority |
+| MEM-02 | P0 | DOCUMENTED | Define membership_version CAS, idempotency, actor/reason/correlation evidence and atomic lifecycle transition | Prevents concurrent stale writes |
+| MEM-03 | P0 | DOCUMENTED | Define last-active-owner invariant, serialized owner-set check, successor transfer and race acceptance test | Prevents permanent organization lockout |
+| MEM-04 | P0 | DOCUMENTED | Define project-membership composite FKs and active parent-membership revalidation; no cascade deletion | Prevents cross-organization and stale-parent access |
+| RBAC-01 | P0 | DOCUMENTED | Define scope-specific role/permission catalogue, stable keys, version/checksum and deny-by-default | Prevents role ambiguity and unversioned authorization |
+| RBAC-02 | P0 | DOCUMENTED | Define same-scope grant ceiling, no self-promotion, no implicit org-to-project privilege inheritance, and no operator grant through org APIs | Prevents privilege escalation |
+| SES-01 | P0 | DOCUMENTED | Define scoped session/delegation revocation, version-aware cache invalidation and sensitive-boundary revalidation | Prevents stale contexts while preserving unrelated memberships |
+| OPS-BOOT-01 | P0 | DOCUMENTED | Define out-of-band first Platform Operator bootstrap, project/subject/empty-state guards and one-time disablement | Prevents first-signup or first-row self-promotion |
+| OPS-BOOT-02 | P0 | OPEN | Approve two-person operator recovery, break-glass custody, provider ownership recovery and periodic recovery test | Requires B0-09 recovery/key-lifecycle decision |
+| AUD-01 | P0 | DOCUMENTED | Separate authorization evidence, business/security audit, operator audit and transactional outbox; commit mutation + audit + outbox atomically | Prevents missing evidence and false delivery guarantees |
+| AUD-02 | P0 | DOCUMENTED | Specify at-least-once outbox delivery, stable event IDs, consumer deduplication, retry and poison-event reconciliation | Avoids claiming exactly-once external side effects |
+| DDL-01 | P0 | OPEN | Resolve invitation generation/uniqueness, CAS fields, owner serialization, role history, permission grammar, scoped revocation and audit/outbox physical columns | Required before exact B2.1 DDL freeze |
+| TEST-01 | P0 | OPEN | Execute MEM-01..04, MEM-06..08, RBAC-01..04, OPS-BOOT-01..03, AUD-01..03 and SES-01..02 as adversarial tests on independent Zoon Postgres | Requires B1/B2; no independent DB exists/approved yet |
+| REVIEW-01 | P0 | OPEN | Obtain formal owner/security approval of I39A Section 15 and record accepted baseline/approvers | Documentation is not formal B0-04 approval |
+
+### Review checkpoint
+
+- **DOCUMENTED:** I39A Section 15 now defines the proposed logical lifecycle, composite membership coupling, last-owner protection, grant ceiling, scoped revocation, bootstrap/recovery principles, audit/outbox atomicity and negative acceptance cases.
+- **OPEN:** DDL decisions and formal approval remain outstanding; the tests are specified but not executed.
+- **B0-04:** OPEN. **B1/B2:** BLOCKED. No SQL, migration, database, connection, runtime code or test execution was performed by this documentation update.
