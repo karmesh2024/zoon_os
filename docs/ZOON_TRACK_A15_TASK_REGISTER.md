@@ -47,9 +47,9 @@
 
 ### B0-04 focused review record — I39A
 
-- **DOCUMENTED:** `docs/ZOON_TRACK_A15_I39A_PHYSICAL_SCHEMA_REVIEW_AND_B2_MINIMUM_SLICE.md` records the targeted physical-schema review.
-- **Decision:** split schema work into B2.1 identity/Developer Platform first slice, B2.2 customer tenant boundary, and B2.3 licensing/governance expansion. Do not bulk-create agent, Business Domain, connector, memory, queue, or desktop tables in identity migrations.
-- **Open design resolutions:** project `description`/`metadata_version` parity with I45; separate authorization decisions, business/security audit, operator audit and outbox; define evidence snapshot/FK retention semantics; approve bootstrap/recovery and actual Supabase grants/RLS posture.
+- **DOCUMENTED:** `docs/ZOON_TRACK_A15_I39A_PHYSICAL_SCHEMA_REVIEW_AND_B2_MINIMUM_SLICE.md` records the targeted physical-schema review and publisher/customer authority-boundary scenario (Section 9).
+- **Decision:** split schema work into B2.1 identity/Developer Platform first slice, B2.2 customer tenant boundary, and B2.3 licensing/governance expansion. Do not bulk-create agent, Business Domain, connector, memory, queue, or desktop tables in identity migrations. Publisher project ownership/provisioning does not grant customer tenant membership; customer owner acceptance, customer membership, commercial entitlement, connector technical grant, business capability assignment and any publisher support delegation are separate authorities.
+- **Open design resolutions:** project `description`/`metadata_version` parity with I45; separate authorization decisions, business/security audit, operator audit and outbox; define evidence snapshot/FK retention semantics; approve bootstrap/recovery and actual Supabase grants/RLS posture. Section 9 resolves the conceptual publisher/customer authority separation, but requires formal review and later negative tests.
 - **Status remains OPEN:** I39A is review documentation, not formal approval, migration execution, database testing, or B0 closure.
 - **Next evidence:** formal architecture/security review; then B1 only after every B0 gate is closed and the user explicitly approves the independent project.
 
