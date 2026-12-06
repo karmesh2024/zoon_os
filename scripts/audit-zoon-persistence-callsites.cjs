@@ -58,11 +58,14 @@ function collect(file, findings, errors) {
     if (ts.isImportDeclaration(node) || ts.isExportDeclaration(node)) {
       const mod = moduleName(node.moduleSpecifier);
       if (mod && IMPORT_PATTERNS.some(p => p.test(mod))) {
-        const bindings = node.importClause && node.importClause.namedBindings;
-        const imported = bindings && ts.isNamedImports(bindings)
-          ? bindings.elements.map(e => ({ imported: e.propertyName?.text || e.name.text, local: e.name.text }))
-          : bindings && ts.isNamespaceImport(bindings) ? [{ imported: '*', local: bindings.name.text }]
-          : [];
+        const clause = ts.isImportDeclaration(node) ? node.importClause : undefined;
+        const bindings = clause && clause.namedBindings;
+        const imported = [
+          ...(clause?.name ? [{ imported: 'default', local: clause.name.text }] : []),
+          ...(bindings && ts.isNamedImports(bindings)
+            ? bindings.elements.map(e => ({ imported: e.propertyName?.text || e.name.text, local: e.name.text }))
+            : bindings && ts.isNamespaceImport(bindings) ? [{ imported: '*', local: bindings.name.text }] : [])
+        ];
         addFinding(findings, source, file, node, ts.isImportDeclaration(node) ? 'module-import' : 'module-re-export', { module: mod, bindings: imported });
       }
     }
