@@ -935,3 +935,31 @@ D76 is now the governing cross-front priority and dependency plan. It consolidat
 - **DOCUMENTED:** I39A Section 22 records project and project-membership key/index/lifecycle recommendations and preserves the durable subject identity model.
 - **OPEN:** exact DDL, project lifecycle/restore, parent fan-out behavior, I45 field parity, adversarial tests and formal approval.
 - **B0-04:** OPEN. **B1/B2:** BLOCKED. No SQL, migration, database, runtime or test execution was performed.
+
+
+## I39A-23. Immutable scoped role catalogue and assignment controls
+
+| ID | Priority | Status | Task and acceptance evidence | Why / dependency |
+|---|---|---|---|---|
+| AUTHZ-01 | P0 | DOCUMENTED | Define explicit PLATFORM / ORGANIZATION / PROJECT scope classes; platform operator roles stay outside tenant role tables | Prevents tenant admin grants from becoming platform privilege |
+| AUTHZ-02 | P0 | DOCUMENTED | Define canonical permission catalogue with stable non-repurposed keys, resource/action and scope | Prevents ambiguous or silently changed permission meaning |
+| AUTHZ-03 | P0 | DOCUMENTED | Define immutable role-version rows, version/checksum, DRAFT/PUBLISHED/DEPRECATED/RETIRED lifecycle | Existing assignments cannot be silently reinterpreted when role permissions change |
+| AUTHZ-04 | P0 | DOCUMENTED | Define role-permission composite FKs and scope equality; prohibit wildcard and free-form permission arrays | Enforces role/permission scope compatibility |
+| AUTHZ-05 | P0 | DOCUMENTED | Preserve separate organization-membership and project-membership role assignment tables pinned to exact role versions and membership generations | Prevents polymorphic scope ambiguity and stale-generation privilege carryover |
+| AUTHZ-06 | P0 | DOCUMENTED | Define default-deny runtime authorization chain across subject, organization, exact membership, project, assignment, role version, permission and contextual policy | Ensures no role bypasses parent lifecycle or resource ownership checks |
+| AUTHZ-07 | P0 | DOCUMENTED | Define DEPRECATED as no-new-grants and RETIRED as deny for existing pinned assignments; explicit audited role migration | Supports safe evolution and emergency withdrawal |
+| AUTHZ-08 | P0 | OPEN | Approve final permission matrix against actual Developer Platform UI/API operations and command handlers | Candidate permission families are not authorization approval |
+| AUTHZ-09 | P0 | OPEN | Decide custom organization-defined roles; recommendation is defer from B2.1 minimum slice | Avoids unreviewed privilege composition before system roles are stable |
+| AUTHZ-10 | P0 | OPEN | Define Platform Operator control-plane schema, bootstrap, MFA, dual-control and emergency access | Must not reuse organization/project assignment tables |
+| AUTHZ-11 | P0 | OPEN | Define separate Business Domain tenant/customer-user, connector, approval and digital-worker capability authorization model | Developer Platform roles must not grant customer-system data access |
+| AUTHZ-12 | P0 | OPEN | Freeze assignment columns, partial unique predicates, exact composite FKs, reason/idempotency retention and grant ceiling | Required before executable DDL |
+| AUTHZ-TEST-01 | P0 | OPEN | Test cross-scope role/permission FK rejection, no wildcard, role immutability/checksum, version pinning, DEPRECATED/RETIRED behavior and unauthorized self-promotion | Requires independent Zoon Postgres and command layer; not executed |
+| AUTHZ-TEST-02 | P0 | OPEN | Test org role cannot grant project execution, project role cannot cross projects, parent membership suspension/revocation denies, stale cache/session version denies | Requires integration/runtime test harness; not executed |
+| AUTHZ-TEST-03 | P0 | OPEN | Test concurrent grant/revoke CAS, duplicate current assignment, grant-ceiling enforcement, idempotent retries and audit/outbox atomicity | Requires independent Zoon Postgres; not executed |
+| AUTHZ-REVIEW-01 | P0 | OPEN | Obtain formal owner/security approval of I39A Section 23 and permission-to-API matrix | Documentation is not formal B0-04 approval |
+
+### Review checkpoint
+
+- **DOCUMENTED:** I39A Section 23 records role/permission catalogue, immutable version semantics, scope-safe links, separate assignment tables and default-deny authorization.
+- **OPEN:** final API permission matrix, custom roles, platform operator and Business Domain policy boundaries, exact DDL, adversarial/concurrency tests and formal approval.
+- **B0-04:** OPEN. **B1/B2:** BLOCKED. No SQL, migration, database, runtime or test execution was performed.
