@@ -542,3 +542,99 @@ Audit evidence must not cascade-delete with organizations, users, memberships or
 - Two-person recovery custody and operational runbook.
 
 These are explicit review items, not assumptions to silently choose during SQL authoring. B0-04 remains OPEN until owner/security review accepts these contracts, unresolved DDL decisions are recorded, and later independent-project grants/RLS and adversarial tests pass.
+
+
+## 16. Decision proposal: separate organization invitations from membership generations
+
+Status: **RECOMMENDED DESIGN DECISION — PENDING OWNER/SECURITY ACCEPTANCE; NO DDL CREATED**.
+
+### 16.1 Decision
+
+Use a dedicated `zoon_organization_invitations` table for invitation lifecycle and keep `zoon_organization_memberships` exclusively for established membership generations.
+
+This is preferred over storing INVITED as a membership status because invitation delivery, expiry, token rotation, email rebinding and acceptance are a separate security lifecycle from an established user's authority. It also avoids reusing a revoked membership row when the same human is invited again.
+
+### 16.2 Invitation lifecycle and fields
+
+Proposed invitation states:
+- `PENDING`: issued, not yet accepted, revoked or expired.
+- `ACCEPTED`: successfully consumed and linked to the membership created by the same transaction.
+- `REVOKED`: invitation invalidated by an authorized issuer/admin.
+- `EXPIRED`: terminal expiry state; access is denied by comparing expires_at even if asynchronous cleanup has not updated status.
+
+Proposed logical fields:
+- `id` UUID PK; `organization_id` FK.
+- `email_normalized` (normalized canonical email used only as invitation target; never treated as identity proof).
+- `token_hash` unique, high-entropy single-use token digest; raw token is shown only to the invitee once and never persisted, logged or placed in outbox payloads.
+- `status`, `expires_at`, `created_at`, `accepted_at`, `revoked_at`, `consumed_at`.
+- `invited_by_user_id` resolved from the authenticated server context, not request body.
+- `accepted_by_user_id` populated only after verified Auth identity and verified email match.
+- `resulting_membership_id` nullable FK to the exact membership generation created upon successful acceptance.
+- `idempotency_key`, `reason_code`, `correlation_id`, and `invitation_version` for safe issue/revoke/accept operations.
+
+The invitation must be time-bounded, single-use, rate-limited and revocable. Store only a cryptographic token hash; compare safely and expire/revoke prior tokens on reissue. Never put raw invitation URLs/tokens, full email addresses or other secrets in audit/outbox event payloads; use redacted or keyed references.
+
+### 16.3 Acceptance transaction
+
+Acceptance is a server-side command, not a client-side membership write:
+1. Authenticate the caller against the independent Zoon Auth project.
+2. Require a verified Auth email matching `email_normalized`; an unverified or mismatched address is denied. If the invitee changed email, revoke/reissue rather than silently rebinding.
+3. Lock the invitation row; verify PENDING, token digest, not expired, not revoked, and expected invitation_version.
+4. Revalidate the inviter's authority and current organization policy; invitation creation authority may have been revoked after issue.
+5. Check whether the same Auth subject already has a current ACTIVE/SUSPENDED membership in the organization. Do not create a duplicate or bypass suspension; return a safe, non-enumerating result and route to an authorized recovery/reinstatement workflow.
+6. Create a new membership generation with a fresh UUID and initial ACTIVE state (or the explicitly approved onboarding state if later product policy requires additional approval).
+7. Mark the invitation ACCEPTED and link resulting_membership_id to the new membership.
+8. Append membership/security audit and insert the outbox event in the same transaction. Any failure rolls back membership creation and invitation consumption together.
+
+The operation is idempotent: replay of the same successful acceptance returns the same resulting membership reference without creating another generation. A different token cannot consume the invitation after the first commit.
+
+### 16.4 Membership generations and uniqueness
+
+Recommended physical uniqueness model:
+- `zoon_organization_memberships` keeps one immutable identity row per membership generation: each re-admission after REVOKED creates a new `id`.
+- Allow historical REVOKED generations for the same (organization_id, user_id).
+- Enforce at most one current generation using a partial unique index on `(organization_id, user_id)` for statuses `ACTIVE` and `SUSPENDED`. If an explicit non-active onboarding state is later approved, include it in the predicate.
+- Keep `UNIQUE (id, organization_id, user_id)` for the project-membership composite FK.
+- Project memberships reference the exact membership generation. Revoking a generation revokes its project memberships/delegations through explicit transactional commands and evidence; do not cascade-delete them.
+- A revoked generation is terminal and never reactivated. A new invitation and new membership UUID establish a new generation, preserving the old generation as historical evidence.
+
+Do not rely on a unique constraint over all historical (organization_id,user_id) rows; that would make legitimate re-admission impossible. Do not use a broad `UNIQUE (organization_id,email)` as the membership authority key; verified Auth subject/user_id is the authority identity. Email is only an invitation routing attribute.
+
+### 16.5 Invitation uniqueness, reissue and privacy
+
+- At most one PENDING invitation per organization and normalized email, enforced by a partial unique index.
+- Reissue revokes the previous pending invitation and creates a new token hash/version; the old token becomes unusable immediately.
+- An ACTIVE or SUSPENDED membership blocks invitation-based duplicate admission. Reinstatement or dispute resolution is a separate authorized command.
+- Expired/revoked/accepted invitation rows remain as evidence subject to approved retention; they are not reused.
+- Public responses must not reveal whether an email belongs to an existing Zoon user or another organization. Apply rate limits, abuse monitoring and generic responses.
+- Email normalization must be conservative and deterministic; do not apply provider-specific transformations (such as removing dots or plus tags) that could merge distinct addresses.
+
+### 16.6 Required negative tests — defined, not executed
+
+| ID | Attempt | Expected |
+|---|---|---|
+| INV-01 | Accept with unverified Auth email | DENY; invitation remains unconsumed |
+| INV-02 | Accept with verified email different from invited address | DENY; no membership created |
+| INV-03 | Replay already consumed token | Return same result idempotently; no second membership |
+| INV-04 | Accept expired/revoked/rotated token | DENY |
+| INV-05 | Two concurrent acceptances of same invitation | Exactly one membership generation; other sees idempotent result/conflict |
+| INV-06 | Issuer loses invitation authority before acceptance | DENY or require authorized reissue according to policy; never trust stale issuer authority |
+| INV-07 | Invite user who already has ACTIVE/SUSPENDED membership | No duplicate; safe non-enumerating response |
+| INV-08 | Invite user whose prior membership is REVOKED | New invitation may create a new membership generation; old generation remains immutable |
+| INV-09 | Two pending invitations for same org + normalized email | Unique-index rejection; one pending invitation |
+| INV-10 | Reissue invitation then use old token | DENY |
+| INV-11 | Token or full email appears in audit/outbox/logs | Test fails; sensitive value must be absent/redacted |
+| INV-12 | Failure inserting audit/outbox during acceptance | Entire acceptance and membership creation roll back |
+| INV-13 | Project membership points to previous revoked generation after re-admission | Old generation remains revoked; new generation gets a distinct project-membership link |
+
+### 16.7 DDL freeze consequences
+
+The separate invitation table is the recommended model. Before DDL freeze, confirm:
+- whether initial invitation acceptance activates membership immediately or creates a distinct onboarding/approval state;
+- exact email normalization/collation and token hashing/rotation parameters;
+- partial unique index predicates and transaction locking strategy;
+- invitation issuer authority revalidation semantics;
+- membership/project-membership revocation transaction and delegation invalidation;
+- retention/redaction policy and operational delivery/rate-limit controls.
+
+**Review outcome:** recommend accepting the separate invitation table plus immutable membership generations and partial uniqueness for one current ACTIVE/SUSPENDED generation. This resolves the historical uniqueness conflict without treating email as identity. B0-04 remains OPEN until formal review and later independent Postgres constraint/RLS/concurrency tests pass.
