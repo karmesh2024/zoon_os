@@ -157,7 +157,9 @@ If the scoped update affects zero rows, distinguish stale version from concealed
 
 None of these checks is claimed to have run as part of this blueprint.
 
-## 7. Sequencing relative to B0/B1/B2
+## 7. Sequencing relative to B0/B1/B2/B3
+
+**Phase-name correction (2026-12-06):** B2.3 is reserved for licensing and entitlement schema expansion in I39A Section 14. The first runtime vertical slice is B3, as defined by D76. This section's former B2.3 label was a phase-name collision, not a change to the intended dependency order.
 
 ### Before B1 (current)
 - Complete repository and route/worker/server-action/desktop census.
@@ -181,7 +183,7 @@ After explicit user approval:
 - bootstrap the first platform operator out-of-band with audited procedure;
 - generate Prisma Client model from SQL-managed schema.
 
-### B2.3 — first runtime vertical slice
+### B3 — first runtime vertical slice
 - implement repositories and server-only factory;
 - implement the three APIs;
 - run two-org/two-project integration tests;
