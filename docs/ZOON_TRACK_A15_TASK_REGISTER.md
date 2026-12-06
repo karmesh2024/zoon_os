@@ -255,3 +255,37 @@
 | I64-F09 | Prompt/model/memory minimization | PRIV-09, MEM-01, MEM-03, OPS-03 |
 | I64-F10 | Residency and subprocessors | PRIV-08, DR-02, DR-03 |
 
+
+
+## 17. Tenant lifecycle, onboarding, suspension, recovery and offboarding — I65
+
+| ID | Priority | Status | Task and acceptance evidence | Why / dependency |
+|---|---|---|---|---|
+| TEN-01 | P0 | DOCUMENTED | Define tenant lifecycle states, guarded transitions, reason codes, CAS/versioning, idempotency and immutable lifecycle history | I65-F01; current Tenant status enum is only ACTIVE/SUSPENDED/ARCHIVED |
+| TEN-02 | P0 | DOCUMENTED | Define separate tenant, membership, commercial subscription, entitlement, device/workload and execution state machines | I65-F01/F04/F05/F07; prevent status conflation |
+| TEN-03 | P0 | DOCUMENTED | Implement server-authorized, idempotent tenant onboarding/provisioning with verified owner, invitation, default project/domain/roles and compensating recovery | I65-F02; current onboarding endpoint intentionally returns 503 |
+| TEN-04 | P0 | DOCUMENTED | Enforce opaque server-derived ExecutionContext and verified membership/role on every lifecycle command; forged IDs rejected | I65-F03; TenantContext shape is not authority |
+| TEN-05 | P0 | DOCUMENTED | Consolidate subscription/license/entitlement state and signed issuance/verification behind Mother Core; test webhook authenticity, replay and reconciliation | I65-F04; legacy gates fragmented, token trust provider fail-closed |
+| TEN-06 | P0 | DOCUMENTED | Implement durable device/workload enrollment, OS-protected key custody, signed heartbeat, revocation version, bounded offline lease and re-enrollment | I65-F05/F06; current registries/caches are process-local |
+| TEN-07 | P0 | DOCUMENTED | Implement reason-coded suspension/reinstatement orchestration across sessions, API admission, runs/tasks, artifacts, connectors, devices and external side-effect reconciliation | I65-F07; no unified suspension workflow verified |
+| TEN-08 | P0 | DOCUMENTED | Separate member removal from tenant closure; integrate tenant closure with I64 export/retention/deletion and I63 restore tombstones | I65-F08; lifecycle domains currently disconnected |
+| TEN-09 | P0 | DOCUMENTED | Implement durable offboarding case, owner approval, export/hold window, downstream acknowledgements, retry/reconciliation and final closure certificate | I65-F09; no complete offboarding workflow identified |
+| TEN-10 | P0 | DOCUMENTED | Persist lifecycle state + append-only audit + transactional outbox atomically; notification retries independent of committed state | I65-F10; I62/I47/I52 evidence gaps |
+
+**I65 audit:** `docs/ZOON_TRACK_A15_I65_TENANT_LIFECYCLE_ONBOARDING_SUSPENSION_AND_OFFBOARDING_AUDIT.md` — DOCUMENTED, read-only source audit. No onboarding, suspension, reinstatement, device revocation, offboarding, database or runtime change was executed. B0 remains OPEN; B1 remains BLOCKED.
+
+## 18. I65 audit-to-task closure map
+
+| Finding | Subject | Follow-through |
+|---|---|---|
+| I65-F01 | Tenant state machine | TEN-01, TEN-02 |
+| I65-F02 | Safe idempotent onboarding | TEN-03, ID-01, ID-02 |
+| I65-F03 | Trusted membership/actor scope | TEN-04, ID-01, ID-03 |
+| I65-F04 | Commercial state and entitlement authority | TEN-05, ART-06 |
+| I65-F05 | Device/workload enrollment and revocation | TEN-06, DESK-01, GW-03 |
+| I65-F06 | Durable Desktop cache and offline policy | TEN-06, DESK-01, ART-07 |
+| I65-F07 | Suspension/reinstatement orchestration | TEN-07, EX-06, EX-02 |
+| I65-F08 | Member removal vs tenant closure/data deletion | TEN-08, PRIV-05, PRIV-10, DR-12 |
+| I65-F09 | Offboarding and final closure | TEN-08, TEN-09, PRIV-04, PRIV-05 |
+| I65-F10 | Atomic lifecycle audit/outbox/notifications | TEN-10, OPS-01, OPS-02, OPS-04 |
+
