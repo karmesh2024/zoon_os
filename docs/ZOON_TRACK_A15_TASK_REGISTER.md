@@ -542,3 +542,33 @@ No database, schema, SQL, credentials, customer source, local storage, runtime c
 | I68: identity, trust and revocation weaknesses | MEM-02, MEM-03, MEM-07, MEM-10 |
 
 No runtime code, database, SQL, migration, RLS, grants, vector provider, credentials, customer data, Desktop storage, dependencies, tests, build or deployment changed. B0 remains OPEN; B1 remains BLOCKED pending I69 evidence and explicit approval.
+
+
+## 20. D72 — Agent execution lifecycle and control flow
+
+**Architecture record:** `docs/ZOON_TRACK_A15_D72_AGENT_EXECUTION_LIFECYCLE_AND_CONTROL_FLOW.md` — DOCUMENTED, target end-to-end execution contract. No runtime or database implementation was performed.
+
+| ID | Priority | Status | Task and acceptance evidence | Why / dependency |
+|---|---|---|---|---|
+| EXEC-01 | P0 | DOCUMENTED | Canonical ingress, idempotency and correlation contract | Prevents duplicate or untraceable requests |
+| EXEC-02 | P0 | DOCUMENTED | Distinct user/device/workload/agent/execution identities | Prevents identity confusion and privilege inheritance |
+| EXEC-03 | P0 | DOCUMENTED | Server-derived authorization, membership, entitlement and capability sequence | Caller IDs and login state are not authority |
+| EXEC-04 | P0 | DOCUMENTED | Immutable artifact/release resolution and run pinning | Prevents mutable release drift and untrusted execution |
+| EXEC-05 | P0 | DOCUMENTED | Server-owned integrity-protected execution envelope | Worker/model/client cannot self-assert scope or grants |
+| EXEC-06 | P0 | DOCUMENTED | MAL context assembly with provenance, authority and freshness | Extends D71; memory is context, never authorization |
+| EXEC-07 | P0 | DOCUMENTED | Model Gateway, payer, budget reservation and fallback reauthorization | Extends I66/I67; prevents unapproved egress and billing |
+| EXEC-08 | P0 | DOCUMENTED | Plan validation, risk classification and constrained tool contract | Blocks arbitrary model-generated SQL/shell/tool execution |
+| EXEC-09 | P0 | DOCUMENTED | Exact-action approval and atomic decision/audit/outbox | Extends I52/EX-04; approval cannot be replayed for changed action |
+| EXEC-10 | P0 | DOCUMENTED | Durable run/task/attempt, queue, lease, fencing and outbox | Extends ZTOE v1.1/I55/I56 |
+| EXEC-11 | P0 | DOCUMENTED | Least-privilege credential broker and customer gateway dispatch | Keeps secrets out of prompts and limits customer-system access |
+| EXEC-12 | P0 | DOCUMENTED | UNKNOWN external outcome, idempotency and source reconciliation | Prevents duplicate side effects after timeout/disconnect |
+| EXEC-13 | P0 | DOCUMENTED | Separate security audit, business action history, execution trace and metering | Extends I62/I66; different evidence has different authority |
+| EXEC-14 | P0 | DOCUMENTED | Truthful state machine, partial results and client status semantics | Prevents queued/unknown/partial work being reported as success |
+| EXEC-15 | P0 | DOCUMENTED | Revocation, cancellation, recovery and restore semantics | Prevents stale capabilities/workers and resurrection of revoked state |
+| EXEC-16 | P1 | DOCUMENTED | Sequence scenarios and adversarial acceptance matrix | Makes design testable before implementation |
+| EXEC-17 | P1 | OPEN | Implement and prove one read-only end-to-end vertical slice on independent Zoon foundation | Requires B0 closure, B1/B2 and customer-authorized gateway |
+| EXEC-18 | P1 | OPEN | Implement and prove one approved idempotent write with external reconciliation | Requires EXEC-17 plus approval and reconciliation evidence |
+
+**D72 closure map:** ZTOE v1.1; I52, I54–I68; D70 and D71; ID-01..07; EX-01..06; OPS-01..10; DR-01..14; ART-01..10; GW-01..04. D72 consolidates these contracts into one execution lifecycle and does not supersede their task ownership.
+
+**Not done:** No code, DB, SQL, migration, RLS, grants, credentials, provider, customer connector, Desktop package, tests, build, merge or deployment changed/executed. EXEC-01..16 are DOCUMENTED only; EXEC-17..18 remain OPEN. B0 remains OPEN; B1 remains BLOCKED. “استمر” is not authorization to create the independent Zoon project or apply schema.
