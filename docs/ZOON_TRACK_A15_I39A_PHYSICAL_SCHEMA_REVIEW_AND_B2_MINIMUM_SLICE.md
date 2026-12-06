@@ -845,3 +845,84 @@ An outbox delivery failure does not undo a business mutation that already commit
 - **DOCUMENTED recommendation:** transactional outbox with bounded leases, at-least-once delivery, consumer inbox dedupe and explicit reconciliation; separate from runtime tasks.
 - **OPEN:** exact table/column names, indexes, partition/retention schedule, archive provider and key custody, owner transfer approval matrix, function owner/grants, event schema registry and formal owner/security acceptance.
 - **B0-04 remains OPEN. B1/B2 remain BLOCKED.** This section is a proposal for review, not formal approval or executable schema.
+
+
+## 20. B2.1 physical migration dependency order — I39A Section 20
+
+This section proposes a deterministic migration order for B2.1. It is a dependency review only; it does not authorize SQL, project creation or migration execution.
+
+### 20.1 Governing rule: separate table creation from enforcement activation
+
+Use small, ordered migrations with explicit preflight and postflight checks. Do not create all tables first and postpone every constraint, nor mix unrelated domains into one large migration. Each migration must be replay-safe under the repository's migration process, target the explicitly approved independent Zoon project, and have a documented recovery path.
+
+The order below distinguishes:
+- **Base objects:** schemas, required extensions, NOLOGIN ownership roles and narrowly scoped helper functions, subject to Supabase role-capability verification.
+- **Tables and relational constraints:** create in dependency order; use real FKs and unique indexes.
+- **Controlled commands:** create only after their tables exist; revoke direct DML before exposing command execution.
+- **RLS and grants:** enable and verify for every exposed table; RLS is defense in depth, not a replacement for grants or server authorization.
+- **Evidence and operations:** add atomic audit/outbox write paths before enabling the first state-changing API.
+
+### 20.2 Proposed migration sequence
+
+| Order | Package | Objects / work | Dependency and exit condition |
+|---|---|---|---|
+| M00 | Preflight and database foundation | Verify exact approved project identity; schemas/exposure; extensions; database roles/ownership capability; default privileges; migration ledger and backup checkpoint | Must be a newly approved independent Zoon project. Never infer target from local CLI link or environment defaults |
+| M01 | User profile | `zoon_user_profiles` with `user_id` FK to this project's `auth.users(id)`; profile-only non-authoritative fields | Auth schema exists in the same independent project; no Remony/Auth cross-reference |
+| M02 | Organization root | `zoon_organizations`, canonical normalized slug, lifecycle/status and row version | No FK to an owner membership; avoids organization↔membership circular dependency |
+| M03 | Organization membership | `zoon_organization_memberships`, exact Auth user reference, lifecycle generation, status/version, organization/user uniqueness rules | Depends on M02 and Auth; retain revoked generations rather than hard-delete |
+| M04 | Project root | `zoon_projects`, organization ownership composite key, slug, `description`, `metadata_version`, timestamps | Depends on M02; metadata version must match I45 optimistic concurrency contract |
+| M05 | Project membership | `zoon_project_memberships`, composite FK to project+organization and exact organization-membership generation+organization+user | Depends on M03 and M04; proves project and parent membership belong to same organization and user |
+| M06 | Permission catalogue | `zoon_roles`, `zoon_permissions`, `zoon_role_permissions`; stable keys, scope compatibility, immutable published versions and checksums | Independent of membership rows; seed only the minimum reviewed B2.1 permissions |
+| M07 | Scoped role assignments | `zoon_organization_membership_roles`, `zoon_project_membership_roles`; assignment generations, lifecycle/version and composite FKs | Depends on M03/M05 and M06; reserve owner role key and prohibit client/direct assignment |
+| M08 | Invitations and ownership transfer requests | `zoon_organization_invitations`; if accepted by review, a separate `zoon_organization_ownership_transfers` request record with initiator/successor membership generations, status/version/expiry/approvals | Depends on M03 and M07. Invitation is not membership; transfer request is not effective ownership until the controlled acceptance command commits |
+| M09 | Evidence and event delivery | Authorization decision evidence, business/security mutation audit, operator audit boundary, transactional outbox; optional consumer inbox only when a first consumer is in scope | Keep audit/outbox independent of mutable business-row deletion; no cascading FKs from users/orgs/projects/memberships |
+| M10 | Controlled command layer | Organization creation/bootstrap, invitation acceptance, membership/role changes, owner transfer/revocation, project metadata update; fixed search_path and least-privilege function ownership | Depends on all relevant tables and evidence. Mutation + audit + outbox in one transaction; direct table DML denied to client roles |
+| M11 | RLS, grants and API exposure | Enable RLS, explicit revoke/grant matrix, policies, schema exposure review, function EXECUTE grants, service-role bypass tests | Apply and verify table-by-table; no assumption that RLS alone blocks service-role or privileged access |
+| M12 | Verification and release gate | Two-organization/two-project negative tests, concurrency/rollback tests, Auth isolation, role-scope tests, exact migration replay, backup/restore rehearsal and catalog diff | B2 acceptance evidence; only then may B3 implementation begin |
+
+M06 may be created before M03/M04 if the migration plan benefits from independent catalogue seeding; the table above places it after core membership roots for readability, not because it has an FK dependency on them. M09 must be available before M10 enables any mutation command.
+
+### 20.3 Circular dependency resolution and bootstrap
+
+Do **not** add `owner_membership_id` to `zoon_organizations` as a second authoritative owner pointer. Do not add an FK from organizations to membership while membership already references organizations. The canonical owner is the reserved organization-scoped role assignment.
+
+First organization bootstrap is a controlled transaction:
+1. Verify the authenticated Zoon Auth subject and bootstrap eligibility.
+2. Insert organization root.
+3. Insert the first ACTIVE organization membership generation for the creator.
+4. Insert the reserved owner-role assignment for that exact membership generation.
+5. Insert business/security audit and outbox evidence.
+6. Commit all or none.
+
+No other session can observe a committed organization without its first owner. If any step fails, the organization creation rolls back. The bootstrap command is server-only and granted only to the approved execution role; public signup must never self-create a platform operator.
+
+Ownership transfer request records, if adopted, are workflow evidence only. The actual owner-role change remains a single serialized command under the organization-row lock described in Section 19. Never treat a PENDING transfer row as authority.
+
+### 20.4 Constraint and index staging
+
+- Create primary keys and essential non-deferrable FKs with their tables; use named composite unique constraints for referenced key tuples.
+- Add partial unique indexes for one current organization membership generation, one pending invitation per normalized organization/email, and one current role assignment per exact membership/role version as approved by the lifecycle predicates.
+- Add indexes on referencing FK columns and common authorization lookup paths; do not assume PostgreSQL automatically indexes FK child columns.
+- Add check constraints for row-local invariants (valid status values, positive versions, coherent timestamps); do not use CHECK for cross-row last-owner counts.
+- Use NOT VALID then VALIDATE CONSTRAINT only where a reviewed backfill/large-table rollout requires staged validation. New empty B2.1 tables should normally receive fully validated constraints immediately.
+- Keep immutable role/permission catalogue release data separate from mutable assignment state.
+- No cascade delete for memberships, role assignments, audit, invitations or outbox where it would erase security history. Use explicit lifecycle commands and retention policy.
+
+### 20.5 Supabase-specific implementation gate
+
+Before approving M00/M10/M11, verify in the actual independent project:
+- which roles can be created/altered and who owns schemas/functions;
+- whether a dedicated NOLOGIN function-owner role can safely own SECURITY DEFINER functions;
+- default privileges and PostgREST exposed schemas;
+- exact `anon`, `authenticated`, service-role and migration-role grants;
+- RLS behavior under each relevant JWT/service context;
+- whether the chosen command boundary can prevent direct owner-role writes by every ordinary application path.
+
+If Supabase's managed-role limitations prevent the proposed dedicated function owner, do not silently fall back to a broad service-role function. Rework the command boundary and document the residual privileged trust boundary before B2 approval.
+
+### 20.6 Review disposition
+
+- **DOCUMENTED recommendation:** M00–M12 dependency order, with table creation separated from command activation and RLS/grant verification.
+- **DOCUMENTED recommendation:** no circular organization-owner FK; first organization + first active membership + owner assignment + audit/outbox are one bootstrap transaction.
+- **OPEN:** final names/types/index predicates, whether to include the ownership-transfer request table in B2.1, exact role/function ownership on Supabase, migration rollback strategy and formal approval.
+- **B0-04 remains OPEN. B1/B2 remain BLOCKED.** No SQL, migration, database, connection, runtime code or test execution was performed.
