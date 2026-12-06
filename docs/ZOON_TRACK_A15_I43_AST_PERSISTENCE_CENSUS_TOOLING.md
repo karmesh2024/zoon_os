@@ -18,7 +18,7 @@ The scanner:
 - walks JavaScript/TypeScript source files recursively;
 - excludes dependency/build/generated directories (`node_modules`, `.git`, `.next`, `dist`, `build`, `coverage`, `.turbo`);
 - parses source with the TypeScript compiler API;
-- records static imports/re-exports and dynamic/CommonJS imports for Prisma, Supabase, PostgreSQL, and common persistence libraries;
+- records static imports/re-exports (including default, named, aliased, and namespace bindings) and dynamic/CommonJS imports for Prisma, Supabase, PostgreSQL, and common persistence libraries;
 - records calls through identifiers named `prisma`, `db`, `supabase`, and `supabaseAdmin`;
 - records Prisma-like property references, database client construction, and persistence-related `as any` casts;
 - emits a machine-readable inventory to `reports/zoon-persistence-census.json`;
@@ -67,7 +67,7 @@ After a successful run and review:
 
 No Prisma dependency installation or `schema.prisma` creation is justified until the independent Zoon schema and reproducible package-manager environment are ready.
 
-## 6. Explicit non-actions
+## 6. Follow-up refinement\n\nAfter initial creation, the scanner was refined to include default import bindings as well as named/aliased and namespace bindings. This improves the importer map but does not make the scan type-aware or exhaustive. The refinement was committed separately; the scanner remains unexecuted.\n\n## 7. Explicit non-actions
 
 - No tests, scanner execution, TypeScript check, lint, build, or workflow was run.
 - No JSON inventory was generated.
@@ -77,6 +77,6 @@ No Prisma dependency installation or `schema.prisma` creation is justified until
 - No SQL, database, Supabase project, environment, secret, credential, or connection was changed.
 - No merge or deployment occurred.
 
-## 7. Next step
+## 8. Next step
 
 A15-I44 should review the AST scanner output after the user runs it in the local Node environment, or after an approved execution environment becomes available. The next safe code change is a narrowly scoped alias deprecation only after every importer is enumerated and a testable replacement is in place.
