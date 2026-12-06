@@ -2,7 +2,7 @@
 
 **Purpose:** Single source of truth for unresolved findings, decisions, implementation tasks, acceptance evidence and reasons for deferral.  
 **Branch:** `security/track-a-zoon-independent-identity-2026-12-04`  
-**Last updated:** D71  
+**Last updated:** I39A (2026-12-06)  
 **Program status:** B0 OPEN — independent Zoon database creation is not yet authorized.
 
 > A report is not implementation evidence. A task is COMPLETE only when its acceptance evidence is linked and verified. Documentation-only work is labeled DOCUMENTED, not COMPLETE. A task blocked by a prerequisite remains OPEN/BLOCKED and must not be silently dropped.
@@ -37,13 +37,21 @@
 | B0-01 | P0 | OPEN | Run `npm run audit:zoon-persistence`; save JSON report, counts, SHA256 and review all callsites | I43 scanner exists but has never been executed; required before migration planning |
 | B0-02 | P0 | OPEN | Run `npm run check:zoon-boundary` and `node scripts/check-zoon-db-boundary.mjs --strict`; resolve all failures and archive output | Static DB boundary guard is not verified |
 | B0-03 | P0 | OPEN | Complete privileged-write, DB client, RPC, SQL, trigger, scheduled job, worker and service-role inventory | I47–I59 exposed multiple legacy and bypass paths; no exhaustive local census yet |
-| B0-04 | P0 | OPEN | Complete I39 physical identity schema, grants, RLS and role review against target independent topology | Required to avoid trusting user_metadata or caller tenant IDs |
+| B0-04 | P0 | OPEN — review documented, decisions pending | Complete I39 physical identity schema, grants, RLS and role review against target independent topology; resolve I39/I45 project metadata parity, audit/outbox taxonomy, decision-evidence retention semantics, B2.1/B2.2/B2.3 scope, operator bootstrap and Supabase role defaults. Review record: I39A. | Required to avoid trusting user_metadata or caller tenant IDs; documentation does not close the formal review or replace B2 real-project tests |
 | B0-05 | P0 | BLOCKED | Owner rotates/revokes exposed Supabase and Neon credentials, audits provider access logs, checks local env/CI and decides Git history remediation; record completion without recording secrets | Credentials appeared in tracked history; code cleanup does not revoke them |
 | B0-06 | P0 | OPEN | Verify no runtime/config/CI/worker path depends on Remony or generic legacy Supabase clients; classify each remaining reference | User requires Zoon to be independent |
 | B0-07 | P0 | OPEN | Execute relevant tests, typecheck, lint and build; archive exact commands, commit, environment and outputs; fix baseline and branch regressions | No verified test/build evidence in current Track A history |
 | B0-08 | P1 | OPEN | Reconcile AST scanner blind spots with manual imports, dynamic calls, RPC names, SQL files and external Supabase configuration | Static scanner is not full semantic dataflow analysis |
 | B0-09 | P1 | OPEN | Define backup/restore, retention, deletion, incident recovery and key rotation for independent Zoon control plane | Required before durable customer identity and execution data |
 | B0-10 | P1 | DOCUMENTED | Maintain one authoritative architecture decision record and close superseded/conflicting legacy contracts | I53 topology and I41 Prisma decision documented; implementation contracts still need consolidation |
+
+### B0-04 focused review record — I39A
+
+- **DOCUMENTED:** `docs/ZOON_TRACK_A15_I39A_PHYSICAL_SCHEMA_REVIEW_AND_B2_MINIMUM_SLICE.md` records the targeted physical-schema review.
+- **Decision:** split schema work into B2.1 identity/Developer Platform first slice, B2.2 customer tenant boundary, and B2.3 licensing/governance expansion. Do not bulk-create agent, Business Domain, connector, memory, queue, or desktop tables in identity migrations.
+- **Open design resolutions:** project `description`/`metadata_version` parity with I45; separate authorization decisions, business/security audit, operator audit and outbox; define evidence snapshot/FK retention semantics; approve bootstrap/recovery and actual Supabase grants/RLS posture.
+- **Status remains OPEN:** I39A is review documentation, not formal approval, migration execution, database testing, or B0 closure.
+- **Next evidence:** formal architecture/security review; then B1 only after every B0 gate is closed and the user explicitly approves the independent project.
 
 ## 4. Identity, authorization and persistence tasks
 
