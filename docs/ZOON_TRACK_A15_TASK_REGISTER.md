@@ -2,7 +2,7 @@
 
 **Purpose:** Single source of truth for unresolved findings, decisions, implementation tasks, acceptance evidence and reasons for deferral.  
 **Branch:** `security/track-a-zoon-independent-identity-2026-12-04`  
-**Last updated:** I69  
+**Last updated:** D70  
 **Program status:** B0 OPEN — independent Zoon database creation is not yet authorized.
 
 > A report is not implementation evidence. A task is COMPLETE only when its acceptance evidence is linked and verified. Documentation-only work is labeled DOCUMENTED, not COMPLETE. A task blocked by a prerequisite remains OPEN/BLOCKED and must not be silently dropped.
@@ -447,3 +447,49 @@
 6. Only then ask for explicit B1 approval (new project owner, region, plan and budget).
 
 No new architecture-only audit should replace these evidence actions. Continue existing tasks; do not silently downgrade any P0 requirement. No database, SQL, credential, provider, production, merge or deployment action was performed by I69.
+
+
+## 26. Business Domain data ownership and storage boundaries — D70
+
+**Decision record:** `docs/ZOON_TRACK_A15_D70_BUSINESS_DOMAIN_DATA_OWNERSHIP_AND_STORAGE_BOUNDARIES.md`  
+**Status:** DOCUMENTED architecture decision; no runtime implementation.  
+**Gate:** Supports B2 and the Business Domain vertical slice. Does not close B0 or authorize B1.
+
+### Core ownership decisions
+
+- Zoon's independent PostgreSQL is the source of truth for Zoon-owned identity, organizations/projects, entitlements, Business Domain governed configuration, connector grants, execution metadata, audit and evidence references.
+- Customer operational records (ERP/HR/CRM, invoices, inventory, payroll, orders) remain in the customer's source system by default; no wholesale replication into Zoon.
+- Customer access occurs through a server-side/customer-side Connector Gateway with least-privilege entity/operation grants, revocation-at-use and typed freshness/provenance envelopes.
+- Desktop is not a database server, authorization authority or connector-secret vault. Local data is limited to encrypted drafts and explicitly permitted, bounded caches.
+- Initial topology remains one independent Zoon control-plane database, not one database per customer. Optional customer-hosted/on-premises data-plane storage is a deployment choice requiring an explicit sovereignty contract.
+- Memory is partitioned into session, user preference, agent procedural, business knowledge, operational observation, episodic execution, semantic projection and platform memory. Similarity/confidence never substitutes for authorization or source authority.
+- Offline mode permits drafts and policy-approved pending intents only; consequential writes, approvals, entitlement/security changes and current-state reads are blocked by default. Reconnect requires server reauthorization, idempotency and outcome reconciliation.
+
+### D70 task register
+
+| ID | Priority | Status | Acceptance evidence |
+|---|---|---|---|
+| DATA-OWN-01 | P0 | DOCUMENTED | Inventory each persisted entity with owner, source of truth, purpose, classification, location, retention and deletion |
+| DATA-OWN-02 | P0 | DOCUMENTED | API-only canonical Business Domain access with trusted tenant/project scope and repository predicates |
+| DATA-OWN-03 | P0 | DOCUMENTED | Connector grants, operation allowlists, revocation-at-use and freshness contract |
+| DATA-OWN-04 | P0 | DOCUMENTED | Separate operational observations from approved knowledge and authoritative customer records |
+| DATA-OWN-05 | P0 | DOCUMENTED | Typed memory classes, provenance, validity, scoped retrieval, conflict resolution and deletion lineage |
+| DATA-OWN-06 | P1 | DOCUMENTED | Encrypted local drafts/cache, tenant-switch isolation and expiry |
+| DATA-OWN-07 | P1 | DOCUMENTED | Offline intent queue with idempotency, expiry and server reauthorization on reconnect |
+| DATA-OWN-08 | P1 | DOCUMENTED | Cloud/hybrid/customer-hosted deployment profiles and residency policy |
+| DATA-OWN-09 | P1 | DOCUMENTED | Retention, export, deletion and backup-expiry controls |
+| DATA-OWN-10 | P1 | DOCUMENTED | Adversarial tests for cross-tenant memory, stale data, offline replay, deletion and revocation |
+
+### Traceability to earlier findings
+
+| Prior finding | D70 decision / task |
+|---|---|
+| I48-I50: Business Domain persistence is local JSON/localStorage/Map, API 503 | DATA-OWN-01, DATA-OWN-02 |
+| I51: connector path is not a production customer gateway | DATA-OWN-03, DATA-OWN-08 |
+| I57-I58: memory provenance, tenant scope and source authority gaps | DATA-OWN-04, DATA-OWN-05, DATA-OWN-10 |
+| I59: source freshness and failure semantics missing | DATA-OWN-03, DATA-OWN-04 |
+| I60: Desktop/customer-side runtime boundary | DATA-OWN-06, DATA-OWN-07, DATA-OWN-08 |
+| I63: local state and recovery/key lifecycle unproven | DATA-OWN-06, DATA-OWN-09 |
+| I68: caller-supplied identity, trust and revocation gaps | DATA-OWN-02, DATA-OWN-03, DATA-OWN-10 |
+
+No database, schema, SQL, credentials, customer source, local storage, runtime code, dependencies, tests, deployment or production configuration changed. B0 remains OPEN; B1 remains BLOCKED pending I69 evidence and explicit approval.
