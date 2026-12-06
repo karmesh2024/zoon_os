@@ -1117,3 +1117,166 @@ The two composite FKs are mandatory: separate single-column FKs would not prove 
 - **DOCUMENTED:** project organization ownership, metadata_version, per-organization slug uniqueness, exact project-membership composite FKs, generation semantics and parent-state rules.
 - **OPEN:** exact I45 column parity, status/restore policy, cascade/fan-out command design, DDL/index freeze and formal approval.
 - **B0-04:** OPEN. **B1/B2:** BLOCKED. No SQL, database, migration, runtime code or test was changed/executed.
+
+
+## 26. Physical role catalogue, permissions and scoped assignments — I39A Section 23
+
+**Status:** DOCUMENTED recommendation; exact DDL, policy matrix and formal approval remain open. This section extends the separate organization/project assignment model in Sections 18–19 and the durable `subject_id` identity model in Section 21.
+
+### 26.1 Governing authorization rules
+
+1. **A role is not an identity and is not a membership.** A role version is a reusable bundle of permission keys. A role assignment attaches one exact immutable role version to one exact membership generation and scope.
+2. **No implicit scope inheritance.** Organization membership does not imply project membership. An organization role does not silently become a project role. A project role does not authorize another project. Developer Platform roles do not become Business Domain customer-user roles.
+3. **No platform elevation through tenant tables.** Platform Operator access is a separate privileged identity/assignment boundary with separate bootstrap, MFA, approval and audit controls. It is not represented by assigning an organization or project role.
+4. **No direct user-permission grants in the first slice.** Do not bypass the reviewed role catalogue with ad-hoc permission rows, wildcard grants or client-supplied permission arrays.
+5. **Authorization is conjunctive.** A request must pass authenticated-subject resolution, active subject/Auth link, active organization, active exact organization membership, active project and exact project membership when project-scoped, active role assignment, usable role version, and the requested permission/scope check. Any failed parent condition denies access.
+6. **Default deny.** Unknown permission keys, unknown scopes, missing assignments, stale versions and ambiguous scope resolution deny.
+7. **Management authority is explicit.** An organization-level permission may manage a child project only when a named organization-scope permission explicitly describes that management action and the policy checks the same owning organization. This is not automatic inheritance of the organization's roles into project execution permissions.
+
+### 26.2 `zoon_permissions` — canonical permission catalogue
+
+| Element | Recommendation | Constraint / rationale |
+|---|---|---|
+| `id` | UUID primary key | Stable catalogue row identifier |
+| `permission_key` | Canonical lowercase dotted text, e.g. `organization.members.invite` | Stable machine key; unique and never repurposed |
+| `scope_type` | `PLATFORM`, `ORGANIZATION`, `PROJECT` | Permission is valid in one explicit scope class |
+| `resource_key`, `action_key` | Bounded canonical text | Machine-readable resource/action; avoid ambiguous free-form strings |
+| `description` | Text | Human explanation only; never authorization input |
+| `catalog_version` | Positive integer or bigint | Controlled catalogue release marker |
+| `status` | `ACTIVE`, `DEPRECATED`, `RETIRED` | Retired permission always denies; deprecation blocks new role-version publication unless explicitly approved |
+
+**Keys/checks/indexes:**
+
+- PK on `id`; UNIQUE on `permission_key`.
+- UNIQUE on `(id, scope_type)` to support scope-safe composite FKs from role-permission rows.
+- CHECK on allowed `scope_type`, key grammar/length and positive `catalog_version`.
+- Index on `(scope_type, status)` only if catalogue filtering/query plans require it; the unique permission key is the primary lookup path.
+- Permission keys are never silently renamed or reused for a different semantic meaning. A breaking semantic change creates a new key; the old key is deprecated/retired with an explicit compatibility/migration record.
+
+### 26.3 `zoon_roles` — immutable role-version catalogue
+
+Treat each published role version as a distinct immutable row. Do not mutate the permission bundle behind an already assigned role.
+
+| Element | Recommendation | Constraint / rationale |
+|---|---|---|
+| `id` | UUID primary key | Identifies one exact role version |
+| `role_key` | Canonical stable text | Stable logical role family, e.g. `organization_admin`, `project_builder`; not an authorization grant by itself |
+| `role_version` | Positive integer | Monotonic version within role_key |
+| `scope_type` | `ORGANIZATION` or `PROJECT` in this table | Platform roles stay outside this tenant role catalogue |
+| `display_name`, `description` | Text | Presentation only |
+| `status` | `DRAFT`, `PUBLISHED`, `DEPRECATED`, `RETIRED` | Only PUBLISHED can receive new assignments; DEPRECATED preserves existing pinned assignments; RETIRED denies them |
+| `definition_checksum` | Fixed-length digest text/bytes | Detects accidental mutation of a published permission bundle |
+| `published_at`, `created_at` | `timestamptz` | Publication and creation evidence |
+| `created_by_subject_id` | Nullable UUID to durable subject where a human created it | System/bootstrap creation must use an explicit system actor, not a fabricated user |
+
+**Keys/checks/indexes:**
+
+- PK on `id`.
+- UNIQUE on `(role_key, role_version)`.
+- UNIQUE on `(id, scope_type)` for assignment and role-permission composite FKs.
+- CHECK on positive version, allowed scope and valid status/publication timestamp combination.
+- Index on `(scope_type, status, role_key)` for role selection and administrative catalogue views.
+- Published rows and their permission links are immutable to ordinary application roles. A controlled publication command validates the bundle, computes the checksum, writes audit evidence and transitions DRAFT → PUBLISHED atomically.
+- New semantics create a new `role_version`; never edit a published row in place. DEPRECATED means no new grants but existing assignments continue only while policy allows. RETIRED is an explicit deny for all assignments pinned to that version and requires audited migration/revocation planning.
+
+### 26.4 `zoon_role_permissions` — exact role bundle
+
+| Element | Recommendation | Constraint / rationale |
+|---|---|---|
+| `role_id` | UUID NOT NULL | Exact role-version row |
+| `role_scope_type` | Same scope type as role | Included to enforce scope-compatible composite FK |
+| `permission_id` | UUID NOT NULL | Canonical permission |
+| `permission_scope_type` | Same scope type as permission | Included to enforce scope-compatible composite FK |
+| `created_at` | `timestamptz NOT NULL` | Publication evidence |
+
+**Required constraints:**
+
+- Composite PK/UNIQUE on `(role_id, permission_id)`; no duplicate permission in a role bundle.
+- Composite FK `(role_id, role_scope_type) → zoon_roles(id, scope_type)`.
+- Composite FK `(permission_id, permission_scope_type) → zoon_permissions(id, scope_type)`.
+- CHECK `role_scope_type = permission_scope_type`; prevents an organization role from containing a project or platform permission and vice versa.
+- No wildcard permission keys and no free-form JSON permission arrays.
+- A role bundle is frozen once its role version is PUBLISHED. Bundle changes require a new role version and checksum.
+
+### 26.5 Assignment tables and scope enforcement
+
+Keep the two assignment tables already defined; do not replace them with a polymorphic `scope_id` table.
+
+**`zoon_organization_membership_roles`:**
+
+- References the exact organization-membership generation and its `subject_id`/organization composite identity.
+- References `zoon_roles(id, scope_type)` with required scope `ORGANIZATION`.
+- Assignment lifecycle/version is independent: `ACTIVE`, `REVOKED`, `EXPIRED`; positive `assignment_version`.
+- A partial unique index prevents duplicate current assignment of the same role version to the same membership generation.
+- No assignment can be granted to a suspended/revoked membership or by an actor whose own active organization-scoped authority/grant ceiling is insufficient.
+
+**`zoon_project_membership_roles`:**
+
+- References the exact project-membership generation, project, organization and `subject_id` through composite FKs.
+- References `zoon_roles(id, scope_type)` with required scope `PROJECT`.
+- Assignment lifecycle/version is independent: `ACTIVE`, `REVOKED`, `EXPIRED`; positive `assignment_version`.
+- A partial unique index prevents duplicate current assignment of the same role version to the same project-membership generation.
+- No project role can be granted through an organization-membership-only API or to a project membership whose parent organization membership is inactive.
+
+**Both tables:**
+
+- Store `granted_by_subject_id`, `granted_at`, `revoked_by_subject_id`, `revoked_at`, bounded `reason_code`, `assignment_version`, and idempotency/correlation reference as required by the command/audit contract.
+- Enforce FK to the exact immutable role-version row, not merely `role_key`; role upgrades are explicit migrations.
+- Use CAS on `assignment_version`; grant/revoke commands re-check actor's current authority and grant ceiling inside the same transaction.
+- No self-promotion, no caller-supplied actor identity, no direct client DML and no cascade deletion.
+- Assignment history is retained. Regrant after revocation creates a new assignment generation/UUID; never reactivate the old row.
+
+### 26.6 Runtime authorization algorithm
+
+For a project-scoped action, the authorization service must resolve and verify in this order:
+
+1. Resolve authenticated Auth account to exactly one durable `subject_id`; reject missing, detached, ambiguous or disabled identity.
+2. Verify organization is ACTIVE and the exact organization-membership generation for that subject is ACTIVE.
+3. Verify project is ACTIVE and belongs to that organization.
+4. Verify exact project-membership generation is ACTIVE and references that same organization membership and subject.
+5. Load ACTIVE assignment rows attached to that exact project-membership generation.
+6. Load each pinned role version; reject RETIRED versions and reject any role/permission scope mismatch.
+7. Resolve the exact permission key and check it is ACTIVE and PROJECT-scoped.
+8. Evaluate explicit contextual conditions (resource belongs to same project/organization, approval state, capability grant, delegation expiry, policy version).
+9. Record the authorization decision with actor/subject, action, resource, scope, outcome, reason code, policy/role version and correlation ID, without logging secrets or customer payloads.
+
+For organization-level actions, use the organization membership and organization role assignments only. A project membership is not required unless the permission/resource policy explicitly requires project scope. For Platform Operator actions, use the separate operator boundary; never fall back to organization/project roles.
+
+### 26.7 Versioning and emergency revocation
+
+- Published role versions are immutable. Adding/removing a permission creates a new version and new checksum.
+- Existing assignments remain pinned to the old version until a controlled migration explicitly moves them to the new version; never silently reinterpret them.
+- DEPRECATED blocks new assignments but does not by itself revoke existing access.
+- RETIRED immediately denies authorization for the pinned version. This is the emergency/withdrawal control and must be audited, approved and followed by assignment migration/revocation.
+- Permission retirement is distinct from role retirement; a RETIRED permission always denies even if an old role version still references it.
+- Session/token claims must not be treated as the sole source of truth for role membership. Revalidate assignment/membership versions at authorization boundaries and use bounded caching with invalidation/version checks.
+- A role-version migration must be idempotent, scoped, concurrency-safe, auditable and reversible only through a separately approved compensating migration; do not rewrite audit history.
+
+### 26.8 Minimum permission families — catalog seed candidates, not final grants
+
+Seed only permission keys justified by implemented commands and UI/API needs. Candidate families for review:
+
+- Organization administration: `organization.profile.read/update`, `organization.members.read/invite/suspend/revoke`, `organization.roles.read/grant/revoke`, `organization.projects.create/read/manage`.
+- Project administration: `project.read/update/archive`, `project.members.read/invite/suspend/revoke`, `project.roles.read/grant/revoke`.
+- Developer Platform: separate project-scoped permissions for `agents`, `skills`, `tools`, `workflows`, `swarms`, `executions`, `secrets` and `releases`, with action-level distinctions (read/create/update/publish/execute/approve).
+- Business Domain: do not seed tenant/customer permissions into the Developer organization role catalogue. Business Domain customer-user, connector, data-access, approval and digital-worker capabilities require their own tenant-scoped authorization model and explicit capability grants.
+- Platform operations: excluded from these tenant role tables; separate operator control plane.
+
+Do not create a generic `admin.*` wildcard. Avoid granting `execute`, `approve`, `publish`, `manage_secrets` or connector/data access merely because a user is an organization or project administrator. Each is a separately reviewed permission.
+
+### 26.9 Open design decisions before executable DDL
+
+- [ ] Confirm whether custom organization-defined roles are in B2.1 or deferred; recommendation: system-defined immutable roles only in the minimum slice.
+- [ ] Approve exact role/permission key grammar, scope enum and permission family matrix against implemented APIs/UI.
+- [ ] Define role-version retirement authority, emergency approval and migration process.
+- [ ] Define exact assignment-generation schema, uniqueness predicates and idempotency key retention.
+- [ ] Define Platform Operator table/control-plane boundary and bootstrap references without reusing tenant assignment tables.
+- [ ] Define Business Domain tenant/capability policy tables separately; do not overload Developer roles.
+- [ ] Verify database constraints/RLS cannot be bypassed by client-facing grants; test SECURITY DEFINER and role ownership capabilities on the approved project.
+- [ ] Formal owner/security approval; no DDL until B0 closes and B1 is explicitly approved.
+
+### 26.10 Review checkpoint
+
+- **DOCUMENTED:** explicit scope separation, immutable role versions, permission catalogue, scope-safe role-permission links, separate organization/project assignments, default-deny authorization algorithm and emergency retirement behavior.
+- **OPEN:** final permission matrix, custom-role scope, platform operator schema, Business Domain tenant policy, exact DDL/indexes and security/concurrency tests.
+- **B0-04:** OPEN. **B1/B2:** BLOCKED. This is design documentation only; no SQL, database, migration, runtime code or test was changed/executed.
