@@ -358,3 +358,86 @@ This D74 work is architecture documentation only. No application code, package s
 Adopt the delegated integration model: Developer Company is the authorized technical integrator and publisher; customer is the owner and approver of customer access and organization-specific policy; Business Domain organizes departments, digital employees and business workflows; Zoon provides independent identity, authorization, durable execution and audit; Connector/Gateway enforces the narrow customer-side technical grant; customer managers initiate work and authorized approvers approve consequential actions.
 
 The next technical design after D74 should detail **Agent Runtime Internals and Isolation** (agent loading, artifact pinning, tool invocation, process boundaries, resource budgets, cancellation, checkpoint/resume and LangGraph placement), while retaining D74 as its customer-facing trust and integration contract.
+
+
+## 19. Digital workforce provisioning and capability-gap lifecycle — D74 refinement
+
+The customer operating model is a governed digital-workforce lifecycle, not merely installation of a connector. The Developer Company publishes the initial capability catalogue and starter Business Domain configuration. The organization owner approves the solution, commercial commitment and foundational delegation. A customer-appointed Business Domain administrator manages the organization structure and digital workforce. This administrator may be HR, an operations administrator or another explicitly delegated role; HR is not automatically the authority for departmental business policy. Department managers define their own department's operating model within delegated limits.
+
+### 19.1 Responsibility model
+
+- **Developer Company / capability provider:** authors, tests, versions and distributes baseline capabilities, agents, skills, tools, workflow templates and connector adapters; declares requirements, compatibility, risk, price and support terms. It cannot assign itself customer authority or approve customer grants.
+- **Organization owner / authorized executive:** approves the purchased solution, initial catalogue and commercial commitments, and delegates named administrative/financial/security authorities.
+- **Business Domain administrator / digital workforce administrator:** creates departments, appoints department managers, assigns available digital employees and capabilities, maintains organization-wide workforce configuration and routes requests. Authority is explicitly delegated and auditable. HR may hold this role when the organization chooses.
+- **Department manager:** defines departmental resources, goals, operating procedures, proposed policies, task limits, human/agent collaboration and required capabilities. The manager may configure only within delegated business authority and cannot expand technical source-system grants.
+- **Zoon Orchestration and Authorization:** detect capability gaps, validate actor/department scope, check policy and entitlements, create request records and route approvals. They must not invent or silently execute an unavailable capability.
+- **Customer Connector / Runtime Gateway:** enforces approved technical operations against customer systems. It does not create capabilities, set their price, approve commercial requests or negotiate with the publisher.
+
+### 19.2 Capability catalogue versus deployed digital employee
+
+Keep these separate concepts:
+1. **Capability definition:** reusable versioned function/skill/workflow contract published by a provider.
+2. **Agent/digital employee definition:** a composed role/persona with a bounded set of capabilities and policies.
+3. **Customer deployment/assignment:** the customer's instance of that digital employee assigned to a department and manager.
+4. **Business configuration:** department resources, procedures, targets, approval thresholds and human collaboration rules.
+5. **Connector grant:** separate customer-approved technical permission to invoke specific source operations.
+
+A provider's baseline catalogue is not automatically enabled for every department. Assignment does not grant database access. A manager's business policy does not override connector grants, source privileges, platform entitlements or organization-wide controls.
+
+### 19.3 Capability-gap request lifecycle
+
+When Customer Chat cannot fulfil a request, Orchestration must first distinguish among: (a) capability exists but is not assigned; (b) capability exists but the user lacks authority; (c) a connector/source is unavailable or not approved; (d) required information is missing; (e) genuinely new capability is needed. It must not label every failure as a development gap.
+
+For a genuine gap:
+1. Explain the limitation and offer to create a **Capability Request**; obtain the requesting user's affirmative consent before submitting it.
+2. Capture customer, department, requester, business outcome, examples, acceptance criteria, data classes, expected frequency/volume, urgency, risk, expected human approvals and known connector dependencies. Treat chat content as untrusted input until reviewed.
+3. Route to the Department Manager for business need, scope and priority review; then to the Business Domain administrator for reuse check, organization fit, duplication and policy review. Organization-specific delegation may combine these roles, but the decisions remain separately recorded.
+4. If approved for external development, submit a sanitized technical brief to the Developer Company. Do not expose customer records, credentials or sensitive prompts unless separately authorized and necessary.
+5. Provider returns feasibility, design, delivery estimate, price/licensing impact, required capabilities, data/connector scopes, risk classification, test plan and support terms.
+6. Obtain distinct approvals: department owner for business acceptance; organization owner or delegated budget authority for commercial cost; customer security/system owner for connector/data/network scopes; Business Domain administrator for workforce assignment and policy fit. A single person may satisfy multiple roles only where explicit delegation permits it.
+7. Provider builds and tests in a non-production context, publishes a signed immutable release, and supplies release notes, dependency digests, security evidence and requested-scope diff.
+8. Customer validates the capability against acceptance criteria, approves installation/activation, assigns it to the department and configures local policies. Connector grants are activated separately and only for the approved typed operations.
+9. Orchestration may then offer the newly available capability. Every subsequent task still undergoes current authorization, policy, entitlement, approval and connector-grant checks.
+
+A requester's consent to submit a development request is **not** approval to spend money, share customer data, grant system access, install code or execute the requested business action.
+
+### 19.4 Commercial and technical boundary around Connector
+
+The Connector is not the broker between the customer and the software company for capability creation or pricing. Those functions belong to a Zoon-governed **Capability Request / Provider Collaboration workflow** in the Control Plane, with customer-visible status, estimates, approvals, contract references and audit trail. Connector participates only when the approved capability needs technical access to customer systems: it presents/receives a versioned grant and enforces the permitted operations locally.
+
+The Control Plane may coordinate the provider response and customer approvals; it must not disclose source credentials or give the provider unrestricted access to the gateway. Price approval, package publication, customer installation approval and connector-grant approval are distinct records.
+
+### 19.5 State model and audit
+
+Capability Request states should include: DRAFT, SUBMITTED, DEPARTMENT_REVIEW, BUSINESS_DOMAIN_REVIEW, PROVIDER_REVIEW, QUOTED, COMMERCIAL_APPROVAL, SECURITY_SCOPE_REVIEW, APPROVED_FOR_BUILD, IN_DEVELOPMENT, PROVIDER_VALIDATION, CUSTOMER_ACCEPTANCE, READY_TO_INSTALL, INSTALLATION_APPROVAL, ACTIVE, REJECTED, CANCELLED, EXPIRED and CLOSED. Not every request traverses every state; transitions are policy-controlled and auditable. A declined quote or denied connector scope must not be bypassed by changing the request state manually.
+
+Record requester consent, each reviewer identity and authority, decision, comments, timestamps, request version, quote version, package digest, scope diff, customer approvals, connector grant version, activation and revocation events. Keep commercial records, business approvals, security audit and execution traces as distinct evidence classes.
+
+### 19.6 Required product surfaces
+
+- Provider Developer Platform: baseline catalogue, capability/agent builder, package signing, compatibility, quote/estimate response, development status and release evidence.
+- Organization Business Domain Admin: organization tree, departments, manager appointments, digital workforce assignments, capability catalogue, request inbox and organization policies.
+- Department Manager workspace: departmental resources, procedures, proposed policies, budgets/limits, assigned digital employees, capability requests and acceptance testing.
+- Customer Chat: task conversation, transparent capability-gap explanation, consent to submit a request, request tracking and later capability availability.
+- Zoon Control Plane: provider collaboration, quote and commercial approval workflow, customer delegation, grant approval records and immutable audit.
+- Connector administration: technical adapter health, requested/approved grant diff, source identity, allowed typed operations, expiry and revocation. No pricing or capability-authoring authority.
+
+### 19.7 D74 refinement task IDs
+
+| ID | Priority | Status | Acceptance evidence |
+|---|---|---|---|
+| DWF-01 | P0 | DOCUMENTED | Provider baseline catalogue separated from customer assignments and enabled capabilities |
+| DWF-02 | P0 | DOCUMENTED | Organization owner, Business Domain administrator, HR delegation and department manager responsibilities separated |
+| DWF-03 | P0 | DOCUMENTED | Department manager owns local workflow/resource/policy proposals within delegated limits |
+| DWF-04 | P0 | DOCUMENTED | Capability-gap classification distinguishes missing capability from assignment, authorization, connector, source and input failures |
+| DWF-05 | P0 | DOCUMENTED | User consent to submit request separated from spend, data disclosure, installation and execution approvals |
+| DWF-06 | P0 | DOCUMENTED | Capability Request workflow, provider quote, separate commercial/business/security approvals and release acceptance |
+| DWF-07 | P0 | DOCUMENTED | Connector strictly technical enforcement point; not capability factory, price authority or commercial broker |
+| DWF-08 | P1 | DOCUMENTED | Digital employee lifecycle, department assignment and capability composition separated |
+| DWF-09 | P0 | OPEN | Implement request state machine, server-side authorization and immutable approval/audit history |
+| DWF-10 | P0 | OPEN | Implement provider collaboration, quote and commercial approval workflow |
+| DWF-11 | P0 | OPEN | Implement capability catalogue, assignment and department-scoped policy enforcement |
+| DWF-12 | P0 | OPEN | Implement connector grant diff and activation linked to approved capability release |
+| DWF-13 | P0 | OPEN | Test that requester consent cannot authorize cost, data disclosure, install, grants or execution |
+
+DWF-01..08 are documented decisions only; DWF-09..13 remain OPEN. No code, database, integration, commercial workflow, connector grant or UI was implemented by this refinement.
