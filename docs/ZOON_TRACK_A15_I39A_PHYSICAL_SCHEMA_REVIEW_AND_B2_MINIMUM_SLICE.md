@@ -399,3 +399,146 @@ The checked items mean the design classification is documented in this section; 
 ## 15. Next focused work item
 
 Reconcile the I22 logical table definitions and I45 runtime sequencing against this package baseline, then update the task register with any explicit correction tasks. Do not generate SQL until B0 closes, B1 is explicitly approved, and the schema review is formally accepted.
+
+
+## 15. B2.1 detailed membership, role, bootstrap and evidence contract
+
+Status: **DESIGN REVIEW / PROPOSED CONTRACT — NOT FORMALLY APPROVED; NO DDL OR TEST EXECUTION**. This is a logical contract for exact DDL review, not permission to create a database or migration.
+
+### 15.1 Organization membership lifecycle
+
+zoon_organization_memberships is the canonical human relationship between one independent Zoon Auth subject and one publisher organization. It is not customer-tenant membership and does not itself grant every organization permission.
+
+Required logical attributes:
+- id UUID; stable membership identifier, never reused for another user/organization.
+- organization_id and user_id, non-null FKs to zoon_organizations and this project's auth.users.
+- status, finite allowlist: INVITED, ACTIVE, SUSPENDED, REVOKED. Unknown states deny.
+- membership_version, monotonically increasing and incremented for every authority-relevant status or role-assignment change.
+- invited_at, accepted_at, activated_at, optional expires_at; timestamps are evidence, not authority.
+- created_by, last_changed_by, reason_code, created_at, updated_at; actors are server-verified, timestamps server-generated.
+- Optional row_version only if its CAS semantics differ materially from membership_version; avoid redundant counters.
+
+Required keys and indexes:
+- UNIQUE (organization_id, user_id) for one current canonical membership.
+- UNIQUE (id, organization_id, user_id) to support the project-membership composite FK.
+- Reverse lookup index on (user_id, status, organization_id), and administration lookup on (organization_id, status, user_id).
+- Do not hard-delete a membership to make room for reinvitation. Invitation secrets, if needed, belong in a separate hashed, expiring, single-use invitation record, never plaintext membership columns.
+
+Allowed transitions:
+- INVITED → ACTIVE only after binding the invitation to the intended Auth subject, acceptance, expiry validation and authorized server activation.
+- INVITED → REVOKED or expired; expired invitations deny even before asynchronous status cleanup.
+- ACTIVE → SUSPENDED or REVOKED only through an authorized lifecycle command.
+- SUSPENDED → ACTIVE only through explicit reinstatement with fresh authorization and reason.
+- REVOKED is terminal for that membership generation. Re-admission requires a new invitation/generation and audit linkage. The physical uniqueness design for multiple generations is an explicit DDL decision, not an implementation assumption.
+
+Every transition requires a server-side command, expected membership_version, compare-and-swap, idempotency key, verified actor, reason code and correlation ID. State + audit + outbox commit in one transaction. Stale or concurrent commands cannot overwrite a newer state.
+
+**Last-owner invariant:** an organization must never have zero active owners. Owner removal, suspension, revocation or demotion must serialize/lock the organization's owner set, verify another eligible active owner remains, and reject the change unless a successor owner is atomically established in the same transaction. Ownership transfer requires confirmation by the current owner and proposed successor. Recovery/dispute uses the separate platform recovery process, never an ordinary admin bypass. Race-test two simultaneous owner-removal requests.
+
+Membership revocation invalidates organization authority at the next server authorization boundary. Sensitive operations re-read canonical membership status/version inside or immediately before their transaction; an issued ExecutionContext is not a durable grant.
+
+### 15.2 Project membership and parent coupling
+
+zoon_project_memberships requires:
+- id UUID PK; non-null project_id, organization_id, user_id and organization_membership_id.
+- finite status (ACTIVE, SUSPENDED, REVOKED; project invitation may be separate).
+- membership_version, optional expires_at, server timestamps, verified actor and reason.
+- UNIQUE (project_id, user_id).
+- Composite FK (project_id, organization_id) to the matching project key.
+- Composite FK (organization_membership_id, organization_id, user_id) to the exact organization membership.
+- Supporting indexes for project/status/user and organization-membership lookup.
+
+The composite FK proves identity and organization alignment, but not that the parent organization membership is currently ACTIVE. Every project authorization and project-membership mutation must therefore revalidate parent status/version at a transaction-safe boundary. If the parent is suspended, revoked or expired, project access is denied even if the project row remains ACTIVE. Do not cascade-delete project memberships.
+
+Organization roles govern only explicitly listed organization permissions. Project roles govern only the named project. No implicit inheritance from organization owner/admin to project runtime permissions, and no project role grants organization administration. Default is no inheritance; any intentional inheritance must be explicit, scope-defined and tested. Project access requires both active parent organization membership and active project membership.
+
+### 15.3 Role/permission catalogue and anti-escalation
+
+zoon_roles and zoon_permissions are server-governed catalogues, not user-editable configuration.
+
+Minimum logical fields:
+- Role: stable role_key, scope_type, status, catalogue_version, definition_checksum and display metadata.
+- Permission: stable permission_key, scope_type, status, permission_version, risk_class and description.
+- Role-permission: unique role/permission pair with explicit scope compatibility. Avoid deny semantics unless precedence is fully specified; otherwise use positive grants and deny-by-default.
+
+Permission keys describe exact actions/resources/scopes, never wildcard *, generic admin, or client-defined authority. The server resolves permissions from the versioned catalogue and canonical assignments. Client role labels/IDs, JWT user metadata and request-body permission arrays are not authorization evidence.
+
+**Grant ceiling:** an actor may assign only roles whose effective permission set is within the actor's own explicitly grantable permission ceiling for the same scope. Permission to administer members does not imply permission to grant that same permission. Platform-operator grants are never assignable through organization/project role administration. High-risk role assignment, owner transfer and recovery require additional approval. Catalogue changes require governed release, version/checksum update, audit and affected-assignment re-evaluation.
+
+No self-promotion, no assignment above the actor's grant ceiling, no cross-scope role reuse, and no ordinary API catalogue mutation. Role-assignment changes increment both assignment version and affected membership version.
+
+### 15.4 Sessions and stale-context revocation
+
+Do not delete the global Auth user or indiscriminately sign them out of every organization when one membership is revoked. A human may belong to multiple publisher organizations.
+
+- Revalidate exact membership status/version for sensitive organization/project requests.
+- Cache keys include subject, exact scope and membership/assignment/catalogue versions; TTL is bounded and committed lifecycle events invalidate entries. Cache/version uncertainty denies sensitive actions.
+- For immediate revocation, use a scoped server-side revocation/epoch or revoke the relevant app session/delegation; JWT expiry or client logout alone is insufficient.
+- Revoke project delegations on project-membership revocation and organization delegations on organization-membership revocation. Do not revoke unrelated tenant membership by implication.
+- Worker/desktop handoffs are audience-bound, short-lived, scope-bound and replay-controlled, with revalidation at the side-effect boundary.
+
+### 15.5 First Platform Operator bootstrap and recovery
+
+The first operator is not the first auth.users row, first signup or an organization owner.
+
+1. Only after B1 approval and B2 migrations, verify the exact independent Zoon project reference and reviewed empty-operator state.
+2. Project owner confirms the exact Auth subject out-of-band; no public endpoint accepts a self-selected subject or role.
+3. A one-time controlled bootstrap creates the minimum operator assignment and immutable operator-audit evidence atomically; it is idempotent, project-bound, expected-state guarded and disabled after success.
+4. Require MFA/strong authentication and short-lived, purpose-bound elevation.
+5. Subsequent operator grants, recovery and high-risk elevation require two distinct authorized approvers; requester cannot approve their own request.
+6. Maintain independently controlled break-glass recovery material, offline-protected custody, documented access, periodic access test and immutable audit. No permanent hidden superuser or committed reusable secret.
+7. If all operators are unavailable, recovery requires owner identity verification, two-person approval, provider-side project ownership recovery where needed, a time-bounded bootstrap window and post-recovery review. Never bypass audit or create public self-service elevation.
+
+Exact recovery custody, provider ownership, MFA policy and operational runbook remain OPEN pending B0-09 reconciliation. No operator or recovery credential is created by this design.
+
+### 15.6 Audit, outbox and atomicity
+
+Keep four event families distinct:
+1. Authorization decision evidence: allow/deny, policy/catalogue/context versions.
+2. Business/security mutation audit: actor, exact scope/resource, action, reason and before/after version or safe snapshot.
+3. Platform operator audit: bootstrap, elevation, approval, recovery and privileged actions.
+4. Transactional outbox: durable intent to publish a committed domain event.
+
+One transaction for every sensitive membership, role, project or operator mutation must lock/revalidate canonical rows and expected versions; apply the change; increment relevant versions; append immutable audit evidence; insert an outbox row with unique event/idempotency key, aggregate identity/version, event type, schema version, correlation ID and safe payload; then commit all or none.
+
+Outbox delivery is at-least-once. Consumers deduplicate by stable event ID and handle retries, poison events and reconciliation. Do not promise exactly-once delivery or exactly-once external side effects. DB commit means mutation and delivery intent are durable, not that email, webhook, ERP or downstream work completed.
+
+Audit evidence must not cascade-delete with organizations, users, memberships or projects. Use restrictive references where practical and immutable snapshots/tombstones for labels and versions needed after deletion. Ordinary application roles receive no UPDATE/DELETE on evidence tables; retention is a separately reviewed, logged process. Service-role/RLS bypass does not make a table immutable.
+
+### 15.7 Negative acceptance matrix — defined, not executed
+
+| ID | Attempt | Expected |
+|---|---|---|
+| MEM-01 | Invitee accepts invitation bound to another Auth subject | DENY |
+| MEM-02 | Expired invitation/membership attempts access | DENY |
+| MEM-03 | Stale membership_version mutates membership | CONFLICT; no write |
+| MEM-04 | Concurrent commands remove/suspend the last two owners | At most one commits; active owner always remains |
+| MEM-05 | Revoked organization member uses still-active project row | DENY |
+| MEM-06 | Project membership references another organization's membership/user | FK rejection |
+| MEM-07 | Project member administers organization without explicit permission | DENY |
+| MEM-08 | Organization admin assumes project runtime permissions by inheritance | DENY |
+| RBAC-01 | Actor assigns role above own grant ceiling | DENY |
+| RBAC-02 | User self-assigns role or edits catalogue via public API | DENY |
+| RBAC-03 | Organization/project API assigns platform-operator grant | DENY |
+| RBAC-04 | Stale role/catalogue version used for sensitive mutation | DENY/CONFLICT |
+| OPS-BOOT-01 | First signup or first Auth row obtains Platform Operator | DENY |
+| OPS-BOOT-02 | Bootstrap targets wrong project, non-empty state or wrong subject | ABORT; no partial write |
+| OPS-BOOT-03 | Same approver requests and approves recovery/elevation | DENY |
+| AUD-01 | Audit or outbox insert fails during mutation | Entire transaction rolls back |
+| AUD-02 | Outbox event delivered twice | Consumer deduplicates |
+| AUD-03 | Organization/membership deletion cascades audit evidence | RESTRICT/REJECT |
+| SES-01 | Revoked membership uses previously issued context/session | DENY at sensitive revalidation |
+| SES-02 | Revoking one organization membership removes unrelated memberships | Must not occur |
+
+### 15.8 Unresolved DDL decisions before B0-04 closure
+
+- Separate organization-invitation table vs membership-generation model; exact uniqueness strategy for re-invitation after terminal revocation.
+- Whether membership_version alone is the CAS token or a distinct row_version is justified.
+- Exact owner-role representation and database-level last-owner serialization mechanism.
+- Current-state role assignments plus immutable audit vs validity-interval history rows.
+- Permission-key grammar, scope taxonomy, grant-ceiling algorithm and checksum procedure.
+- Scoped session/delegation revocation representation and cache invalidation guarantees.
+- Audit/outbox columns, partitioning/retention, payload redaction and consumer deduplication.
+- Two-person recovery custody and operational runbook.
+
+These are explicit review items, not assumptions to silently choose during SQL authoring. B0-04 remains OPEN until owner/security review accepts these contracts, unresolved DDL decisions are recorded, and later independent-project grants/RLS and adversarial tests pass.
