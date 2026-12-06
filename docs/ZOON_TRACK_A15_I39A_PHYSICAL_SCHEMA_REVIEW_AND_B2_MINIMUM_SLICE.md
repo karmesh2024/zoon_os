@@ -700,12 +700,12 @@ Do not use one generic assignment table with `scope_type + scope_id` and a polym
 
 Logical columns:
 - `id` UUID PK (one grant generation).
-- `organization_membership_id`, `organization_id`, `user_id` non-null; composite FK to the exact organization-membership generation.
-- `role_id` non-null FK to an immutable organization-scoped role definition/version.
+- `organization_membership_id`, `organization_id`, `subject_id` non-null; composite FK to the exact organization-membership generation and durable subject.
+- `role_id` non-null FK to an exact immutable ORGANIZATION-scoped role-version row.
 - `status` allowlist: ACTIVE, REVOKED, EXPIRED.
 - `assignment_version` monotonic CAS version.
-- `granted_by_user_id`, `revoked_by_user_id`, `reason_code`, optional `approved_by_user_id`, `granted_at`, `expires_at`, `revoked_at`, server timestamps and correlation/idempotency references.
-- Unique `(id, organization_membership_id, organization_id, user_id)` if required as a referenced composite key.
+- `granted_by_subject_id`, `revoked_by_subject_id`, `reason_code`, optional `approved_by_subject_id`, `granted_at`, `expires_at`, `revoked_at`, server timestamps and correlation/idempotency references.
+- Unique `(id, organization_membership_id, organization_id, subject_id)` if required as a referenced composite key.
 - At most one current ACTIVE assignment for the same membership generation and role definition, enforced by a partial unique index; expired/revoked generations remain as history.
 - Indexes for membership/status, organization/role/status and role-definition reverse lookup.
 
@@ -713,8 +713,8 @@ Logical columns:
 
 Logical columns:
 - `id` UUID PK.
-- `project_membership_id`, `project_id`, `organization_id`, `user_id` non-null; composite FK to the exact project-membership generation.
-- `role_id` non-null FK to an immutable project-scoped role definition/version.
+- `project_membership_id`, `project_id`, `organization_id`, `subject_id` non-null; composite FK to the exact project-membership generation and durable subject.
+- `role_id` non-null FK to an exact immutable PROJECT-scoped role-version row.
 - `status` ACTIVE, REVOKED or EXPIRED; `assignment_version`; verified grant/revoke/approval actor fields, reason, timestamps, expiry and correlation/idempotency references.
 - At most one current ACTIVE assignment per project-membership generation and role definition; retain prior generations.
 - Indexes for project-membership/status, project/role/status and role-definition reverse lookup.
@@ -725,18 +725,19 @@ The assignment's composite parent FK must include all identity/scope columns nee
 
 Treat role definitions as immutable released versions:
 - `zoon_roles`: stable `role_key`, `scope_type`, `role_version`, lifecycle status, catalogue release ID, definition checksum, display metadata; unique (role_key, scope_type, role_version).
-- `zoon_permissions`: stable `permission_key`, `scope_type`, permission version/status, risk class and description.
-- `zoon_role_permissions`: exact role-version to permission-version relation with composite uniqueness and scope compatibility enforced.
+- `zoon_permissions`: stable `permission_key`, `scope_type`, `permission_version`, lifecycle status, risk class and description; unique (permission_key, scope_type, permission_version).
+- `zoon_role_permissions`: exact immutable role-version row to exact immutable permission-version row, with composite uniqueness and scope compatibility enforced.
 - A published role version is never edited in place. A changed permission set creates a new role version/checksum and a governed rollout/reassignment plan.
 - Existing assignments keep pointing to the exact role version they were granted. A security emergency may disable a compromised role version through a separately audited kill-switch; this is deny-only and must not silently broaden permissions.
 - Assignment changes do not mutate the role catalogue. Catalogue publication does not silently rewrite historical assignment rows.
+- The reserved `organization.owner` role is not grantable through the generic role API. Only controlled bootstrap/ownership-transfer commands may grant or revoke it, and the last-active-owner invariant must remain true in the same transaction.
 
 This prevents a role's meaning from changing underneath an existing grant without a visible release and review.
 
 ### 18.5 Assignment command authorization and revocation
 
 Every grant/revoke/expiry command must:
-1. Resolve the actor from the verified server context; ignore client-provided actor IDs.
+1. Resolve the actor's durable `subject_id` from verified server context; ignore client-provided actor IDs.
 2. Lock/revalidate the exact target membership and parent organization membership, and for project roles both project and organization membership generations.
 3. Resolve the exact immutable role version and its effective permission set.
 4. Enforce same-scope grant ceiling: actor's grantable set must contain every permission in the proposed role version; sensitive roles may require dual approval.
@@ -744,6 +745,7 @@ Every grant/revoke/expiry command must:
 6. Apply expected assignment_version CAS; use idempotency and correlation IDs.
 7. Append security audit and outbox in the same transaction.
 8. Increment the parent membership_version when effective authority changes, so stale contexts are rejected.
+9. Enforce the same-scope grant ceiling: the actor may grant only a role whose complete permission set is within the actor's currently grantable set; no self-promotion and no client-supplied approver.
 
 Revoking a membership must revoke its role assignments and scoped delegations through explicit commands in the same transaction or a rigorously defined transactional batch. Do not rely on ON DELETE CASCADE to clean up authority, and never delete historical assignment evidence.
 
