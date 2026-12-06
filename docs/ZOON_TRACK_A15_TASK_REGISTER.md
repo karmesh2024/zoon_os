@@ -835,3 +835,31 @@ D76 is now the governing cross-front priority and dependency plan. It consolidat
 
 - **DOCUMENTED:** separate organization/project role-assignment tables, composite membership references, immutable role versions and grant-ceiling enforcement.
 - **OPEN:** final catalogue, RLS/grants, high-risk approval matrix and actual database tests. B0-04 remains OPEN; B1/B2 remain blocked.
+
+
+## 22. Last-owner invariant, durable audit and transactional outbox — I39A Section 19
+
+| ID | Priority | Status | Task and acceptance evidence | Why / dependency |
+|---|---|---|---|---|
+| OWN-01 | P0 | DOCUMENTED | Represent organization ownership through a reserved organization-scoped owner role assignment tied to an exact active membership generation; avoid competing owner_id authority | One canonical source of owner authority |
+| OWN-02 | P0 | DOCUMENTED | Serialize all owner-set mutations by locking the organization row; re-read active owners after lock and apply successor grant + outgoing-owner revoke in one transaction | Prevents concurrent last-owner race |
+| OWN-03 | P0 | DOCUMENTED | Require eligible active successor, expected versions, actor authority, reason/idempotency and second approval for high-risk transfer | Prevents transfer to invalid identity and stale commands |
+| OWN-04 | P0 | OPEN | Freeze exact SECURITY DEFINER command ownership, safe search_path, execute grants, direct-DML revocation and optional deferred defense-in-depth trigger | Requires exact B2 DDL/grants review |
+| OWN-05 | P0 | OPEN | Define organization closure and platform/customer recovery lifecycle separately from owner revocation | Prevents bypassing last-owner invariant |
+| AUD-03 | P0 | DOCUMENTED | Define durable audit identifiers, actor/subject/resource snapshots, policy versions, redaction and no cascading FK to mutable business records | Preserves evidence through offboarding/deletion |
+| AUD-04 | P0 | DOCUMENTED | Define append-only application privileges, defensive mutation rejection, partition/archive and separately controlled tamper-evidence export | Makes ordinary application mutation unavailable while acknowledging privileged-owner limits |
+| AUD-05 | P0 | OPEN | Approve retention/legal-hold/redaction schedule, archive destination, signing-key custody and privileged-access monitoring | Depends on B0-09 and formal governance |
+| OUT-03 | P0 | DOCUMENTED | Define stable outbox event IDs, aggregate version, schema version, correlation/causation and idempotency keys | Enables deterministic trace and replay |
+| OUT-04 | P0 | DOCUMENTED | Define short claim transaction, bounded lease, network delivery outside DB transaction, retry/backoff and poison-event reconciliation | Prevents long locks and lost deliveries |
+| OUT-05 | P0 | DOCUMENTED | Require at-least-once semantics and consumer inbox deduplication; use provider idempotency/reconciliation for external side effects | Avoids false exactly-once guarantees |
+| OUT-06 | P0 | OPEN | Freeze event payload allow-list, event schema evolution, per-consumer inbox storage and outbox retention/archive policy | Required before DDL freeze |
+| OWN-TEST-01 | P0 | OPEN | Execute OWN-01..06 concurrent transfer/last-owner/rollback/direct-DML tests on independent Zoon Postgres | Requires B1/B2; not executed |
+| AUD-TEST-01 | P0 | OPEN | Execute AUD-01..05 deletion, mutation-denial, atomic rollback, redaction and privileged-access tests | Requires B1/B2 plus archive/key controls |
+| OUT-TEST-01 | P0 | OPEN | Execute OUT-01..07 replay, lease expiry, dedupe, timeout, poison-event and atomicity tests | Requires B1/B2 and a controlled dispatcher/consumer harness |
+| I39A-REVIEW-19 | P0 | OPEN | Obtain formal owner/security approval of I39A Section 19 and record accepted baseline/approvers | Documentation is not formal B0-04 approval |
+
+### Review checkpoint
+
+- **DOCUMENTED:** owner-set serialization and controlled transfer; durable audit independent of mutable-row deletion; transactional outbox with at-least-once delivery and consumer deduplication.
+- **OPEN:** exact physical DDL, command function/grants, retention/archive/key custody, event schema and formal approval.
+- **Tests:** specified only; none executed. **B0-04:** OPEN. **B1/B2:** BLOCKED. No database, SQL, migration or runtime code was changed.
