@@ -863,3 +863,28 @@ D76 is now the governing cross-front priority and dependency plan. It consolidat
 - **DOCUMENTED:** owner-set serialization and controlled transfer; durable audit independent of mutable-row deletion; transactional outbox with at-least-once delivery and consumer deduplication.
 - **OPEN:** exact physical DDL, command function/grants, retention/archive/key custody, event schema and formal approval.
 - **Tests:** specified only; none executed. **B0-04:** OPEN. **B1/B2:** BLOCKED. No database, SQL, migration or runtime code was changed.
+
+
+## 23. B2.1 physical migration dependency order — I39A Section 20
+
+| ID | Priority | Status | Task and acceptance evidence | Why / dependency |
+|---|---|---|---|---|
+| MIG-01 | P0 | DOCUMENTED | Define M00 exact-project preflight, database role/extension/exposure checks and backup checkpoint | Prevents applying migrations to Remony, Neon or an unintended Supabase project |
+| MIG-02 | P0 | DOCUMENTED | Order profile → organization → organization membership → project → project membership; retain composite FKs and exact membership generations | Eliminates circular ownership FK and proves same-org/user relationships |
+| MIG-03 | P0 | DOCUMENTED | Separate versioned role/permission catalogue from organization/project role assignment tables | Keeps catalogue semantics immutable and assignment history explicit |
+| MIG-04 | P0 | DOCUMENTED | Place invitation and optional ownership-transfer request records after membership and role foundations | Prevents invitations or pending transfers from becoming implicit authority |
+| MIG-05 | P0 | DOCUMENTED | Create authorization/business/operator evidence and outbox before enabling mutation commands | Makes mutation + audit + outbox atomic from the first write endpoint |
+| MIG-06 | P0 | DOCUMENTED | Create controlled server commands only after tables/evidence; revoke direct client DML; validate SECURITY DEFINER owner and safe search_path | Avoids broad service-role or direct-table-write bypass |
+| MIG-07 | P0 | DOCUMENTED | Apply RLS, explicit grants, function execution grants and schema exposure review as a verified release gate | RLS alone is not a complete access boundary |
+| MIG-08 | P0 | OPEN | Freeze exact column types, FK names, index predicates, check constraints and staged validation strategy | Required for executable DDL and migration review |
+| MIG-09 | P0 | OPEN | Decide whether ownership-transfer request table is in B2.1 or deferred while retaining atomic transfer command | Avoids unnecessary scope expansion without losing transfer evidence |
+| MIG-10 | P0 | OPEN | Prove Supabase managed-role/function-owner capabilities and service-role boundary on approved independent project | Requires B1; do not assume SECURITY DEFINER design is deployable unchanged |
+| MIG-11 | P0 | OPEN | Approve migration rollback, backup/restore, exact target preflight and replay policy | Requires B0-09 and B0-04 review |
+| MIG-TEST-01 | P0 | OPEN | Execute migration-order, clean replay, composite-FK, RLS/grants, bootstrap atomicity and two-org/two-project isolation tests | Requires B1/B2; not executed |
+| MIG-REVIEW-01 | P0 | OPEN | Obtain formal approval of I39A Section 20 and freeze B2.1 migration plan | Documentation is not formal B0-04 approval |
+
+### Review checkpoint
+
+- **DOCUMENTED:** dependency order M00–M12, circular-FK avoidance, atomic first-owner bootstrap, evidence-before-mutation sequencing and Supabase role/grant verification gate.
+- **OPEN:** exact DDL/index details, ownership-transfer table scope, function ownership feasibility, rollback/recovery and formal approval.
+- **Tests:** specified only; none executed. **B0-04:** OPEN. **B1/B2:** BLOCKED. No SQL/database/runtime changes were made.
