@@ -2,7 +2,7 @@
 
 **Purpose:** Single source of truth for unresolved findings, decisions, implementation tasks, acceptance evidence and reasons for deferral.  
 **Branch:** `security/track-a-zoon-independent-identity-2026-12-04`  
-**Last updated:** I62  
+**Last updated:** I63  
 **Program status:** B0 OPEN — independent Zoon database creation is not yet authorized.
 
 > A report is not implementation evidence. A task is COMPLETE only when its acceptance evidence is linked and verified. Documentation-only work is labeled DOCUMENTED, not COMPLETE. A task blocked by a prerequisite remains OPEN/BLOCKED and must not be silently dropped.
@@ -184,3 +184,39 @@
 | I62-F05 | Fail-closed trace routes | OPS-08, ID-01, ID-03 |
 | I62-F06 | Privacy policy enforcement gap | OPS-02, OPS-03 |
 | I62-F07 | Uncertain external outcomes and incident handling | OPS-07, EX-03, EX-06, OPS-10 |
+
+
+## 13. Backup, restore, disaster recovery and business continuity — I63
+
+| ID | Priority | Status | Task and acceptance evidence | Why / dependency |
+|---|---|---|---|---|
+| DR-01 | P0 | DOCUMENTED | Define complete asset/dependency recovery inventory and versioned recovery manifest | I63-F01; no complete cross-system inventory verified |
+| DR-02 | P0 | BLOCKED | Select independent Zoon PostgreSQL backup/PITR/export strategy and prove isolated restore | Requires B1 provider-plan review; no project exists yet |
+| DR-03 | P0 | BLOCKED | Define Auth, Storage, configuration and object recovery/reconciliation procedure | Requires independent Zoon project and provider capability evidence |
+| DR-04 | P0 | BLOCKED | Implement durable workflow/task checkpoints, lease/fencing recovery and outbox/inbox replay controls | I55/I56/I63; requires canonical persistence and execution authority |
+| DR-05 | P0 | DOCUMENTED | Define external side-effect idempotency and UNKNOWN outcome reconciliation before retry | I55/I63; database rollback cannot reverse remote actions |
+| DR-06 | P0 | OPEN | Implement purpose-separated encryption/signing/trust key backup, recovery, rotation and compromise procedures | I63-F05; key provider and controlled recovery process not implemented |
+| DR-07 | P0 | BLOCKED | Implement immutable artifact object backup and digest/signature verification on restore | I61/I63; requires durable registry/object storage |
+| DR-08 | P1 | OPEN | Implement real Desktop workspace disk persistence, encrypted export/backup and recovery-key workflow | I60/I63; current store is process-local Map |
+| DR-09 | P1 | OPEN | Define customer-side gateway offline queue/checkpoint backup and reconnect/revocation reconciliation | I60/I63; gateway service not implemented |
+| DR-10 | P1 | DOCUMENTED | Define customer ERP backup ownership and connector continuity contract; Zoon does not assume ERP backup responsibility | I51/I60/I63; customer data plane remains customer-owned |
+| DR-11 | P0 | BLOCKED | Implement isolated restore environment and post-restore tenant/RLS/grant/security validation | Requires B1/B2 and canonical identity |
+| DR-12 | P1 | OPEN | Define tiered RPO/RTO and retention from measured workload, customer requirements and provider costs | No workload baselines or provider plan verified |
+| DR-13 | P0 | OPEN | Implement immutable/off-account backup protection, monitoring, integrity checks and restore-drill evidence | No backup job or restore evidence verified |
+| DR-14 | P0 | OPEN | Create incident-specific recovery runbooks and conduct timed restore/failover exercises | Requires DR-02 through DR-13 implementation |
+
+**I63 audit:** `docs/ZOON_TRACK_A15_I63_BACKUP_RESTORE_DISASTER_RECOVERY_AND_BUSINESS_CONTINUITY_AUDIT.md` — DOCUMENTED, read-only source/design audit. No backup, restore, provider configuration, database or recovery drill was executed. B0 remains OPEN; B1 remains BLOCKED.
+
+## 14. I63 audit-to-task closure map
+
+| Finding | Subject | Follow-through |
+|---|---|---|
+| I63-F01 | Missing complete recovery inventory | DR-01, DR-02, DR-03, DR-13 |
+| I63-F02 | Workflow/task state not yet durable | DR-04, EX-01, EX-02, EX-03, EX-05 |
+| I63-F03 | External side effects and uncertain outcomes | DR-05, EX-03, EX-06, OPS-07 |
+| I63-F04 | Desktop workspace persistence and recovery | DR-08, DESK-01, DESK-02, DESK-03 |
+| I63-F05 | Encryption/signing key recovery | DR-06, OPS-10, ART-06, ART-07 |
+| I63-F06 | Artifact package/registry recoverability | DR-07, ART-04, ART-05, ART-07, ART-08 |
+| I63-F07 | Auth/Storage/database coordinated recovery | DR-02, DR-03, DR-11, ID-01, ID-03 |
+| I63-F08 | Customer ERP data ownership | DR-09, DR-10, GW-02, GW-03, CON-01, CON-03 |
+| I63-F09 | Backup integrity and restore proof | DR-11, DR-12, DR-13, DR-14, OPS-10 |
