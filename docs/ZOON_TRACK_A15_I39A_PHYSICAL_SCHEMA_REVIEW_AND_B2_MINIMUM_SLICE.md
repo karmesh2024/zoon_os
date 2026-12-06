@@ -208,3 +208,105 @@ The tenant owner appoints customer administrators. Customer-side membership is i
 The first B2.1 schema must not include customer tenant tables simply because the first publisher organization/project slice needs to be implemented. However, the FK and identity contracts must not block B2.2: a tenant belongs to a publisher organization, but customer users are independently admitted to the tenant. Any publisher support access is an explicit delegated grant, not a hidden membership.
 
 This scenario is now documented as part of I39A. It resolves the conceptual ownership boundary, but does not close B0-04: the remaining schema parity, audit semantics, bootstrap, grant/RLS and formal review gates in Sections 4 and 6 remain open.
+
+
+## 11. Reconciliation with I65 — tenant lifecycle is not a single activation flag
+
+I65 is the governing lifecycle audit for tenant onboarding, suspension, reinstatement and offboarding. This section binds its lifecycle findings to the I39 physical identity boundary. It does not replace I65 or authorize implementation.
+
+### 11.1 Canonical tenant lifecycle (adopt I65 vocabulary)
+
+Use the I65 state model, not a simplified `PENDING → ACTIVE → SUSPENDED → CLOSED` enum:
+
+- Main path: `REQUESTED → VERIFICATION_PENDING → PROVISIONING → ACTIVE`.
+- Restricted path: `ACTIVE → RESTRICTED → ACTIVE`.
+- Suspension path: `ACTIVE → SUSPENSION_PENDING → SUSPENDED → REINSTATEMENT_REVIEW → ACTIVE`.
+- Closure path: `ACTIVE|SUSPENDED → CLOSURE_REQUESTED → OFFBOARDING → CLOSURE_VERIFICATION → CLOSED`.
+- Exceptional states: `PROVISIONING_FAILED`, `OFFBOARDING_PARTIAL`, `LEGAL_HOLD_REVIEW`.
+
+Every transition is a Mother Core server command, never a client status PATCH. It requires an authorized actor from a server-issued context, allowed source state, expected lifecycle version/CAS, reason code, idempotency key, correlation ID, and atomic state + lifecycle-audit + outbox persistence. Notifications and downstream fan-out are retriable consequences, not the source of truth. A partial offboarding must never be reported as CLOSED.
+
+Tenant suspension stops new disallowed actions and task admissions, then reconciles in-flight external side effects according to risk. It does not claim that an external ERP action was rolled back, delete customer data, or revive revoked credentials on reinstatement. Reinstatement performs fresh policy evaluation and explicit re-admission.
+
+### 11.2 Four independent customer activation decisions
+
+These records are related by tenant and exact release/resource references, but none is a substitute for another.
+
+| Decision record | Suggested decision lifecycle | Authority | What it enables | What it must not enable |
+|---|---|---|---|---|
+| Customer solution acceptance | `PENDING → ACCEPTED` or `REJECTED/WITHDRAWN/SUPERSEDED` | Customer owner or explicitly delegated customer approver | Acceptance of one exact publisher + product + immutable release digest + terms/policy versions | Subscription, user membership, connector access, or business capability assignment |
+| Commercial subscription / entitlement | Commercial lifecycle follows I65: `TRIAL → ACTIVE → GRACE → PAST_DUE|SUSPENDED → CANCELLED|EXPIRED`; entitlement lifecycle: `GRANTED → NARROWED|EXPIRED|REVOKED` | Mother Core commercial authority, based on verified contract/subscription and policy | Product/feature/usage envelope for exact organization or tenant and product/version | Customer acceptance, membership, connector credentials, or a user's permission to perform a business action |
+| Customer membership | I65: `INVITED → INVITATION_ACCEPTED → ACTIVE → SUSPENDED|REMOVED` | Tenant owner / authorized tenant administrator; invitation acceptance by bound invitee | User's tenant identity and eligible tenant-scoped role evaluation | Publisher organization/project membership, product entitlement, or connector technical access |
+| Connector technical grant | Proposed grant lifecycle: `REQUESTED → APPROVAL_PENDING → ACTIVE → SUSPENDED|EXPIRED|REVOKED` | Customer-authorized technical approver under tenant policy; server validates workload and connector scope | Exact workload identity, audience, endpoint/resource and operation access for bounded validity | Human membership, Business Domain capability, approval to perform a business action, or tenant activation |
+
+The solution-acceptance record must pin the exact release digest and accepted terms/policy versions; a later release is a new acceptance decision or an explicitly governed upgrade decision. I61 remains authoritative for artifact publication, release, installation and revocation state. The acceptance record does not mutate the publisher's release state.
+
+Entitlement is derived and evaluated by Mother Core; it is not a role and is not a client-held boolean. Billing-provider events, if later added, are untrusted until verified, replay-protected and reconciled idempotently as specified in I65.
+
+Membership is independently created after the customer tenant owner appoints a person. Removing/suspending a member revokes that tenant's sessions/grants only; it does not delete the global Auth user or other tenant memberships. The last-owner case requires protected ownership transfer or closure handling.
+
+A connector grant is issued to a distinct workload identity, not to a human user. It must constrain audience, connector, endpoint/resource, allowed operations, expiry, revocation version and secret reference/custody. Browser clients and ordinary tenant users never receive connector secrets.
+
+### 11.3 Runtime admission is the conjunction, not a shortcut
+
+For a customer-initiated operation, the runtime independently evaluates at least:
+
+1. tenant lifecycle permits the requested operation;
+2. exact solution/release is accepted and remains installable/valid under I61;
+3. commercial entitlement covers the product, capability and usage;
+4. human actor has active membership and exact scoped role/permission;
+5. Business Domain capability is assigned and business policy permits the action;
+6. any required business approval is present and bound to the exact action envelope;
+7. connector workload has an active, unexpired grant for the exact audience/resource/operation;
+8. workload/task and execution admission controls permit dispatch.
+
+All required predicates must pass. A connector grant cannot compensate for missing membership/capability/approval; an entitlement cannot compensate for missing customer acceptance; a tenant's ACTIVE status cannot compensate for an expired entitlement; and customer acceptance cannot create connector access.
+
+### 11.4 Atomicity, idempotency and evidence contract
+
+- Each lifecycle command has a server-generated or server-validated idempotency key scoped to command type + tenant + actor authority; repeated requests return the same durable outcome and do not duplicate tenants, grants, invitations or outbox events.
+- Use expected-version compare-and-swap for every state transition. Concurrent accept/revoke, invite/remove, grant/revoke and suspend/reinstate races must resolve deterministically; stale commands return a conflict and cannot overwrite a newer decision.
+- Persist the state transition, immutable lifecycle event and outbox message in one database transaction. Delivery workers use deduplication keys and per-target acknowledgements.
+- Evidence records capture actor/workload, tenant, target record, action, reason, before/after state, prior/new version, policy version, release digest where relevant, idempotency key and correlation ID. Keep authorization-decision evidence, business/security audit, operator audit and outbox as distinct event families per Section 4.
+- Preserve evidence after membership/resource deletion. Do not use a cascading FK that erases historical evidence; choose immutable identity/resource snapshots or restrictive references with a documented retention/tombstone strategy.
+- Do not store connector secret values in acceptance, entitlement, membership or grant rows; store opaque secret references and custody metadata only.
+
+### 11.5 Cross-state effects — explicitly bounded
+
+| Event | Required effect | Forbidden implicit effect |
+|---|---|---|
+| Customer rejects solution | Acceptance decision becomes REJECTED; provisioning does not activate the customer solution | Do not revoke publisher project membership or alter publisher source artifacts |
+| Entitlement expires/revokes | Mother Core denies covered product/capability admission according to policy; record reason and audit | Do not delete tenant, remove its users, or silently erase customer data |
+| Tenant member removed | Revoke that member's tenant sessions and tenant-scoped grants; preserve other memberships | Do not suspend the tenant or revoke unrelated connector workloads |
+| Connector grant revoked/expired | Deny the workload's matching technical operations and reconcile active dispatches | Do not remove human membership or erase the Business Domain capability assignment |
+| Tenant suspended | Stop new disallowed actions/admissions; contain affected workloads and reconcile in-flight effects | Do not automatically mark subscription cancelled, delete data, or claim external rollback |
+| Tenant reinstated | Fresh policy evaluation; reissue only explicitly approved credentials/grants and re-admit work | Do not reactivate old revoked tokens, leases or grants |
+| Tenant closure requested | Enter governed offboarding, export/legal-hold checks, workload/member revocation and deletion workflow per I64 | Do not mark CLOSED while any required offboarding target remains incomplete |
+
+### 11.6 Required negative tests added to I39 acceptance mapping
+
+- Accepted solution but no active entitlement: product admission is denied.
+- Active entitlement but customer has not accepted the exact release digest: installation/activation is denied.
+- Accepted and entitled tenant but user has no active tenant membership: user action is denied.
+- Active tenant member but no assigned Business Domain capability: business action is denied.
+- Assigned capability but missing required approval: side effect is denied.
+- Valid connector grant but no business capability/approval: connector operation is denied by the runtime authorization envelope.
+- Business capability and approval exist but connector grant is expired/revoked or audience/resource mismatches: dispatch is denied.
+- Publisher project membership exists but customer acceptance/support delegation does not: publisher cannot read or administer customer tenant.
+- Duplicate onboarding/invitation/acceptance/grant command with same idempotency key: one durable result and one logical transition only.
+- Stale lifecycle version attempts to reinstate a suspended/closed tenant or reactivate a revoked grant: conflict/deny; no state resurrection.
+- Tenant enters OFFBOARDING_PARTIAL: API/UI must not report CLOSED and retry/reconciliation remains visible.
+
+These are acceptance requirements, not executed tests.
+
+## 12. I39A / I65 reconciliation disposition
+
+- **Adopted:** I65 tenant, membership, commercial, entitlement and device/workload lifecycle separation; reason-coded suspension; CAS/idempotency; atomic audit/outbox; I64 export/deletion/legal-hold integration; I61 release lifecycle boundary.
+- **Clarified:** customer acceptance, entitlement, membership, Business Domain capability/approval and connector technical grant are independent decisions. This adds no publisher-to-customer implied authority.
+- **Deferred:** physical tenant, subscription, entitlement, workload, connector grant and offboarding schema details remain in B2.2/B2.3/domain migrations. Do not pull them into B2.1 identity/Developer Platform migration.
+- **Open:** formal I39/B0-04 review, physical audit/evidence FK semantics, I39/I45 project metadata parity, actual Supabase grants/RLS defaults and negative tests against the future independent database.
+- **No implementation claim:** no SQL, migration, runtime, database or test was created/executed by this reconciliation.
+
+## 13. Next focused work item
+
+Do not create another lifecycle audit. Reconcile the exact B2.1 versus B2.2/B2.3 table ownership and FK dependency list against I22/I39/I45, then record the formal B0-04 decisions. After that, B0 execution evidence and owner actions—not more speculative schema expansion—remain the path to B1.
