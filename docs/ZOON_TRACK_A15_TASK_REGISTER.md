@@ -818,3 +818,20 @@ D76 is now the governing cross-front priority and dependency plan. It consolidat
 - **DOCUMENTED:** I39A Section 16 recommends a separate invitation table, single-use hashed token, verified Auth subject/email binding, atomic acceptance, immutable membership generations and partial uniqueness for one current membership.
 - **OPEN:** Activation policy, exact token/email/retention controls, DDL details and adversarial tests.
 - **B0-04:** OPEN. **B1/B2:** BLOCKED. No SQL, migration, database, connection, runtime code or test execution was performed by this documentation update.
+
+
+## 21. Scoped role-assignment model and immutable role versions — I39A Section 18
+
+| ID | Priority | Status | Task and acceptance evidence | Why / dependency |
+|---|---|---|---|---|
+| ROLE-01 | P0 | DOCUMENTED | Use separate organization-membership and project-membership role-assignment tables with real composite FKs | Avoids polymorphic scope FK and cross-scope authority |
+| ROLE-02 | P0 | DOCUMENTED | Define assignment generations, ACTIVE/REVOKED/EXPIRED lifecycle, CAS version, grant/revoke actor and reason evidence | Preserves history and prevents stale concurrent mutation |
+| ROLE-03 | P0 | DOCUMENTED | Define immutable role-definition versions and exact permission-version mapping/checksum | Prevents silent changes to the meaning of an existing grant |
+| ROLE-04 | P0 | DOCUMENTED | Require same-scope grant ceiling, no self-escalation, no operator role via organization/project APIs | Prevents privilege escalation |
+| ROLE-05 | P0 | DOCUMENTED | Define transactional role-assignment revocation when parent membership is revoked, with audit/outbox | Prevents orphaned effective authority |
+| ROLE-06 | P0 | OPEN | Finalize permission-key catalogue, scope compatibility, high-risk dual-approval matrix and emergency role-version kill switch | Requires policy review before DDL freeze |
+| ROLE-TEST-01 | P0 | OPEN | Execute ROLE-01..12 adversarial FK, scope, versioning, concurrency and rollback tests | Requires B1/B2 independent Postgres |
+| ROLE-REVIEW-01 | P0 | OPEN | Obtain owner/security acceptance of I39A Section 18 | Documentation is not formal B0-04 approval |
+
+- **DOCUMENTED:** separate organization/project role-assignment tables, composite membership references, immutable role versions and grant-ceiling enforcement.
+- **OPEN:** final catalogue, RLS/grants, high-risk approval matrix and actual database tests. B0-04 remains OPEN; B1/B2 remain blocked.
