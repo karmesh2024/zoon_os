@@ -191,14 +191,15 @@ This is a P0 release gate. The current inventory does not prove that all API rou
 
 ## 10. Current CI observation
 
-Latest verified GitHub Actions run: `47849163939`, commit `5f7dce3f4cefa6f92ee693d565fb4897426e6aac`.
+Latest completed GitHub Actions run: `47850291956`, commit `e08c4bbb6b4604dec8434de4fd4c0bdbe4b7348a`.
 
-- Identity authorization tests: **26/26 passed** across 4 suites.
-- Focused identity TypeScript project (`tsconfig.identity.json`): **passed**.
-- Repository-wide TypeScript check: **still fails**, but is explicitly non-blocking in this workflow. Confirmed examples include an undefined `supabaseServiceRole` reference in `src/app/api/admin/database/catalog/route.ts`, incompatible `DatabaseCatalogModal` props, Artifact Lifecycle state-type mismatches, and Mother Core test fixture/type mismatches. These are not identity-boundary errors established by the focused check; they remain repository-wide technical debt and must be triaged separately.
-- Dependency installation reports **53 npm audit findings** (6 low, 29 moderate, 15 high, 3 critical) in the current lockfile install. This is a separate security-dependency workstream; do not run `npm audit fix --force` indiscriminately because it can introduce breaking upgrades.
+- Identity and security-boundary tests: **27/27 passed** across 5 suites, including the new MTS demo fail-closed regression test.
+- Focused identity TypeScript project: **passed** on that run. The MTS route/test were added to `tsconfig.identity.json` in the following commit, so the next run is specifically validating their type boundary.
+- Follow-up GitHub Actions run `47850309708`, commit `321c588423ed5800f3b842d6ef5a6375af78b953`, is in progress and includes the MTS route and test in the focused TypeScript project. Do not claim that expanded type-check has passed until it completes.
+- Repository-wide TypeScript check: **still fails**, but is explicitly non-blocking in this workflow. Confirmed examples include an undefined `supabaseServiceRole` reference in `src/app/api/admin/database/catalog/route.ts`, incompatible `DatabaseCatalogModal` props, Artifact Lifecycle state-type mismatches, and Mother Core test fixture/type mismatches. These remain repository-wide technical debt and are not identity-boundary failures established by the focused check.
+- Dependency installation reports **53 npm audit findings** (6 low, 29 moderate, 15 high, 3 critical) in the current lockfile install. This is a separate security-dependency workstream; do not run `npm audit fix --force` indiscriminately.
 
-This CI success proves only the focused identity tests and type-check passed. It does not prove a full build, full repository TypeScript health, browser sign-in, refresh-token lifecycle, or end-to-end authentication.
+The completed CI proves the focused tests and the then-current identity TypeScript scope passed. It does not prove a full build, full repository TypeScript health, browser sign-in, refresh-token lifecycle, or end-to-end authentication.
 
 ## 11. SSR implementation entry criteria
 
