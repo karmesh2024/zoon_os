@@ -54,13 +54,13 @@ Design a new internal table, tentatively named `identity.platform_staff_records`
 
 Minimum fields to design:
 - `user_id` primary key / FK to `identity.users`.
-- `status`: `INVITED`, `ACTIVE`, `SUSPENDED`, `ENDED`.
+- `status`: `ACTIVE`, `SUSPENDED`, `ENDED`. Pending admission belongs only in the separate invitation record; create the staff record after invitation acceptance and canonical identity binding.
 - `staff_category`: controlled values such as employee, contractor, or approved service operator; never a user-selected authority value.
 - `admitted_by`, `admitted_at`, `suspended_by`, `suspended_at`, `ended_by`, `ended_at`.
 - `reason` and timestamps.
 - Constraints and audit references to prevent contradictory lifecycle timestamps.
 
-The record represents the person's relationship with the ZOON platform. It does **not** grant permissions by itself. Platform authority continues to come from `identity.platform_role_assignments` joined to the platform role/permission catalog.
+The record represents the person's relationship with the ZOON platform. It is created only after a verified human Auth identity has been bound; pending invitations do not create placeholder staff rows. It does **not** grant permissions by itself. Platform authority continues to come from `identity.platform_role_assignments` joined to the platform role/permission catalog.
 
 Do not create a fake organization membership merely to represent platform staff. Do not rely on `organization_type = 'PLATFORM'` as the staff authorization boundary.
 
