@@ -13,7 +13,9 @@
     "src/lib/auth/resolve-current-platform-principal.ts",
     "src/lib/auth/resolve-current-platform-principal.test.ts",
     "src/lib/auth/require-platform-permission.ts",
-    "src/lib/auth/require-platform-permission.test.ts"
+    "src/lib/auth/require-platform-permission.test.ts",
+    "src/app/api/admin/mts-demo/route.ts",
+    "src/app/api/admin/mts-demo/route.test.ts"
   ],
   "exclude": ["node_modules"]
 }
