@@ -468,3 +468,27 @@ Correction:
 - Identity database/configuration failure or ambiguous mapping: guard returns `503 PLATFORM_AUTHORITY_UNAVAILABLE` (fail closed).
 
 Focused tests were added for the distinction. They remain unexecuted. No API routes were changed.
+
+## DB-03A.10 — Branch-scoped CI validation workflow added
+
+**Date:** 2026-12-07  
+**Workflow:** `.github/workflows/zoon-identity-ci.yml`  
+**Commit:** `5bfdf911ca7e9f4ef3460551c017c63efe46c4f0`
+
+A GitHub Actions workflow has been added on the existing isolated identity branch. It is configured to run on pushes to this branch and on pull requests targeting `main` when identity-related source/configuration paths change.
+
+The workflow performs:
+
+1. `npm ci` using the committed lockfile.
+2. `npm run test:identity` for the focused authentication, repository, principal-resolution, and permission-guard suites.
+3. `npx tsc --noEmit --pretty false` for repository TypeScript validation.
+
+Security and scope:
+- No secrets are required by this workflow.
+- Permissions are limited to `contents: read`.
+- It does not deploy, run database migrations, or connect to Supabase.
+- It does not modify `main` or production.
+
+**Execution status at documentation time:** The workflow file is committed, but GitHub had not yet returned a workflow run for the commit when checked. Therefore no test or typecheck result is claimed. A workflow run and its logs must be inspected before marking this validation gate passed.
+
+**Next gate:** Resolve any CI failures, then provision and validate the dedicated identity reader credential only after the separate database migration approval. Do not migrate an application route until tests, typecheck, and real least-privilege connection checks have passed.
