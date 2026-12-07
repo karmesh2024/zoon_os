@@ -492,3 +492,16 @@ Security and scope:
 **Execution status at documentation time:** The workflow file is committed, but GitHub had not yet returned a workflow run for the commit when checked. Therefore no test or typecheck result is claimed. A workflow run and its logs must be inspected before marking this validation gate passed.
 
 **Next gate:** Resolve any CI failures, then provision and validate the dedicated identity reader credential only after the separate database migration approval. Do not migrate an application route until tests, typecheck, and real least-privilege connection checks have passed.
+
+## DB-03A.11 — Jest server-only test mapping correction
+
+**Date:** 2026-12-07  
+**Latest source commit:** `587fae330b2f1bd0b395d4117647c07154104d4a`
+
+The first CI attempt showed that Jest could not resolve the `server-only` marker in three newly added suites. A test-only module mapping and stub were introduced. The next CI attempt exposed a malformed edit to `jest.config.js`; the config has now been rewritten as a complete, syntactically valid configuration preserving the existing `ts-jest` transform and `@/` alias while mapping `server-only` to `jest.server-only-mock.js`.
+
+The corrected configuration was re-read from the branch. A new CI run was observed for the latest commit, but at the time of this update it was still in dependency installation. No identity test or TypeScript pass is claimed.
+
+The CI log also reported 53 dependency advisories (3 critical, 15 high, 29 moderate, 6 low) during `npm ci`. This is a dependency-tree signal, not yet a triaged vulnerability report. Do not run blanket `npm audit fix` or force upgrades. Next security task is to capture the full npm audit report, map affected direct/transitive packages and production reachability, then apply targeted compatible updates.
+
+**Gate remains blocked:** do not integrate the permission guard into routes or apply migration 006 until the corrected CI run passes and the dedicated DB reader threat boundary has been validated.
