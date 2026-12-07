@@ -167,7 +167,7 @@ export async function POST(req: NextRequest) {
       db_engine: input.dbEngine,
       host: parsedDsn.hostname,
       port: parsedDsn.port || input.port || "5432",
-      db_name: decodeURIComponent(parsedDsn.pathname.replace(/^\\//, "")) || input.dbName,
+      db_name: decodeURIComponent(parsedDsn.pathname.replace(/^\//, "")) || input.dbName,
       username: decodeURIComponent(parsedDsn.username) || input.username,
       custom_dsn: null,
       secret_ref: newSecretRef,
