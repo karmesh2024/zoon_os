@@ -2,8 +2,8 @@ import { NextRequest } from "next/server";
 
 jest.mock("server-only", () => ({}));
 
-const mockGetCurrentUserId = jest.fn<(request: NextRequest) => Promise<string | null>>();
-const mockResolvePlatformPrincipal = jest.fn<(authUserId: string) => Promise<unknown>>();
+const mockGetCurrentUserId = jest.fn();
+const mockResolvePlatformPrincipal = jest.fn();
 const mockGetZoonIdentityRepository = jest.fn(() => ({
   resolvePlatformPrincipal: mockResolvePlatformPrincipal,
 }));
@@ -16,7 +16,6 @@ jest.mock("@/lib/auth/zoon-identity-repository", () => ({
   getZoonIdentityRepository: () => mockGetZoonIdentityRepository(),
 }));
 
-import { NextRequest } from "next/server";
 import { resolveCurrentPlatformPrincipal } from "@/lib/auth/resolve-current-platform-principal";
 
 describe("resolveCurrentPlatformPrincipal", () => {
