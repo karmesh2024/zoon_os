@@ -3,7 +3,7 @@
 > **Status:** In progress — independent ZOON database and first Platform Owner bootstrap are applied and verified; least-privilege runtime identity access and application authorization remain open.  
 > **Branch:** `security/track-a-zoon-independent-identity-2026-12-04`  
 > **Repository:** `karmesh2024/zoon_os`  
-> **Latest recorded documentation commit before this update:** `3b00b9b6d397b4bf29a1fdad8c65379072e87785`  
+> **Latest recorded branch update:** `207a485b216477b8dc65687cf29df7962c8036b1`  
 > **Source baseline audited:** `d95a11d64c46a1230685bca8d58f84f5ab1cb81e`  
 > **Updated:** 2026-12-07
 
@@ -99,7 +99,7 @@ The approved technical direction is a dedicated server-only PostgreSQL connectio
 
 The application will use a dedicated server-side `ZOON_IDENTITY_DATABASE_URL`. Its password must be provisioned directly into the deployment secret manager and must never be committed or returned in chat. The generic `ZOON_SUPABASE_DATABASE_URL`, `DATABASE_URL`, `service_role`, and customer Postgres adapter are not the identity repository connection.
 
-**Current status:** design documented; reader role migration not created or applied; dedicated login credential not provisioned; runtime repository not implemented.
+**Current status:** reader-role migration `20261207142700_006_identity_runtime_reader_role.sql` is prepared in Git but has NOT been applied; dedicated login credential not provisioned; runtime repository not implemented. The migration grants only the corrected column allowlist and creates role-targeted SELECT policies on six tables. This shared backend role is not per-user row isolation; fixed subject-bound repository queries remain mandatory.
 
 ## 8. Security guardrails
 
@@ -115,7 +115,7 @@ The application will use a dedicated server-side `ZOON_IDENTITY_DATABASE_URL`. I
 
 ## 9. Remaining implementation sequence
 
-1. Review and apply the least-privilege reader-role package to the independent ZOON project only.
+1. Review the prepared migration `20261207142700_006_identity_runtime_reader_role.sql`; apply it to the independent ZOON project only after explicit authorization.
 2. Provision a separate login principal and store its password in the server deployment secret manager.
 3. Verify actual connection privileges, RLS behavior, column restrictions, and denial of all write/role-escalation paths.
 4. Implement server-only `ZoonIdentityRepository` using the existing `pg` dependency and injected query executor for tests.
@@ -135,7 +135,8 @@ The application will use a dedicated server-side `ZOON_IDENTITY_DATABASE_URL`. I
 - Bootstrap function EXECUTE privilege: `postgres=true`; `service_role=false`; `authenticated=false`; `anon=false`.
 - Live `service_role` privilege and `BYPASSRLS` audit completed.
 - No application Jest, TypeScript, lint, build, or end-to-end test is claimed for this latest documentation-only update.
-- No application source or database privileges were changed in this update.
+- Prepared migration 006 in Git; it has not been applied to the database. No live database privileges were changed.
+- No application source code was changed.
 
 ## 11. Change control
 
