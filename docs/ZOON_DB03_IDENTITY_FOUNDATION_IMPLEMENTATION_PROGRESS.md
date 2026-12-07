@@ -295,3 +295,38 @@ The six-table reader column allowlist is therefore corrected to:
 The permission resolver must treat the presence of a permission catalog row with `scope = 'PLATFORM'` as the catalog definition; it must not invent an active/status flag. If later governance requires disabling individual permission definitions, that should be a separately designed schema migration, not an assumption in this reader.
 
 This correction is recorded before any reader-role SQL is authored or applied. No database change was made.
+
+
+## DB-03A.4 — Shared runtime-reader threat model and RLS limitation
+
+**Date:** 2026-12-07  
+**Scope:** Architecture/security review only; no SQL or application changes.
+
+### Security clarification
+
+The proposed dedicated PostgreSQL login is a shared server-side service credential. PostgreSQL does not receive a cryptographically verified end-user identity automatically on a normal `pg` connection. Therefore, a policy such as `FOR SELECT TO zoon_identity_reader USING (true)` combined with column grants restricts the database role to the approved tables and columns, but **does not provide per-human row isolation**. The role can read all rows in the six allowlisted tables.
+
+Do not treat a caller-set custom GUC (for example, `app.auth_user_id`) as a hard security boundary by itself: a database session able to execute arbitrary SQL can generally set custom GUC values. It is useful for query context only when the application query surface is tightly controlled; it does not defend against arbitrary SQL execution under that same login.
+
+### Accepted boundary for the first slice
+
+For the initial platform identity resolver, the shared reader role is acceptable only as a narrowly privileged backend data-access identity under these conditions:
+
+1. The credential is available only to server-side runtime code and is never sent to browsers, desktop clients, workers, connectors, or customer code.
+2. The repository exposes no raw SQL/query API and accepts only a verified ZOON Auth subject as input.
+3. Every SQL statement is fixed, parameterized, and filters the canonical mapping by that verified Auth subject before resolving roles/permissions.
+4. The resolver returns only the current principal's canonical identity, platform role keys, and permission keys/scopes.
+5. Route authorization uses the returned exact permission key; it never accepts caller-supplied role/permission values.
+6. No SQL injection path or arbitrary-query facility can reach this pool. Any compromise of the server process or this credential must be treated as potentially exposing all rows/columns granted to the reader role.
+
+### RLS policy semantics
+
+The proposed reader policies are an additional role-scoped gate that works with the dedicated login's membership in the NOLOGIN group. They are not a substitute for the repository's subject-bound query predicates and are not a per-user isolation mechanism. The login role must not own the tables, be a member of privileged roles, or have BYPASSRLS. Verify effective privileges by connecting as the actual dedicated login before enabling the runtime feature.
+
+### Stronger future isolation options
+
+If ZOON later requires database-enforced row isolation for each end-user identity, revisit the connection model rather than pretending a shared login plus a caller-set GUC is sufficient. Candidate designs include per-tenant/per-principal database identities (operationally expensive) or a separately reviewed trusted database gateway with a verifiable context-establishment mechanism. Neither is required to finish the first narrowly scoped platform permission resolver.
+
+### Decision
+
+Proceed with the shared least-privilege reader only as a backend trust boundary with explicit application-level subject binding and a documented server-compromise blast radius. Do not describe it as per-user RLS. This limitation must be included in the implementation tests and operational threat model.
