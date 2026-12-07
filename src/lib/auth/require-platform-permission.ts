@@ -12,6 +12,7 @@ export type PlatformPermissionAuthorization =
       status: 401 | 403 | 503;
       code:
         | "AUTH_REQUIRED"
+        | "CANONICAL_IDENTITY_REQUIRED"
         | "PLATFORM_PERMISSION_REQUIRED"
         | "PLATFORM_AUTHORITY_UNAVAILABLE";
     };
@@ -57,6 +58,17 @@ export async function requirePlatformPermission(
 
     return { ok: true, principal };
   } catch (error) {
+    if (
+      error instanceof Error &&
+      error.message === "ZOON_CANONICAL_IDENTITY_NOT_FOUND"
+    ) {
+      return {
+        ok: false,
+        status: 403,
+        code: "CANONICAL_IDENTITY_REQUIRED",
+      };
+    }
+
     apiLogger.error("[requirePlatformPermission] Canonical platform authority unavailable", {
       errorName: error instanceof Error ? error.name : "UNKNOWN",
       permissionKey,
