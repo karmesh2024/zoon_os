@@ -595,3 +595,54 @@ Before enabling any role-grant endpoint, tests must prove:
 7. Enable role-grant endpoints only after ACTIVE-staff-aware principal resolution, MFA enforcement, audit persistence, and alerting are live.
 
 No SQL, migration, or application code was created or applied by this design update.
+
+## 20. Existing schema privilege review — implications for PADMIN-01
+
+### 20.1 Confirmed foundation behavior
+
+Re-read migrations 001 and 002:
+- All 11 domain schemas, including `identity` and `governance`, are revoked from `PUBLIC`, `anon`, and `authenticated` at schema level.
+- `service_role` receives schema usage.
+- Default privileges for tables and sequences created by `postgres` grant broad object privileges to `service_role` in the internal schemas.
+- Migration 001 also grants existing identity tables CRUD to `service_role`.
+- RLS is enabled on the initial identity tables, but `service_role` is a privileged backend role and bypasses RLS.
+
+This preserves the no-Data-API-exposure design, but it does **not** make `service_role` a least-privilege runtime credential. A new governance API must not treat possession of service_role as proof of human authority, and must not use it as the sole control for role grants.
+
+### 20.2 Prepared migration 006 review
+
+The exact prepared migration 006:
+- Creates `zoon_identity_reader` as NOLOGIN, INHERIT, NOBYPASSRLS.
+- Grants schema usage and SELECT on allowlisted columns in six identity tables.
+- Adds RLS SELECT policies for that role on those six tables.
+- Does not create a LOGIN principal, password, or deployment secret.
+- Does not grant role membership to a runtime principal.
+- Does not include `identity.platform_staff_records` because that table does not exist yet.
+- Does not grant writes to identity or governance tables.
+
+Therefore 006 is a group-role permission definition only. It is not a configured database connection and cannot yet be used by the runtime repository until a separate LOGIN principal is provisioned out-of-band, granted membership in the intended group role, and stored as a protected deployment secret. The live project has not had 006 applied.
+
+### 20.3 Required DB principal separation for the next design
+
+Before writing PADMIN-01 DDL, define separate runtime capabilities:
+- **Identity reader:** SELECT-only, exact columns needed to resolve the verified Auth subject, canonical identity, ACTIVE staff status, platform roles, and exact permissions.
+- **Governance workflow executor:** only the narrow operations needed to create/approve/execute proposals and append audit evidence. It must not be a general SQL endpoint and must not receive unrestricted access to all identity/customer data.
+- **Privileged migration/operator role:** used only for reviewed schema migrations and out-of-band recovery; never stored in the normal application runtime.
+
+The exact LOGIN principal arrangement, membership grants, connection pooling, SSL mode, and secret name must be documented before deployment. A NOLOGIN group role alone is insufficient.
+
+Do not simply grant `service_role` to the governance executor. If a narrow SECURITY DEFINER database function is selected to make role assignment and approval execution atomic, it must live in a non-exposed schema, use a fixed safe `search_path`, validate proposal/approval state and all database invariants, and have EXECUTE granted only to the dedicated executor role. Its input actor IDs remain claims from the trusted server and must be validated by the application authorization layer; the function is not a replacement for verified Auth/MFA.
+
+### 20.4 DDL review gates
+
+PADMIN-01 SQL must explicitly:
+- Enable RLS on every new identity/governance table.
+- Revoke PUBLIC/anon/authenticated privileges and preserve the schemas' non-exposed status.
+- Avoid broad table grants to the runtime reader.
+- Add only the exact staff columns needed to the reader allowlist after the staff table exists.
+- Keep proposal/approval/audit writes unavailable to browser and ordinary authenticated database roles.
+- Define which trusted principal can execute each lifecycle operation.
+- Avoid broad default privileges as a reason to give the runtime principal broad access; review explicit grants for each new object.
+- Preserve the already-completed bootstrap owner assignment and use a verified backfill only.
+
+This is a design review only. No role, policy, grant, login principal, secret, migration, or database object was created or changed.
