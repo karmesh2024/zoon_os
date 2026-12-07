@@ -497,3 +497,101 @@ Ending employment or permanently revoking the last owner/security approver follo
 - Re-read the exact branch version of migration 004: the five roles and 11 permissions are seeded as described above; the proposed granular staff permissions are not yet in that seed.
 - Re-read migration 003: `platform_role_assignments` currently stores assigned_by, assigned_at, expires_at, revoked_at, and reason; it has no approval proposal reference or dual-approval invariant.
 - This update is architecture documentation only. No migration, SQL, Auth setting, application code, or production configuration was changed.
+
+## 19. Authorization proposal state machine and persistence design
+
+This section makes PADMIN-05B implementable without authorizing DDL. The governance schema exists in the independent database, but this review has not established that the proposal, approval, or platform-staff audit tables exist. Treat all objects below as proposed.
+
+### 19.1 Separate proposal, approval, assignment, and audit
+
+Use four distinct concepts:
+
+1. **Proposal** — immutable description of the requested privileged action plus a controlled lifecycle status.
+2. **Approval decision** — an append-only decision by a distinct eligible human; one row per approver/proposal.
+3. **Role assignment** — the effective authority record in `identity.platform_role_assignments`, created only by the trusted execution service.
+4. **Audit event** — append-only evidence of each transition and execution, stored separately from the mutable proposal state.
+
+Do not treat a role assignment's `assigned_by` and `reason` columns as proof of dual approval. Do not let the application client write any of these records directly.
+
+### 19.2 Proposed persistence objects
+
+- `governance.platform_authorization_proposals`: proposal identity, action type, target user, target role, initiator, reason, requested time, expiry, required approval count, current state, payload version/hash, and execution metadata.
+- `governance.platform_authorization_approvals`: proposal FK, approver canonical user FK, decision, decision time, MFA assurance evidence reference, and a unique constraint on (proposal_id, approver_user_id). Approval rows are immutable; a correction is a new event or a new proposal, not an overwritten approval.
+- `governance.platform_staff_audit_events`: append-only actor/action/subject/proposal/incident references, event time, reason, and minimal before/after metadata. Never store secrets, raw invitation tokens, session tokens, or unnecessary customer payloads.
+- Add nullable `source_proposal_id` to `identity.platform_role_assignments`, FK to the proposal, unique when non-null. Existing bootstrap owner assignment remains null because it predates this workflow. New role grants must reference the proposal that authorized them.
+
+Avoid a circular FK from proposal back to assignment. The execution audit event can record the resulting assignment ID after insertion.
+
+### 19.3 Proposal state machine
+
+Allowed states:
+- `PENDING_APPROVAL`
+- `APPROVED`
+- `REJECTED`
+- `EXPIRED`
+- `EXECUTED`
+- `CANCELLED`
+
+Allowed transitions:
+- Create -> PENDING_APPROVAL for actions requiring a second actor.
+- Create -> EXECUTED only for explicitly low-risk, single-actor actions whose policy requires zero additional approvals; creation, authorization check, assignment, and audit must occur in one transaction.
+- PENDING_APPROVAL -> APPROVED after the required distinct approval decision(s) are recorded.
+- PENDING_APPROVAL -> REJECTED by an eligible independent reviewer.
+- PENDING_APPROVAL -> EXPIRED after expiry; expiry must also be enforced at execution time, not only by a background job.
+- PENDING_APPROVAL -> CANCELLED by the initiator or a more privileged security authority, with reason.
+- APPROVED -> EXECUTED only through the trusted server execution service.
+- No transition out of REJECTED, EXPIRED, EXECUTED, or CANCELLED. A new request requires a new proposal.
+
+The state is not itself proof of approval. At execution time, the service must recompute the required approver count and validate the actual approval rows against current policy and current active staff/permission state.
+
+### 19.4 Atomic execution algorithm
+
+Within one database transaction:
+1. Lock the proposal row (`FOR UPDATE`) and load its immutable payload.
+2. Reject if the state is not APPROVED (or not eligible for the explicitly permitted zero-approval path), the proposal expired, or the payload hash/version changed.
+3. Re-resolve the initiator and every approver against current canonical identity, ACTIVE staff status, exact permissions, non-revoked roles, and required MFA assurance evidence.
+4. Enforce distinct-human rules, target-not-approver rules, role-risk policy, and any required out-of-band ceremony evidence.
+5. Recheck owner succession invariants and ensure the action cannot remove the last accountable owner.
+6. Insert or revoke the role assignment with `source_proposal_id`; enforce active-assignment uniqueness.
+7. Append the execution audit event and update the proposal to EXECUTED in the same transaction.
+8. Commit. If any step fails, no assignment or success audit event is committed.
+
+A retry must return the already-recorded execution result, not create a second assignment. The API should accept a proposal identifier, not a caller-selected role/approver pair at execution time.
+
+### 19.5 Database and service security boundaries
+
+- Keep governance tables in the unexposed `governance` schema, with RLS enabled and no anon/authenticated grants.
+- The application repository should expose narrow methods such as create proposal, record approval, reject proposal, cancel proposal, and execute proposal; never expose a generic SQL executor.
+- A separate trusted database principal should have only the column/table privileges needed for these operations. Do not reuse `service_role` as the authorization model and do not assume the prepared migration 006 can access governance tables.
+- Prevent UPDATE/DELETE of approval and audit evidence for application principals. Proposal state changes should be performed only by the narrow server-side workflow and paired with append-only transition events.
+- Ensure audit events are exported or replicated to an independent retention/alerting destination before production; a database administrator with full control of the same database must not be the only custodian of the evidence.
+- Never log raw tokens, credentials, full customer records, or sensitive MFA material. Store only references and minimal metadata.
+
+### 19.6 Required adversarial test cases
+
+Before enabling any role-grant endpoint, tests must prove:
+- Initiator cannot approve their own proposal.
+- Target cannot approve their own grant.
+- Two accounts controlled by one human do not satisfy dual control.
+- A suspended/ended initiator or approver cannot approve or execute.
+- A role revoked after approval but before execution invalidates the approval.
+- A permission removed after proposal creation invalidates the action.
+- Expired, rejected, cancelled, already executed, and payload-modified proposals cannot execute.
+- A duplicate request or concurrent execution creates at most one active assignment.
+- A normal Platform Admin cannot grant PLATFORM_SECURITY_ADMIN or PLATFORM_OWNER.
+- No client-supplied approver ID, approval flag, role ID, or staff status can bypass server-derived authority.
+- The first Security Admin appointment cannot execute without the independent one-time ceremony evidence.
+- The last active Platform Owner cannot be removed or suspended through ordinary lifecycle APIs.
+- Break-glass grants expire and cannot be converted into permanent role assignments.
+
+### 19.7 Implementation sequence
+
+1. Complete policy review and agree the first independent approver ceremony.
+2. Design proposal, approval, and audit DDL together with PADMIN-01 staff/invitation DDL.
+3. Review grants and constraints against the actual database roles and Supabase exposure model.
+4. Rehearse transaction behavior and adversarial cases on a disposable database.
+5. Apply only after explicit approval to the independent ZOON project.
+6. Implement repository and service methods, then tests.
+7. Enable role-grant endpoints only after ACTIVE-staff-aware principal resolution, MFA enforcement, audit persistence, and alerting are live.
+
+No SQL, migration, or application code was created or applied by this design update.
