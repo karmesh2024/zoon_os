@@ -195,7 +195,7 @@ Latest GitHub Actions run under verification: `47850309708`, commit `321c588423e
 
 - Identity and security-boundary tests: **27/27 passed** across 5 suites, including the new MTS demo fail-closed regression test.
 - Focused identity TypeScript project, now including the MTS route and regression test: **passed**.
-- At the latest poll, the repository-wide TypeScript baseline step was still running. Its result does not block the focused identity boundary, but any reported repository-wide errors remain tracked technical debt.
+- Workflow `47850309708` completed with overall conclusion **success**. Its focused identity TypeScript step passed. The repository-wide TypeScript step is configured `continue-on-error`; its logs still contain errors in Database Catalog imports/props, Artifact Lifecycle state types, execution capability handlers, and Mother Core test fixtures. A green workflow therefore does not mean the full repository type-check passed.
 - Repository-wide TypeScript check: **still fails**, but is explicitly non-blocking in this workflow. Confirmed examples include an undefined `supabaseServiceRole` reference in `src/app/api/admin/database/catalog/route.ts`, incompatible `DatabaseCatalogModal` props, Artifact Lifecycle state-type mismatches, and Mother Core test fixture/type mismatches. These remain repository-wide technical debt and are not identity-boundary failures established by the focused check.
 - Dependency installation reports **53 npm audit findings** (6 low, 29 moderate, 15 high, 3 critical) in the current lockfile install. This is a separate security-dependency workstream; do not run `npm audit fix --force` indiscriminately.
 
