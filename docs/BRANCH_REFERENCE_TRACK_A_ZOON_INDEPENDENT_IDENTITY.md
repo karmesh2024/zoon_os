@@ -3,7 +3,7 @@
 > **Status:** In progress — independent ZOON database and first Platform Owner bootstrap are applied and verified; least-privilege runtime identity access and application authorization remain open.  
 > **Branch:** `security/track-a-zoon-independent-identity-2026-12-04`  
 > **Repository:** `karmesh2024/zoon_os`  
-> **Implementation snapshot reviewed:** `c7a3895870b3f7246e13eb2957ecd58747a38405`  
+> **Implementation snapshot reviewed:** `ba3bd676885c59ef6193573673666153c2d30e65`  
 > **Source baseline audited:** `d95a11d64c46a1230685bca8d58f84f5ab1cb81e`  
 > **Updated:** 2026-12-07
 
@@ -137,7 +137,7 @@ The application will use a dedicated server-side `ZOON_IDENTITY_DATABASE_URL`. I
 - First Platform Owner canonical identity and active assignment were verified.
 - Bootstrap function EXECUTE privilege: `postgres=true`; `service_role=false`; `authenticated=false`; `anon=false`.
 - Live `service_role` privilege and `BYPASSRLS` audit completed.
-- Focused Jest suites were added, but no application Jest, TypeScript, lint, build, or end-to-end test is claimed as passing.
+- Focused Jest suites for auth, repository, request binding, and exact platform permission guard were added, but no application Jest, TypeScript, lint, build, or end-to-end test is claimed as passing.
 - Prepared migration 006 in Git; it has not been applied to the database. No live database privileges were changed.
 - Added a server-only `ZoonIdentityRepository`, request-bound principal resolver, focused Jest tests, and `test:identity` package script. These changes are committed but tests/typecheck/lint/build have not been executed.
 
