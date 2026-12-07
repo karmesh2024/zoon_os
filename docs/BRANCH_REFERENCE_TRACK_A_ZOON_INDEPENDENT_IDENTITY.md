@@ -3,7 +3,7 @@
 > **Status:** In progress — independent ZOON database and first Platform Owner bootstrap are applied and verified; least-privilege runtime identity access and application authorization remain open.  
 > **Branch:** `security/track-a-zoon-independent-identity-2026-12-04`  
 > **Repository:** `karmesh2024/zoon_os`  
-> **Implementation snapshot reviewed:** `ba3bd676885c59ef6193573673666153c2d30e65`  
+> **Implementation snapshot reviewed:** `fbdce64e09a741561045cec2cb3d7b00a044f615`  
 > **Source baseline audited:** `d95a11d64c46a1230685bca8d58f84f5ab1cb81e`  
 > **Updated:** 2026-12-07
 
@@ -123,11 +123,12 @@ The application will use a dedicated server-side `ZOON_IDENTITY_DATABASE_URL`. I
 3. Verify actual connection privileges, RLS behavior, column restrictions, and denial of all write/role-escalation paths.
 4. Configure the dedicated `ZOON_IDENTITY_DATABASE_URL` secret and validate TLS/connection behavior.
 5. Run `npm run test:identity`, TypeScript, lint, and live PostgreSQL negative-permission tests; none are yet claimed as passing.
-6. Add a distinct `requirePlatformPermission` boundary; preserve legacy `getCurrentAdminId` until individual route migrations are tested.
-7. Migrate platform routes incrementally and remove unsafe default-scope behavior only after callsite impact is mapped.
-8. Implement organization provisioning, invitation lifecycle, scoped memberships, and immutable ExecutionContext.
-9. Add negative cross-organization/project/tenant tests and real-database integration verification.
-10. Build the Owner Control Center after its API authorization boundary is real.
+6. Run `npm run test:identity`, TypeScript, lint, and build; all remain unexecuted in this environment.
+7. Migrate one genuinely platform-scoped route using `requirePlatformPermission`; preserve legacy `getCurrentAdminId` and developer/project/tenant guards until individual route migrations are tested.
+8. Migrate platform routes incrementally and remove unsafe default-scope behavior only after callsite impact is mapped.
+9. Implement organization provisioning, invitation lifecycle, scoped memberships, and immutable ExecutionContext.
+10. Add negative cross-organization/project/tenant tests and real-database integration verification.
+11. Build the Owner Control Center after its API authorization boundary is real.
 
 ## 10. Validation record
 
@@ -137,7 +138,7 @@ The application will use a dedicated server-side `ZOON_IDENTITY_DATABASE_URL`. I
 - First Platform Owner canonical identity and active assignment were verified.
 - Bootstrap function EXECUTE privilege: `postgres=true`; `service_role=false`; `authenticated=false`; `anon=false`.
 - Live `service_role` privilege and `BYPASSRLS` audit completed.
-- Focused Jest suites for auth, repository, request binding, and exact platform permission guard were added, but no application Jest, TypeScript, lint, build, or end-to-end test is claimed as passing.
+- Focused Jest suites for auth, repository, request binding, and exact platform permission guard were added, including distinct unauthenticated/missing-canonical-identity handling; no application Jest, TypeScript, lint, build, or end-to-end test is claimed as passing.
 - Prepared migration 006 in Git; it has not been applied to the database. No live database privileges were changed.
 - Added a server-only `ZoonIdentityRepository`, request-bound principal resolver, focused Jest tests, and `test:identity` package script. These changes are committed but tests/typecheck/lint/build have not been executed.
 
