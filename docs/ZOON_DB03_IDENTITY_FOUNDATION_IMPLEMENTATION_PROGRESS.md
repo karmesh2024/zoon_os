@@ -227,3 +227,49 @@ The permission package is **designed, not applied**. Before applying it:
 | Application tests / typecheck / build | Not run in this slice |
 
 **Security decision:** Do not use `service_role` or the default `postgres` database credential as the runtime identity reader. Do not expose the `identity` schema to the Data API. Do not run the one-time first-owner bootstrap again.
+
+
+## DB-03A.2 — Application test and implementation-path audit
+
+**Audit date:** 2026-12-07  
+**Inspected branch HEAD:** `fd42771af8ff58eb237da5ef6332291adaf5465e`  
+**Scope:** Read-only repository inspection; no source, test, or database changes.
+
+### Corrected test-tooling finding
+
+The branch has no `.github/workflows/` directory, so there is no repository GitHub Actions workflow currently available to run this slice automatically. However, the repository **does have a Jest test suite**:
+
+- `jest.config.js` configures `ts-jest`, Node test environment, and `**/*.test.ts`.
+- `src/lib/auth/get-current-user.test.ts` already tests ZOON-only token verification, rejects spoofed identity headers, rejects invalid tokens, and verifies the legacy admin lookup behavior.
+- `package.json` includes `jest` and `ts-jest`, but currently has no `test` script.
+- The existing targeted test can be invoked in a prepared local checkout with `npx jest --runInBand src/lib/auth/get-current-user.test.ts`; this audit did not execute it.
+
+Therefore, absence of GitHub Actions must not be confused with absence of tests. The next implementation slice should add targeted Jest tests alongside the repository and, separately, decide whether to add a CI workflow. Do not claim tests pass until they are actually run.
+
+### Existing implementation boundaries confirmed
+
+- `getCurrentUserId(request)` is the preserved ZOON Auth authentication boundary.
+- `getCurrentAdminId(request)` still queries the legacy `admins` table through `getSupabaseAdmin()`; keep it unchanged during the first platform-identity integration.
+- `getSupabaseAdmin()` is server-only but uses the broad ZOON service-role credential. It is not suitable for the new identity reader.
+- The generic `PostgresAdapter` is a customer database connector with generic catalog/read/write operations. It must not become the canonical identity repository.
+- `pg` is already a production dependency, so no new driver dependency is required for a dedicated repository.
+- `resolve-server-dsn.ts` currently resolves `supabase_primary` through `ZOON_SUPABASE_DATABASE_URL`; this existing admin/customer connection resolver must not be reused for the least-privilege identity connection. The new repository must read only its dedicated `ZOON_IDENTITY_DATABASE_URL` secret.
+
+### Implementation decision
+
+Implement a separate server-only module and pool for canonical identity reads. Keep its SQL private and fixed, inject a narrow query executor for unit tests, and avoid exporting the pool or raw query interface to route/client code. Authentication remains in `getCurrentUserId`; canonical identity and permission resolution becomes a separate authorization layer.
+
+The first integration should be additive: introduce and test the new resolver without changing `getCurrentAdminId` or migrating all admin routes at once. Only after the resolver is validated should one explicitly selected platform route be migrated as the first vertical slice.
+
+### Status correction
+
+| Item | Status |
+|---|---|
+| Jest configuration and test framework | Present |
+| Existing ZOON auth tests | Present; not executed in this audit |
+| GitHub Actions workflow | Absent on inspected branch |
+| npm test script | Absent |
+| Dedicated identity DB connection secret | Not verified/configured |
+| Least-privilege reader role package | Designed only; not applied |
+| Dedicated identity repository | Not implemented |
+| Runtime platform permission guard | Not implemented |
