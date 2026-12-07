@@ -56,6 +56,27 @@ Do not implement the login page using a default localStorage-only Supabase clien
 
 Also, migrate legacy admin and project-membership authorization call sites to canonical `identity` permissions/memberships incrementally. Do not perform a broad replacement before each route's required scope is mapped and tested.
 
+## 2B. Page-route authorization classification (read-only scan)
+
+A scan of the 15 current page entry files found no direct use of the canonical identity resolver, exact platform permission guard, server cookie reader, or server redirect guard in those page files. This does **not** prove their backing APIs are all unprotected; it means the page entry layer currently has no visible server-side identity boundary.
+
+| Existing route | Intended access class | Required scope |
+|---|---|---|
+| `/` | Protected operational shell | Authenticated human + selected authorized context |
+| `/admin/agent-builder` | Platform administration | Exact platform permission |
+| `/admin/agent-store` and `/admin/agent-store/[key]/versions` | Platform/developer administration | Exact platform or developer-organization permission, according to action |
+| `/admin/knowledge-vault` | Protected administration | Exact platform/developer permission plus data scope |
+| `/admin/mts-demo` | Internal demo; disable or restrict outside development | Explicit development/platform access |
+| `/admin/routing` | Platform operations | Exact platform permission |
+| `/business` and `/business/gate` | Business Domain | Customer tenant context + delegated user permission |
+| `/connect` | Connector administration | Customer owner/admin grant; connector-specific authority |
+| `/developer` | Developer Platform | Freelancer or developer-organization membership and permission |
+| `/mother-core` | ZOON sovereign platform console | Dedicated platform permission; never general authenticated-user access |
+| `/workspace` and `/workspace/[specialization]` | Customer operational workspace | Customer tenant membership and task-specific permission |
+| `/marketplace` | Public discovery may be allowed; install, publish, purchase, and private developer controls require authentication | Separate public catalog vs authenticated action boundaries |
+
+Implementation decision: use a Next.js route group for protected page entries so URL paths remain unchanged, but do not move API handlers into the group. Keep public authentication pages outside it. The Marketplace route remains a special case: its browse surface must be reviewed before classifying the whole page as public or protected. The route-group move must not be attempted until the SSR session adapter and sign-in redirect destination both exist; otherwise it can lock out the operator without a working sign-in path.
+
 ## 3. Required public and protected routes
 
 ### Public identity routes
