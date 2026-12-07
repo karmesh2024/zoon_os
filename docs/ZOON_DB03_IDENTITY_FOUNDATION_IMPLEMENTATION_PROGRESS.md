@@ -362,3 +362,55 @@ The migration file prepares the `zoon_identity_reader` NOLOGIN group role, grant
 The migration intentionally does not create the LOGIN role or store any password. The policies use `USING (true)` for the shared reader role on only the allowlisted tables; they are not per-human row isolation. The server-side repository must bind every query to the Auth subject already verified by ZOON Auth. This trust boundary and its server-compromise blast radius are documented in DB-03A.4.
 
 **Current status:** Prepared in Git for review; awaiting approval before live application.
+
+
+## DB-03A.6 — First application implementation slice (committed; tests not executed)
+
+**Scope:** Additive server-side identity repository and request-bound principal resolver.  
+**Database:** No changes.  
+**Runtime secret:** Not configured or verified.
+
+### Files added
+
+- `src/lib/auth/zoon-identity-repository.ts`
+  - Server-only module using the existing `pg` dependency.
+  - Reads only `ZOON_IDENTITY_DATABASE_URL`; it does not reuse generic or admin DSNs.
+  - Requires a PostgreSQL URL with an explicit TLS mode (`require`, `verify-ca`, or `verify-full`).
+  - Uses a small pool (max 3), connection/query timeouts, and a fixed parameterized query.
+  - Resolves the canonical identity only from the supplied verified Auth UUID.
+  - Filters inactive users, revoked assignments, and expired assignments.
+  - Returns only canonical user ID, platform role keys, and PLATFORM permission keys/scopes.
+  - Exposes an injected-executor factory for unit tests; no raw SQL API is exposed by the production resolver.
+
+- `src/lib/auth/resolve-current-platform-principal.ts`
+  - Calls the existing `getCurrentUserId(request)` first.
+  - Does not read caller-supplied identity headers or IDs.
+  - Passes only the verified ZOON Auth subject to the repository.
+  - Returns null for unauthenticated requests and propagates repository/configuration failures so routes can fail closed.
+
+- `src/lib/auth/zoon-identity-repository.test.ts`
+  - Covers parameter binding, deduplicated roles/permissions, missing identity, malformed subject, ambiguous mapping, non-platform permission filtering, and database error propagation.
+
+- `src/lib/auth/resolve-current-platform-principal.test.ts`
+  - Covers unauthenticated requests, spoofed identity header resistance, verified-subject binding, and repository outage propagation.
+
+- `package.json`
+  - Adds `test:identity` to run the existing ZOON Auth tests and the two new focused suites.
+
+### Important implementation boundaries
+
+- This is additive. `getCurrentAdminId`, `authorizeDatabaseAdmin`, and legacy route behavior have not been changed.
+- No route has yet been migrated to the new canonical permission resolver.
+- No database role or policy has been created in the live project.
+- The repository cannot connect until the dedicated `ZOON_IDENTITY_DATABASE_URL` secret exists and the login principal has been provisioned.
+- The query's subject filter is an application trust boundary under the shared reader credential, not per-user RLS. Arbitrary SQL execution or compromise of the server credential could read all allowlisted rows.
+
+### Validation status
+
+The repository and tests were committed through GitHub file operations. **Jest, TypeScript, ESLint, Next build, and live PostgreSQL connection tests have not been run** in this environment. The focused command is:
+
+```bash
+npm run test:identity
+```
+
+Do not mark this slice validated until that command passes in a prepared local/CI environment. Follow with TypeScript and lint checks, then a real connection test using the dedicated login after migration 006 is explicitly approved and applied.
