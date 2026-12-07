@@ -1,0 +1,181 @@
+import "server-only";
+
+import { Pool, type QueryResultRow } from "pg";
+
+export interface CanonicalPlatformPermission {
+  key: string;
+  scope: "PLATFORM";
+}
+
+export interface CanonicalPlatformPrincipal {
+  userId: string;
+  platformRoles: string[];
+  permissions: CanonicalPlatformPermission[];
+}
+
+interface IdentityQueryRow extends QueryResultRow {
+  canonical_user_id: string;
+  role_key: string | null;
+  permission_key: string | null;
+  permission_scope: string | null;
+}
+
+export interface IdentityQueryExecutor {
+  query(
+    sql: string,
+    values: readonly unknown[]
+  ): Promise<{ rows: IdentityQueryRow[] }>;
+}
+
+export interface ZoonIdentityRepository {
+  resolvePlatformPrincipal(
+    verifiedAuthUserId: string
+  ): Promise<CanonicalPlatformPrincipal | null>;
+}
+
+const AUTH_USER_ID_PATTERN =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+
+const RESOLVE_PLATFORM_PRINCIPAL_SQL = `
+  select
+    u.id as canonical_user_id,
+    pr.role_key,
+    pc.permission_key,
+    pc.scope as permission_scope
+  from identity.auth_identities as ai
+  inner join identity.users as u
+    on u.id = ai.user_id
+   and u.status = 'ACTIVE'
+  left join identity.platform_role_assignments as pra
+    on pra.user_id = u.id
+   and pra.revoked_at is null
+   and (pra.expires_at is null or pra.expires_at > now())
+  left join identity.platform_roles as pr
+    on pr.id = pra.role_id
+  left join identity.platform_role_permissions as prp
+    on prp.role_id = pr.id
+   and prp.permission_scope = 'PLATFORM'
+  left join identity.permission_catalog as pc
+    on pc.id = prp.permission_id
+   and pc.scope = prp.permission_scope
+   and pc.scope = 'PLATFORM'
+  where ai.auth_user_id = $1::uuid
+  order by pr.role_key, pc.permission_key
+`;
+
+export function createZoonIdentityRepository(
+  executor: IdentityQueryExecutor
+): ZoonIdentityRepository {
+  return {
+    async resolvePlatformPrincipal(verifiedAuthUserId) {
+      if (!AUTH_USER_ID_PATTERN.test(verifiedAuthUserId)) {
+        throw new Error("ZOON_IDENTITY_INVALID_AUTH_SUBJECT");
+      }
+
+      const { rows } = await executor.query(
+        RESOLVE_PLATFORM_PRINCIPAL_SQL,
+        [verifiedAuthUserId]
+      );
+
+      if (rows.length === 0) return null;
+
+      const canonicalUserIds = new Set(
+        rows.map((row) => row.canonical_user_id)
+      );
+      if (canonicalUserIds.size !== 1) {
+        throw new Error("ZOON_IDENTITY_AMBIGUOUS_CANONICAL_MAPPING");
+      }
+
+      const userId = rows[0]?.canonical_user_id;
+      if (!userId) {
+        throw new Error("ZOON_IDENTITY_INVALID_REPOSITORY_RESULT");
+      }
+
+      const platformRoles = new Set<string>();
+      const permissionMap = new Map<string, CanonicalPlatformPermission>();
+
+      for (const row of rows) {
+        if (row.role_key) platformRoles.add(row.role_key);
+
+        if (
+          row.permission_key &&
+          row.permission_scope === "PLATFORM"
+        ) {
+          permissionMap.set(row.permission_key, {
+            key: row.permission_key,
+            scope: "PLATFORM",
+          });
+        }
+      }
+
+      return {
+        userId,
+        platformRoles: [...platformRoles].sort(),
+        permissions: [...permissionMap.values()].sort((a, b) =>
+          a.key.localeCompare(b.key)
+        ),
+      };
+    },
+  };
+}
+
+let identityPool: Pool | null = null;
+
+function getIdentityPool(): Pool {
+  const connectionString = process.env.ZOON_IDENTITY_DATABASE_URL;
+  if (!connectionString) {
+    throw new Error("ZOON_IDENTITY_DATABASE_NOT_CONFIGURED");
+  }
+
+  let parsedConnection: URL;
+  try {
+    parsedConnection = new URL(connectionString);
+  } catch {
+    throw new Error("ZOON_IDENTITY_DATABASE_URL_INVALID");
+  }
+
+  if (
+    !["postgres:", "postgresql:"].includes(parsedConnection.protocol) ||
+    !["require", "verify-ca", "verify-full"].includes(
+      parsedConnection.searchParams.get("sslmode") || ""
+    )
+  ) {
+    throw new Error("ZOON_IDENTITY_DATABASE_SSL_REQUIRED");
+  }
+
+  if (!identityPool) {
+    identityPool = new Pool({
+      connectionString,
+      application_name: "zoon-identity-reader",
+      max: 3,
+      connectionTimeoutMillis: 5_000,
+      idleTimeoutMillis: 10_000,
+      query_timeout: 7_000,
+      statement_timeout: 5_000,
+      keepAlive: true,
+    });
+  }
+
+  return identityPool;
+}
+
+/**
+ * Returns a server-only repository backed only by the dedicated,
+ * least-privilege ZOON identity database credential.
+ *
+ * Callers must pass the Auth subject returned by getCurrentUserId(request).
+ * Never pass a client-supplied user ID or expose this repository to clients.
+ */
+export function getZoonIdentityRepository(): ZoonIdentityRepository {
+  const pool = getIdentityPool();
+
+  return createZoonIdentityRepository({
+    async query(sql, values) {
+      const result = await pool.query<IdentityQueryRow>(
+        sql,
+        [...values]
+      );
+      return { rows: result.rows };
+    },
+  });
+}
