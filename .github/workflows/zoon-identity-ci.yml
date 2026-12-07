@@ -6,6 +6,7 @@ on:
       - security/track-a-zoon-independent-identity-2026-12-04
     paths:
       - "src/lib/auth/**"
+      - "src/app/api/admin/database/connections/route.ts"
       - "src/lib/logger-safe*"
       - "package.json"
       - "package-lock.json"
