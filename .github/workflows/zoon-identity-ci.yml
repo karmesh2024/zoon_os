@@ -25,6 +25,7 @@ on:
       - "package-lock.json"
       - "jest.config.js"
       - "tsconfig.json"
+      - "tsconfig.identity.json"
       - ".github/workflows/zoon-identity-ci.yml"
 
 permissions:
