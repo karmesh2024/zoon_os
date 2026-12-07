@@ -414,3 +414,23 @@ npm run test:identity
 ```
 
 Do not mark this slice validated until that command passes in a prepared local/CI environment. Follow with TypeScript and lint checks, then a real connection test using the dedicated login after migration 006 is explicitly approved and applied.
+
+
+## DB-03A.7 — First route migration candidate review
+
+**Scope:** Read-only route inspection; no route behavior changed.
+
+Reviewed these existing routes:
+
+| Route | Current state | Decision |
+|---|---|---|
+| `POST /api/v1/admin/invalidate-config-cache` | Deliberately fail-closed with HTTP 503 pending canonical authority | Candidate for a later `platform.settings.manage` guard, after confirming exact cache scope and side effects |
+| `GET /api/admin/traces` | Deliberately fail-closed with HTTP 503 because actor and tenant/project scope are not established | Do not reopen with platform permission alone; trace access also requires project/tenant scoping and audit policy |
+| `/api/admin/database/connections` | Uses legacy `authorizeDatabaseAdmin`, plus project ownership/tenant-scope logic | Preserve for now; this is a developer/database-connection authority path, not automatically a platform-owner route |
+| `/api/admin/database/catalog` | Uses legacy database-admin authorization and external connection adapters | Preserve for now; requires separate route and adapter review before any identity migration |
+
+### Route decision
+
+Do not mass-replace `authorizeDatabaseAdmin` or `getCurrentAdminId` with a platform permission check. Platform authority, developer-company authority, and project/tenant access are separate scopes. The first migrated route should be a narrow platform-only endpoint whose data and side effects are demonstrably platform-scoped. Cache invalidation is the leading candidate, but it remains disabled until its implementation contract is confirmed and adversarial route tests are added.
+
+This review prevents accidentally giving the Platform Owner blanket authority over customer database connections, project data, or tenant traces.
