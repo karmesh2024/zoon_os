@@ -330,3 +330,35 @@ If ZOON later requires database-enforced row isolation for each end-user identit
 ### Decision
 
 Proceed with the shared least-privilege reader only as a backend trust boundary with explicit application-level subject binding and a documented server-compromise blast radius. Do not describe it as per-user RLS. This limitation must be included in the implementation tests and operational threat model.
+
+
+## DB-03A.5 — Prepared migration 006 (not applied)
+
+**Prepared:** 2026-12-07  
+**File:** `supabase/migrations/20261207142700_006_identity_runtime_reader_role.sql`  
+**Commit:** `4f403a0f4b4b142b6b25352806deb8f6b59ad05b`
+
+The migration file prepares the `zoon_identity_reader` NOLOGIN group role, grants schema USAGE and SELECT on the corrected six-table column allowlist, and creates role-targeted SELECT policies on those six tables.
+
+### Explicit non-actions
+
+- The migration has **not** been applied to Supabase.
+- No PostgreSQL role has been created in the live project.
+- No login principal or password has been provisioned.
+- No deployment secret has been created or changed.
+- No application source code has been changed.
+- No existing `service_role`, `postgres`, `anon`, or `authenticated` privileges have been modified.
+
+### Review requirements before application
+
+1. Confirm the migration version is not already present in live migration history.
+2. Review the SQL on the target branch and confirm the live schema/policy preconditions remain unchanged.
+3. Apply only to independent project `jhnubdncxzvgiuoteawd`, after explicit authorization.
+4. Verify role attributes, memberships, schema/table/column effective privileges, and policy targets from PostgreSQL catalogs.
+5. Provision a separate LOGIN role out-of-band and store its credential only in the deployment secret manager.
+6. Connect using that exact login and verify allowed SELECTs, denied unlisted columns/tables, denied writes, and fail-closed behavior.
+7. Run Supabase security advisors after application.
+
+The migration intentionally does not create the LOGIN role or store any password. The policies use `USING (true)` for the shared reader role on only the allowlisted tables; they are not per-human row isolation. The server-side repository must bind every query to the Auth subject already verified by ZOON Auth. This trust boundary and its server-compromise blast radius are documented in DB-03A.4.
+
+**Current status:** Prepared in Git for review; awaiting approval before live application.
