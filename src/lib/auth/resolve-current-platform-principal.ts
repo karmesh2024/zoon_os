@@ -21,7 +21,13 @@ export async function resolveCurrentPlatformPrincipal(
   const verifiedAuthUserId = await getCurrentUserId(request);
   if (!verifiedAuthUserId) return null;
 
-  return getZoonIdentityRepository().resolvePlatformPrincipal(
+  const principal = await getZoonIdentityRepository().resolvePlatformPrincipal(
     verifiedAuthUserId
   );
+
+  if (!principal) {
+    throw new Error("ZOON_CANONICAL_IDENTITY_NOT_FOUND");
+  }
+
+  return principal;
 }
