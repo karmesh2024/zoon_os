@@ -156,3 +156,74 @@ Implement in a server-only module, keeping authentication and authorization sepa
 - Do not infer platform authority from organization membership.
 - Do not copy Remony identities or data into ZOON without a separate approved migration plan.
 - Do not change Remony or Neon as part of this work.
+
+## DB-03A.1 — Live PostgreSQL privilege audit and least-privilege correction
+
+**Audit date:** 2026-12-07  
+**Target:** Independent ZOON project `jhnubdncxzvgiuoteawd`  
+**Repository baseline inspected:** `d95a11d64c46a1230685bca8d58f84f5ab1cb81e`  
+**Database changes in this audit:** None (read-only catalog queries only).
+
+### Live facts confirmed
+
+The live PostgreSQL catalog confirms:
+
+- `identity` schema USAGE: `anon=false`, `authenticated=false`, `service_role=true`.
+- All 19 identity tables have RLS enabled.
+- `service_role` has SELECT, INSERT, UPDATE, and DELETE privileges on all 19 identity tables.
+- The PostgreSQL `service_role` has `BYPASSRLS=true`; it is not a least-privilege identity reader.
+- The standard `anon` and `authenticated` roles have no schema USAGE on `identity`.
+- The project is PostgreSQL 17; direct PostgreSQL access is available as a server-side architecture, but a privileged default database connection must not be used as the application identity credential.
+
+This confirms that the previous generic recommendation to use a private `pg` pool needs a stronger database-side permission boundary before code integration.
+
+### Revised decision — dedicated non-login reader group plus dedicated login principal
+
+Prepare a controlled database permission package with these properties:
+
+1. Create a group role `zoon_identity_reader` with `NOLOGIN`, `NOBYPASSRLS`, and no ownership or elevated role memberships.
+2. Grant only schema USAGE on `identity`.
+3. Grant column-level SELECT only on the minimum required fields:
+   - `identity.auth_identities(auth_user_id, user_id)`
+   - `identity.users(id, status)`
+   - `identity.platform_role_assignments(user_id, role_id, expires_at, revoked_at)`
+   - `identity.platform_roles(id, role_key)`
+   - `identity.platform_role_permissions(role_id, permission_id, permission_scope)`
+   - `identity.permission_catalog(id, permission_key, scope, status)`
+4. Add SELECT-only RLS policies on exactly those six tables, targeted only to `zoon_identity_reader`. The policy does not grant access to `anon`, `authenticated`, or `service_role`; SQL column grants remain the independent column boundary.
+5. Create a separate login principal out-of-band, with `LOGIN`, `INHERIT`, and `NOBYPASSRLS`, and grant it membership in `zoon_identity_reader` only. Its password must be generated and stored directly in the deployment secret manager; it must never appear in Git, chat, SQL results, or logs.
+6. The application receives only that dedicated connection string through a server-only environment variable such as `ZOON_IDENTITY_DATABASE_URL`. It must not use `ZOON_SUPABASE_DATABASE_URL`, `DATABASE_URL`, a generic Supabase client, or a customer connector adapter.
+7. The repository uses a fixed parameterized query keyed by the already verified ZOON Auth subject. It returns only the canonical user ID, active platform role keys, and exact permission keys/scopes. It never accepts caller-supplied role claims or SQL fragments.
+
+The targeted RLS policy is an additional control for this private database role, not a client access policy. It must be validated by connecting as the dedicated login principal and proving that SELECT succeeds only for the six intended tables/columns while INSERT, UPDATE, DELETE, access to other identity tables, and role escalation fail.
+
+### Why the login principal is not created by the application migration
+
+A migration must not contain a reusable database password. The migration can create the non-login permission group and grants; the actual login principal and password are provisioned separately through the trusted database administration channel and the deployment secret manager. No secret value is to be returned to this chat or committed.
+
+### Implementation gate
+
+The permission package is **designed, not applied**. Before applying it:
+
+- Verify the exact SQL against the live table definitions and current RLS policies.
+- Ensure no conflicting policy or role already exists.
+- Apply it only to project `jhnubdncxzvgiuoteawd`.
+- Verify effective privileges and RLS behavior while connected as the dedicated login principal.
+- Run the Supabase security issues/advisors after the change.
+- Only then implement the server-only `ZoonIdentityRepository` and its injected-executor unit tests.
+
+### Current DB-03A status
+
+| Item | Status |
+|---|---|
+| ZOON Auth token verification | Existing implementation preserved |
+| Canonical identity and first Platform Owner records | Applied and verified |
+| Live privilege/RLS audit | Completed read-only |
+| Least-privilege database reader design | Defined |
+| Reader role migration | Not created or applied |
+| Dedicated login credential | Not provisioned |
+| `ZoonIdentityRepository` | Not implemented |
+| Runtime platform permission guard | Not implemented |
+| Application tests / typecheck / build | Not run in this slice |
+
+**Security decision:** Do not use `service_role` or the default `postgres` database credential as the runtime identity reader. Do not expose the `identity` schema to the Data API. Do not run the one-time first-owner bootstrap again.
