@@ -4,7 +4,7 @@
 **Date:** 2026-12-07  
 **Project:** `zoon-os` — `jhnubdncxzvgiuoteawd`  
 **Repository branch:** `security/track-a-zoon-independent-identity-2026-12-04`  
-**Repository source baseline before this documentation update:** `bd684e28a50263cbd96c01f16581a92635f6a18e`
+**Repository source baseline before this documentation update:** `25e965e6d8be2f48fedc3b63d82d867018c082bb`
 
 ## Completed in the independent ZOON database
 
@@ -94,20 +94,52 @@ Repository review at baseline `bd684e28a50263cbd96c01f16581a92635f6a18e` found:
 4. `resolveTrustedActorScope` still classifies admins using the legacy `admins` table and developers using legacy `dev_projects`. It also has a `DEFAULT_ORG` fallback for missing organization context.
 5. Therefore the newly assigned `PLATFORM_OWNER` is proven in the database but is not yet proven to have platform-admin access through application runtime authorization. Do not insert a duplicate legacy `admins` row as a shortcut.
 
-### Next implementation slice: DB-03A — Canonical principal and platform permission resolver
+## DB-03A — Runtime identity data-access boundary decision
+
+### Verified constraint
+
+The application currently uses `getSupabaseAdmin()`, which returns a Supabase JS/PostgREST client. The canonical `identity` and `internal` schemas were deliberately not exposed through the Data API and have no grants for `anon` or `authenticated`. Therefore ordinary calls such as `getSupabaseAdmin().from("users")` cannot be used to read `identity.users` through the default public PostgREST schema.
+
+The repository also contains a generic PostgreSQL adapter and a `pg` dependency, but that adapter is intended for customer database connectors and exposes generic read/write methods. It must not be reused as the canonical identity repository.
+
+### Decision
+
+Use a dedicated server-only PostgreSQL identity repository backed by a narrowly configured connection pool, using the existing `pg` dependency. It will:
+
+1. Require a dedicated ZOON database connection configuration supplied only as a server-side secret; never use a `NEXT_PUBLIC_` variable.
+2. Use parameterized, fixed SQL statements only; no user-supplied SQL, table names, schema names, or query fragments.
+3. Read only the required identity/role/permission records, and return a minimal canonical principal.
+4. Resolve the Auth subject only after `getCurrentUserId(request)` has verified the token against the ZOON Auth project.
+5. Check `identity.users.status = 'ACTIVE'`, the exact `auth_identities.auth_user_id` mapping, active role assignments (`revoked_at IS NULL`, `expires_at IS NULL OR expires_at > now()`), and permission catalog rows.
+6. Fail closed if the connection is missing, the mapping is absent/ambiguous/inactive, or the repository query fails.
+7. Keep legacy `getCurrentAdminId` unchanged until each route has been deliberately migrated and tested.
+
+### Why not add a public RPC or expose identity tables?
+
+- Do not expose the `identity` schema merely to make PostgREST queries succeed.
+- Do not create a `SECURITY DEFINER` function in exposed `public` as a shortcut. Such a function is a privileged API surface and would require a separately reviewed security contract.
+- Do not add broad RLS policies or table grants to `anon`/ `authenticated`.
+- Do not make the browser or desktop client connect directly to PostgreSQL.
+- Do not use the generic customer `PostgresAdapter` as an identity authority.
+
+### Implementation prerequisite
+
+Before wiring the runtime repository, verify the exact server-side database connection variable and secret provisioning for the independent ZOON project. The existing code references `ZOON_SUPABASE_DATABASE_URL` for database administration, but the repository review does not prove that this secret is configured in the deployed application environment. Do not print, request, or commit its value. If the secret is absent, the resolver must return a controlled unavailable result until an approved secret is configured.
+
+## Next implementation slice: DB-03A — Canonical principal and platform permission resolver
 
 Implement in a server-only module, keeping authentication and authorization separate:
 
 1. Verify the request using the existing ZOON-only Auth verifier.
-2. Resolve `auth_identities.auth_user_id` to exactly one active `identity.users` row; reject missing, duplicate/ambiguous, or inactive mappings.
-3. Resolve active platform role assignments by canonical `identity.users.id`, checking `revoked_at IS NULL` and `expires_at IS NULL OR expires_at > now()`.
+2. Resolve `auth_identities.auth_user_id` to exactly one active `identity.users` row through the dedicated private PostgreSQL repository.
+3. Resolve active platform role assignments by canonical `identity.users.id`, checking revocation and expiry.
 4. Resolve permissions through `platform_role_permissions` and `permission_catalog`; never trust client-provided role or permission claims.
 5. Add a server-only `requirePlatformPermission` boundary for platform-specific routes.
 6. Preserve the legacy `getCurrentAdminId` behavior during migration; do not silently reinterpret every legacy admin route as a platform route.
 7. Inventory and migrate routes deliberately. In particular, database-connection administration and existing developer workspace routes must retain their intended scopes.
 8. Add tests for no token, invalid token, no canonical mapping, inactive identity, expired/revoked assignment, missing permission, cross-project/organization selectors, and fail-closed repository errors.
 
-### Subsequent identity work
+## Subsequent identity work
 
 - Implement organization creation and ownership assignment transactionally, ensuring exactly one active primary owner where required. The existing partial unique index enforces at most one primary active owner, not at least one.
 - Implement organization invitation create/resend/revoke/accept with HMAC key rotation, email delivery, replay prevention, and audit.
