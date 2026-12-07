@@ -2,7 +2,7 @@
 
 **Status:** Architecture decision / implementation backlog  
 **Branch:** `security/track-a-zoon-independent-identity-2026-12-04`  
-**Baseline reviewed:** `19acbdbd5bc8b16170a6e9daa1e7fdf9c606bf30` (current branch snapshot before this status update)  
+**Baseline reviewed:** `3a9eb24a376282ad6300683e3178877d9ec60e83` (branch HEAD verified during the SSR entry review)  
 **Scope:** Human authentication, canonical identity provisioning, organization onboarding, and protected application entry.  
 **Non-scope:** Replacing Supabase Auth, redesigning all product screens, or changing production/Remony.
 
@@ -215,3 +215,47 @@ Before adding `@supabase/ssr` or changing the current verifier:
 8. Install dependencies through a real package-manager operation and commit both `package.json` and `package-lock.json` together. Do not hand-edit the lockfile.
 
 Current UI route inventory (excluding API handlers): `/`, `/admin/agent-builder`, `/admin/agent-store`, `/admin/agent-store/[key]/versions`, `/admin/knowledge-vault`, `/admin/mts-demo`, `/admin/routing`, `/business`, `/business/gate`, `/connect`, `/developer`, `/marketplace`, `/mother-core`, `/workspace`, and `/workspace/[specialization]`. The only current app layout is the root `src/app/layout.tsx`. Protecting only `/` would leave other operational page routes outside that boundary. Route-group migration must cover the complete protected page inventory while leaving public auth pages and all API handlers correctly separated.
+
+## 12. Existing SSR client collision audit (read-only, 2026-12-07)
+
+The branch review found an important implementation detail that changes the next step:
+
+- `src/lib/supabase/client.ts` already imports `createBrowserClient` from `@supabase/ssr`.
+- `src/lib/supabase/server.ts` already imports `createServerClient` from `@supabase/ssr` and adapts Next.js `cookies()`.
+- The current `package.json` dependency list does **not** declare `@supabase/ssr`; the lockfile root dependency list also does not declare it. The imports therefore must not be treated as a validated, installable SSR implementation. If these files enter an active build graph, module resolution may fail unless the package is present through an unintended/transitive install.
+- Both existing helpers read generic `NEXT_PUBLIC_SUPABASE_URL` and `NEXT_PUBLIC_SUPABASE_ANON_KEY`, not the ZOON-specific `NEXT_PUBLIC_ZOON_SUPABASE_URL` and `NEXT_PUBLIC_ZOON_SUPABASE_ANON_KEY`. They must not be reused for ZOON until their call sites are inventoried and project ownership is explicit.
+- The existing `get-current-user.ts` is a separate verifier. It extracts only the ZOON project cookie namespace (including numbered chunks) and calls `auth.getUser(token)` against the ZOON project config. Preserve this verifier as the trusted API identity boundary until a replacement has equivalent cookie-isolation and invalid-token tests.
+- This review has **not** yet established whether the generic `client.ts` and `server.ts` helpers are imported by active ZOON UI routes or legacy screens. A branch-specific call-site census is still required before adapting or retiring them.
+
+### Updated implementation decision
+
+Do not create another competing SSR client and do not merely change the two existing helpers' environment variable names. First complete the branch-specific call-site census and classify each consumer as ZOON, legacy Remony, or ambiguous. Then isolate the ZOON SSR client behind a dedicated module that uses only ZOON public configuration. Legacy consumers must remain isolated and must not silently inherit ZOON credentials.
+
+The missing `@supabase/ssr` dependency must be installed through a real package-manager operation with a pinned version and a committed lockfile update. Do not hand-edit either dependency manifest or lockfile. The current remote GitHub editing environment has not run npm install, a local build, or the SSR tests; no such verification is claimed.
+
+### Current official Supabase SSR guidance checked
+
+The current Supabase guide (updated Dec 3, 2026) confirms:
+
+- SSR sessions must use cookie-based storage via `@supabase/ssr`.
+- Use separate browser and request-scoped server clients.
+- In Next.js 16, use the root `proxy.ts` convention. The Proxy refreshes the session with `auth.getClaims()`, passes updated cookies to the request and response, and returns the latest response carrying those cookies.
+- Apply the cache headers supplied to the cookie `setAll` callback to the response on refresh; this prevents shared-cache session leakage.
+- Use `getClaims()` or `getUser()` to verify identity; do not trust `getSession()` alone for authorization.
+- Do not perform duplicate refreshes in the same request path.
+
+References:
+- https://supabase.com/docs/guides/auth/server-side/creating-a-client?framework=nextjs&queryGroups=framework&router=app
+- https://supabase.com/docs/guides/auth/server-side/advanced-guide
+
+The Supabase changelog review found no new Dec 2026 breaking change specific to the JS SSR cookie API that changes this implementation direction. The `@supabase/ssr` package remains documented as beta, so pin and review package release notes before upgrading it.
+
+### Task status adjustment
+
+| ID | Priority | Task | Status |
+|---|---|---|---|
+| AUTH-02A-1 | P0 | Inventory all branch-specific imports/call sites of existing generic Supabase browser/server helpers | Open |
+| AUTH-02A-2 | P0 | Install pinned `@supabase/ssr` and update package + lockfile through npm | Blocked on package-manager execution |
+| AUTH-02A-3 | P0 | Add ZOON-only browser/server SSR client and Next.js 16 Proxy refresh adapter | Not started |
+| AUTH-02A-4 | P0 | Prove cookie chunking, refresh propagation, cache headers, invalid/expired token and Remony-cookie isolation | Not started |
+| AUTH-02A-5 | P0 | Integrate sign-in/sign-out flows only after the shared cookie contract is verified | Not started |
