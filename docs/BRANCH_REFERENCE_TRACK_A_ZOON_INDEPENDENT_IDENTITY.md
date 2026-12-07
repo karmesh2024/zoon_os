@@ -3,7 +3,7 @@
 > **Status:** In progress — independent ZOON database and first Platform Owner bootstrap are applied and verified; least-privilege runtime identity access and application authorization remain open.  
 > **Branch:** `security/track-a-zoon-independent-identity-2026-12-04`  
 > **Repository:** `karmesh2024/zoon_os`  
-> **Latest recorded branch update:** `207a485b216477b8dc65687cf29df7962c8036b1`  
+> **Latest recorded branch update:** `51185f9a9421336252c590c55f3755eb320a08bb`  
 > **Source baseline audited:** `d95a11d64c46a1230685bca8d58f84f5ab1cb81e`  
 > **Updated:** 2026-12-07
 
@@ -118,8 +118,8 @@ The application will use a dedicated server-side `ZOON_IDENTITY_DATABASE_URL`. I
 1. Review the prepared migration `20261207142700_006_identity_runtime_reader_role.sql`; apply it to the independent ZOON project only after explicit authorization.
 2. Provision a separate login principal and store its password in the server deployment secret manager.
 3. Verify actual connection privileges, RLS behavior, column restrictions, and denial of all write/role-escalation paths.
-4. Implement server-only `ZoonIdentityRepository` using the existing `pg` dependency and injected query executor for tests.
-5. Add canonical principal and exact platform permission resolution.
+4. Configure the dedicated `ZOON_IDENTITY_DATABASE_URL` secret and validate TLS/connection behavior.
+5. Run `npm run test:identity`, TypeScript, lint, and live PostgreSQL negative-permission tests; none are yet claimed as passing.
 6. Add a distinct `requirePlatformPermission` boundary; preserve legacy `getCurrentAdminId` until individual route migrations are tested.
 7. Migrate platform routes incrementally and remove unsafe default-scope behavior only after callsite impact is mapped.
 8. Implement organization provisioning, invitation lifecycle, scoped memberships, and immutable ExecutionContext.
@@ -136,7 +136,7 @@ The application will use a dedicated server-side `ZOON_IDENTITY_DATABASE_URL`. I
 - Live `service_role` privilege and `BYPASSRLS` audit completed.
 - No application Jest, TypeScript, lint, build, or end-to-end test is claimed for this latest documentation-only update.
 - Prepared migration 006 in Git; it has not been applied to the database. No live database privileges were changed.
-- No application source code was changed.
+- Added a server-only `ZoonIdentityRepository`, request-bound principal resolver, focused Jest tests, and `test:identity` package script. These changes are committed but tests/typecheck/lint/build have not been executed.
 
 ## 11. Change control
 
