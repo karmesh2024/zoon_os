@@ -60,6 +60,18 @@ describe("resolveCurrentPlatformPrincipal", () => {
     );
   });
 
+  it("distinguishes an authenticated subject without a canonical identity mapping", async () => {
+    const request = new NextRequest("http://localhost:3000/api/platform/test");
+    mockGetCurrentUserId.mockResolvedValue(
+      "4c47968d-8a55-4a75-81db-6e460da724d4"
+    );
+    mockResolvePlatformPrincipal.mockResolvedValue(null);
+
+    await expect(
+      resolveCurrentPlatformPrincipal(request)
+    ).rejects.toThrow("ZOON_CANONICAL_IDENTITY_NOT_FOUND");
+  });
+
   it("propagates identity repository outages for fail-closed route handling", async () => {
     const request = new NextRequest("http://localhost:3000/api/platform/test");
     mockGetCurrentUserId.mockResolvedValue(
