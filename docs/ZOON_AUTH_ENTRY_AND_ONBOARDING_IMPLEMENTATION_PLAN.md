@@ -1,0 +1,128 @@
+# ZOON Authentication Entry & Onboarding Implementation Plan
+
+**Status:** Architecture decision / implementation backlog  
+**Branch:** `security/track-a-zoon-independent-identity-2026-12-04`  
+**Baseline reviewed:** `c610fc349e78ef56f15afe4c8d54aa9100415713`  
+**Scope:** Human authentication, canonical identity provisioning, organization onboarding, and protected application entry.  
+**Non-scope:** Replacing Supabase Auth, redesigning all product screens, or changing production/Remony.
+
+## 1. Decision
+
+ZOON will provide one human identity and one ZOON Auth session across Developer Platform and Business Domain experiences. The application resolves the user's canonical identity, active memberships, selected organization/project/tenant context, and permissions after authentication.
+
+Do not create separate Auth user pools for Freelancer, Developer Enterprise, Customer employees, and ZOON platform staff. Their authorization scopes and onboarding paths differ; their human identity provider remains ZOON Auth.
+
+Digital Employees, agents, workers, connectors, and desktop devices are not human login accounts. They use workload/service-principal identity and delegated authority, not the human sign-in form.
+
+## 2. Repository UI inventory (read-only review)
+
+At the reviewed branch baseline:
+
+- `src/app/page.tsx` is the root application workspace. It renders broad product tabs (Mother Core, agents, skills, workflows, Business Domain, Marketplace, Developer) and fetches agent/skill summaries on mount.
+- `src/app/layout.tsx` is a shared root layout and currently provides the global StoreProvider; it does not itself establish an authenticated application boundary.
+- `src/app/business/gate/page.tsx` renders `BusinessOperationGateStudio`; it is a product gate, not a human sign-in page.
+- `src/lib/auth/get-current-user.ts` verifies a ZOON Supabase Auth access token from the ZOON-specific cookie namespace or Bearer header. It does not create a user, create memberships, or implement browser login/signup UI.
+- No dedicated `src/app` login, registration, password recovery, invitation acceptance, or onboarding page was found in the reviewed tree. No matching auth API route was found in `src/app/api` during the same inventory.
+
+This is a repository tree/code inventory, not a live browser test. Existing screens and API routes still require a separate route-by-route authorization audit.
+
+## 3. Required public and protected routes
+
+### Public identity routes
+
+- `/auth/sign-in`: email/password sign-in, validation feedback, and session establishment.
+- `/auth/sign-up`: personal account creation; no self-assigned platform/admin roles.
+- `/auth/forgot-password` and `/auth/reset-password`: recovery flow using Supabase Auth.
+- `/auth/verify`: email confirmation/deep-link completion.
+- `/invite/accept`: invitation token acceptance; must bind the verified Auth email and token to one organization invitation.
+- `/auth/error`: safe, non-sensitive authentication error handling.
+
+### Authenticated onboarding routes
+
+- `/onboarding/profile`: collect minimum profile fields.
+- `/onboarding/workspace`: route the user to an existing membership or a permitted workspace creation flow.
+- `/onboarding/organization`: controlled organization creation for eligible Developer Enterprise / Customer provisioning paths.
+- `/onboarding/select-context`: choose among memberships/projects/tenants where multiple authorized contexts exist.
+
+### Protected application routes
+
+- Developer Platform and Business Domain workspaces must be protected server-side.
+- Platform administration must additionally require exact platform permissions.
+- Organization, project, tenant, connector, and customer-data APIs must enforce their own scope; a platform permission must not substitute for these scopes.
+
+## 4. Registration and onboarding policy
+
+| Human user type | Entry policy |
+|---|---|
+| Freelancer | Self-registration; create or provision a Freelancer organization/workspace under explicit product policy |
+| Developer Enterprise owner | Controlled company registration/request and verified organization ownership; not a client-selected role |
+| Developer Enterprise employee | Invitation from an authorized organization administrator |
+| Customer organization owner/admin | Provisioned through the integrating software company or an explicitly approved customer onboarding process |
+| Customer employee | Invitation from an authorized customer administrator |
+| ZOON Platform staff | Provisioned by trusted platform administration; never self-select platform roles |
+| Digital Employee / agent / worker | No human sign-up; provision workload identity and delegated permissions |
+
+The integrating software company may install/configure the ZOON connector and initiate customer onboarding, but it must not automatically gain unrestricted access to the customer's data. Customer-side grants and tenant scope remain explicit.
+
+## 5. Identity lifecycle contract
+
+1. Supabase Auth verifies credentials and owns the browser session.
+2. The server verifies the ZOON Auth subject using the ZOON-specific Auth configuration.
+3. A trusted, idempotent provisioning flow creates or resolves `identity.users` and `identity.auth_identities`.
+4. Organization creation/membership and role assignment are separate authorized operations; signup never grants platform authority.
+5. After sign-in, resolve active memberships and ask the user to select a context only when more than one is available.
+6. Resolve permissions from canonical identity and scope-specific assignments on every protected request (with safe, bounded caching only after revocation semantics are designed).
+7. Account suspension, membership revocation, invitation revocation, and organization status must take effect in authorization checks.
+8. Audit identity creation, invitation acceptance, role assignment, context switching, and administrative changes.
+
+Do not expose the internal `identity` schema to browser clients. Do not use a client-supplied user ID, role, organization ID, project ID, or tenant ID as proof of authority. Do not store passwords or raw invitation tokens in ZOON tables/logs.
+
+## 6. Application boundary: P0
+
+The current root workspace is not an authentication page and must not remain the implicit public entry to operational tabs.
+
+Before exposing the application to users:
+- Establish a server-enforced protected application boundary (layout/route-group or equivalent server guard).
+- Keep public marketing and authentication routes outside that boundary.
+- Ensure unauthenticated users are redirected to sign-in before protected data loads.
+- Ensure server APIs independently authorize each request; client-side hiding is not security.
+- Audit the root page's agent/skill fetches and all child tabs for data/API authorization.
+- Do not assume that protecting the page protects its API routes.
+
+This is a P0 release gate. The current inventory does not prove that all API routes are vulnerable; it proves that the UI entry itself does not yet visibly enforce the intended auth boundary.
+
+## 7. Implementation sequence
+
+| ID | Priority | Task | Exit criteria |
+|---|---|---|---|
+| AUTH-01 | P0 | Complete canonical identity CI and resolve repository-wide TypeScript blockers | Focused tests and TypeScript checks pass |
+| AUTH-02 | P0 | Add server-enforced protected application boundary | Anonymous browser cannot render operational workspace; APIs remain independently guarded |
+| AUTH-03 | P0 | Implement sign-in, sign-out, email verification, and recovery UI | ZOON Auth session lifecycle works end-to-end |
+| AUTH-04 | P0 | Implement idempotent canonical identity provisioning | Auth subject maps to exactly one active canonical identity |
+| AUTH-05 | P0 | Implement context resolver and selection | No implicit or client-spoofed organization/project/tenant context |
+| AUTH-06 | P1 | Freelancer self-onboarding | Freelancer workspace is created under approved policy |
+| AUTH-07 | P1 | Developer Enterprise organization onboarding and invitations | Owner verification, membership, role assignment and audit are enforced |
+| AUTH-08 | P1 | Customer organization and employee onboarding | Integrator/customer grants and tenant boundaries are explicit |
+| AUTH-09 | P1 | Invitation acceptance lifecycle | Token digest, expiry, revocation, email binding, atomic acceptance and audit |
+| AUTH-10 | P2 | Optional SSO/MFA/passkeys and enterprise identity federation | Added without changing canonical ZOON identity model |
+
+## 8. Preserve / Adapt / Rebuild
+
+- **PRESERVE:** ZOON-specific Supabase Auth verification in `get-current-user.ts`; canonical identity tables; invitation digest design; separate platform/organization/project/tenant scopes.
+- **ADAPT:** Root workspace and product navigation to load only after authenticated context resolution; existing login-related UI, if later found outside the current tree inventory, must be assessed before replacement.
+- **REBUILD:** Missing sign-in/sign-up/recovery/invitation/onboarding route surfaces and the server-enforced application entry boundary.
+- **RETIRE:** Any future or legacy assumption that a browser-selected role, legacy Remony cookie, or generic admin record can establish ZOON platform authority.
+
+## 9. Safety and rollout constraints
+
+- No migration is authorized by this plan.
+- Do not apply prepared migration 006 without explicit approval.
+- Do not modify Remony, `main`, or production.
+- Do not create a new Auth user for the existing first Platform Owner.
+- Do not expose service-role credentials or a database DSN to the browser.
+- Do not implement open self-service creation of Developer Enterprise or Customer organizations before ownership/verification and abuse controls are specified.
+- Test sign-in, signup, invitation acceptance, account suspension, revoked membership, multiple organizations, context switching, and direct API access independently.
+
+## 10. Current CI observation
+
+At the time of this document, GitHub Actions run `47846983225` passed all 26 identity tests (4 suites) but failed repository TypeScript checking at `src/app/api/admin/database/connections/route.ts:170` due to a malformed slash-matching regular expression. A minimal syntax correction was committed separately; a new CI run must confirm the fix. This CI observation is not a claim that the application has passed a full build or end-to-end authentication test.
