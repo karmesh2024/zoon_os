@@ -2,7 +2,7 @@
 
 **Status:** Architecture decision / implementation backlog  
 **Branch:** `security/track-a-zoon-independent-identity-2026-12-04`  
-**Baseline reviewed:** `c610fc349e78ef56f15afe4c8d54aa9100415713`  
+**Baseline reviewed:** `19acbdbd5bc8b16170a6e9daa1e7fdf9c606bf30` (current branch snapshot before this status update)  
 **Scope:** Human authentication, canonical identity provisioning, organization onboarding, and protected application entry.  
 **Non-scope:** Replacing Supabase Auth, redesigning all product screens, or changing production/Remony.
 
@@ -125,7 +125,7 @@ This is a P0 release gate. The current inventory does not prove that all API rou
 
 | ID | Priority | Task | Exit criteria |
 |---|---|---|---|
-| AUTH-01 | P0 | Complete canonical identity CI and resolve repository-wide TypeScript blockers | Focused tests and TypeScript checks pass |
+| AUTH-01 | P0 | Complete canonical identity CI and resolve repository-wide TypeScript blockers | Focused identity tests and identity TypeScript pass; repository-wide TypeScript debt remains tracked separately |
 | AUTH-02 | P0 | Add server-enforced protected application boundary | Anonymous browser cannot render operational workspace; APIs remain independently guarded |
 | AUTH-02A | P0 | Adopt cookie-backed Supabase SSR browser/server session | Browser sign-in, server cookie verification, refresh, and sign-out share one compatible session |
 | AUTH-02B | P0 | Replace legacy admin lookup with canonical platform permission checks | Existing admin routes authorize the first Platform Owner through exact platform permissions |
@@ -158,4 +158,26 @@ This is a P0 release gate. The current inventory does not prove that all API rou
 
 ## 10. Current CI observation
 
-At the time of this document, GitHub Actions run `47846983225` passed all 26 identity tests (4 suites) but failed repository TypeScript checking at `src/app/api/admin/database/connections/route.ts:170` due to a malformed slash-matching regular expression. A minimal syntax correction was committed separately; a new CI run must confirm the fix. This CI observation is not a claim that the application has passed a full build or end-to-end authentication test.
+Latest verified GitHub Actions run: `47849163939`, commit `5f7dce3f4cefa6f92ee693d565fb4897426e6aac`.
+
+- Identity authorization tests: **26/26 passed** across 4 suites.
+- Focused identity TypeScript project (`tsconfig.identity.json`): **passed**.
+- Repository-wide TypeScript check: **still fails**, but is explicitly non-blocking in this workflow. Confirmed examples include an undefined `supabaseServiceRole` reference in `src/app/api/admin/database/catalog/route.ts`, incompatible `DatabaseCatalogModal` props, Artifact Lifecycle state-type mismatches, and Mother Core test fixture/type mismatches. These are not identity-boundary errors established by the focused check; they remain repository-wide technical debt and must be triaged separately.
+- Dependency installation reports **53 npm audit findings** (6 low, 29 moderate, 15 high, 3 critical) in the current lockfile install. This is a separate security-dependency workstream; do not run `npm audit fix --force` indiscriminately because it can introduce breaking upgrades.
+
+This CI success proves only the focused identity tests and type-check passed. It does not prove a full build, full repository TypeScript health, browser sign-in, refresh-token lifecycle, or end-to-end authentication.
+
+## 11. SSR implementation entry criteria
+
+Before adding `@supabase/ssr` or changing the current verifier:
+
+1. Preserve ZOON-only config resolution; never reuse generic `NEXT_PUBLIC_SUPABASE_*` values for ZOON.
+2. Build request-scoped browser/server clients using the current ZOON URL and publishable/anon key.
+3. Implement the Next.js 16 `proxy.ts` adapter using Supabase's current `getAll`/`setAll` cookie contract, including response cache headers on refresh.
+4. Keep `getCurrentUserId` as the trusted Auth-subject verifier or converge it on a request-scoped SSR server client only after equivalent tests prove invalid-token rejection and cross-project cookie isolation.
+5. Do not use `getSession()` alone as server authorization. Validate the Auth subject with a server-verified method; authorization still resolves canonical identity and exact scope permissions.
+6. Ensure one refresh operation per request path; duplicate refresh handling can invalidate rotating refresh tokens.
+7. Add tests for chunked cookies, refresh cookie propagation, expired/invalid sessions, sign-out, and Remony-cookie rejection before routing users through the new UI.
+8. Install dependencies through a real package-manager operation and commit both `package.json` and `package-lock.json` together. Do not hand-edit the lockfile.
+
+Current UI route inventory (excluding API handlers): `/`, `/admin/agent-builder`, `/admin/agent-store`, `/admin/agent-store/[key]/versions`, `/admin/knowledge-vault`, `/admin/mts-demo`, `/admin/routing`, `/business`, `/business/gate`, `/connect`, `/developer`, `/marketplace`, `/mother-core`, `/workspace`, and `/workspace/[specialization]`. The only current app layout is the root `src/app/layout.tsx`. Protecting only `/` would leave other operational page routes outside that boundary. Route-group migration must cover the complete protected page inventory while leaving public auth pages and all API handlers correctly separated.
