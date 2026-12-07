@@ -3,7 +3,7 @@
 > **Status:** In progress — independent ZOON database and first Platform Owner bootstrap are applied and verified; least-privilege runtime identity access and application authorization remain open.  
 > **Branch:** `security/track-a-zoon-independent-identity-2026-12-04`  
 > **Repository:** `karmesh2024/zoon_os`  
-> **Latest recorded branch update:** `51185f9a9421336252c590c55f3755eb320a08bb`  
+> **Latest recorded branch update:** `f20cde306ef6b1196af4c76e0ac7f78d347dceb6`  
 > **Source baseline audited:** `d95a11d64c46a1230685bca8d58f84f5ab1cb81e`  
 > **Updated:** 2026-12-07
 
@@ -24,6 +24,8 @@ The branch is an isolated engineering workstream. It is not a production deploym
 - Secure organization invitation storage contract using HMAC digests.
 - One-time out-of-band first Platform Owner bootstrap.
 - Runtime identity data-access boundary and least-privilege role design.
+- Prepared reader-role migration 006 (not applied).
+- Server-only canonical identity repository and request-bound principal resolver, with focused Jest tests (not yet executed).
 - Branch and implementation progress documentation.
 
 ### Excluded
@@ -99,7 +101,7 @@ The approved technical direction is a dedicated server-only PostgreSQL connectio
 
 The application will use a dedicated server-side `ZOON_IDENTITY_DATABASE_URL`. Its password must be provisioned directly into the deployment secret manager and must never be committed or returned in chat. The generic `ZOON_SUPABASE_DATABASE_URL`, `DATABASE_URL`, `service_role`, and customer Postgres adapter are not the identity repository connection.
 
-**Current status:** reader-role migration `20261207142700_006_identity_runtime_reader_role.sql` is prepared in Git but has NOT been applied; dedicated login credential not provisioned; runtime repository not implemented. The migration grants only the corrected column allowlist and creates role-targeted SELECT policies on six tables. This shared backend role is not per-user row isolation; fixed subject-bound repository queries remain mandatory.
+**Current status:** reader-role migration `20261207142700_006_identity_runtime_reader_role.sql` is prepared in Git but has NOT been applied; dedicated login credential not provisioned. A server-only `ZoonIdentityRepository` and request-bound principal resolver are committed with focused tests, but Jest/typecheck/lint/build have NOT been run. The migration grants only the corrected column allowlist and creates role-targeted SELECT policies on six tables. This shared backend role is not per-user row isolation; fixed subject-bound repository queries remain mandatory.
 
 ## 8. Security guardrails
 
@@ -134,7 +136,7 @@ The application will use a dedicated server-side `ZOON_IDENTITY_DATABASE_URL`. I
 - First Platform Owner canonical identity and active assignment were verified.
 - Bootstrap function EXECUTE privilege: `postgres=true`; `service_role=false`; `authenticated=false`; `anon=false`.
 - Live `service_role` privilege and `BYPASSRLS` audit completed.
-- No application Jest, TypeScript, lint, build, or end-to-end test is claimed for this latest documentation-only update.
+- Focused Jest suites were added, but no application Jest, TypeScript, lint, build, or end-to-end test is claimed as passing.
 - Prepared migration 006 in Git; it has not been applied to the database. No live database privileges were changed.
 - Added a server-only `ZoonIdentityRepository`, request-bound principal resolver, focused Jest tests, and `test:identity` package script. These changes are committed but tests/typecheck/lint/build have not been executed.
 
