@@ -26,6 +26,25 @@ At the reviewed branch baseline:
 
 This is a repository tree/code inventory, not a live browser test. Existing screens and API routes still require a separate route-by-route authorization audit.
 
+
+## 2A. Additional security-entry audit (read-only)
+
+The follow-up repository audit found:
+
+- No root or `src/` Next.js middleware file was present in the reviewed tree.
+- There are 56 API route handlers under `src/app/api`; this is a route inventory count, not a claim that all 56 are unprotected.
+- `src/app/page.tsx` is a client component and fetches agent/skill APIs on mount. It has no server-side page guard of its own.
+- `/api/zoon/agents` and `/api/zoon/skills` call `resolveTrustedActorScope`, which verifies ZOON Auth but still resolves admin status from the legacy `admins` table and project membership from legacy `dev_projects`. This is transitional authorization, not the final canonical identity/membership model.
+- `/api/admin/database/*` routes sampled use `authorizeDatabaseAdmin`, which also relies on the legacy `admins` table. The first canonical Platform Owner assignment therefore does not automatically grant access to those routes.
+- `/api/webhook`, `/api/zoon/[...slug]`, and `/api/business-domains` currently return unavailable responses pending their explicit authorization boundaries. Preserve these fail-closed shutdowns until replacement contracts are ready.
+- `package.json` includes `@supabase/supabase-js` but does not include `@supabase/ssr`. The current server verifier reads the ZOON Auth cookie namespace; a browser login implementation must use a compatible cookie-backed session strategy. A default browser client using localStorage alone will not satisfy this server cookie reader.
+
+### Consequence
+
+Do not implement the login page using a default localStorage-only Supabase client and assume server authentication will work. Preferred direction is to add the supported Supabase SSR package and use its browser/server cookie adapters, then align the existing verifier with the exact cookie format and refresh lifecycle. The package lock must be updated through a real package-manager install; do not hand-edit the lockfile.
+
+Also, migrate legacy admin and project-membership authorization call sites to canonical `identity` permissions/memberships incrementally. Do not perform a broad replacement before each route's required scope is mapped and tested.
+
 ## 3. Required public and protected routes
 
 ### Public identity routes
@@ -97,6 +116,9 @@ This is a P0 release gate. The current inventory does not prove that all API rou
 |---|---|---|---|
 | AUTH-01 | P0 | Complete canonical identity CI and resolve repository-wide TypeScript blockers | Focused tests and TypeScript checks pass |
 | AUTH-02 | P0 | Add server-enforced protected application boundary | Anonymous browser cannot render operational workspace; APIs remain independently guarded |
+| AUTH-02A | P0 | Adopt cookie-backed Supabase SSR browser/server session | Browser sign-in, server cookie verification, refresh, and sign-out share one compatible session |
+| AUTH-02B | P0 | Replace legacy admin lookup with canonical platform permission checks | Existing admin routes authorize the first Platform Owner through exact platform permissions |
+| AUTH-02C | P0 | Map and migrate legacy project membership guards per API | Project APIs use canonical organization/project memberships, not legacy `dev_projects` assumptions |
 | AUTH-03 | P0 | Implement sign-in, sign-out, email verification, and recovery UI | ZOON Auth session lifecycle works end-to-end |
 | AUTH-04 | P0 | Implement idempotent canonical identity provisioning | Auth subject maps to exactly one active canonical identity |
 | AUTH-05 | P0 | Implement context resolver and selection | No implicit or client-spoofed organization/project/tenant context |
