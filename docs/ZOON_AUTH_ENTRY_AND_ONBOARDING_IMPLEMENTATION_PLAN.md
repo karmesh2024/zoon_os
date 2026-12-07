@@ -77,6 +77,18 @@ A scan of the 15 current page entry files found no direct use of the canonical i
 
 Implementation decision: use a Next.js route group for protected page entries so URL paths remain unchanged, but do not move API handlers into the group. Keep public authentication pages outside it. The Marketplace route remains a special case: its browse surface must be reviewed before classifying the whole page as public or protected. The route-group move must not be attempted until the SSR session adapter and sign-in redirect destination both exist; otherwise it can lock out the operator without a working sign-in path.
 
+## 2C. API authorization census — first pass
+
+A first-pass scan covered all 57 current `src/app/api/**/route.ts` handler files.
+
+- No API route was found calling the new canonical `requirePlatformPermission` or `resolveCurrentPlatformPrincipal` helpers yet. The new identity boundary exists and is tested, but it has not been wired into operational routes.
+- Several existing admin/database and ZOON resource routes still use `authorizeDatabaseAdmin` or `resolveTrustedActorScope`. These are transitional legacy guards and must be mapped to exact platform, organization, project, tenant, and action scopes before migration.
+- A number of endpoints are deliberately fail-closed with HTTP 503 while their authority boundaries are rebuilt. Confirmed examples include the legacy webhook, catch-all proxy, Business Domains API, Phase 2 onboarding/process/semantic-memory APIs, knowledge-vault APIs, trace/routing test APIs, legacy function execution, pipeline execution, chat execution, and HITL approval.
+- **Critical exception found and contained:** `/api/admin/mts-demo` was still active. It accepted caller-provided query/session/role values, constructed a fabricated tenant and actor context, wrote semantic-memory records, and executed a plan using a generic environment DSN. It had no verified ZOON human identity, canonical tenant ownership, or customer connector grant. The handler has now been replaced with a 503 fail-closed response and a regression test has been added to the focused security test suite.
+- The MTS demo screen itself remains present for now; its API is unavailable. Rebuild it later as a controlled demo fixture or a properly authorized read-only customer connector flow. Do not reconnect the generic DSN.
+
+This is a first-pass census, not a claim that every route has completed a full method-by-method authorization review. Each remaining route must be tested for direct API access, caller-supplied actor/context spoofing, object-level scope, and action permission.
+
 ## 3. Required public and protected routes
 
 ### Public identity routes
