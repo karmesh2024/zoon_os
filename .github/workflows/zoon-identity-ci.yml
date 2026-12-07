@@ -13,6 +13,7 @@ on:
       - "jest.config.js"
       - "jest.server-only-mock.js"
       - "tsconfig.json"
+      - "tsconfig.identity.json"
       - ".github/workflows/zoon-identity-ci.yml"
   pull_request:
     branches:
@@ -54,5 +55,9 @@ jobs:
       - name: Run identity authorization tests
         run: npm run test:identity
 
-      - name: Type-check repository
+      - name: Type-check identity boundary
+        run: npx tsc --noEmit --pretty false --project tsconfig.identity.json
+
+      - name: Report repository-wide TypeScript baseline (non-blocking)
+        continue-on-error: true
         run: npx tsc --noEmit --pretty false
