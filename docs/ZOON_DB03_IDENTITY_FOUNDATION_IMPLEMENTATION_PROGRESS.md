@@ -434,3 +434,24 @@ Reviewed these existing routes:
 Do not mass-replace `authorizeDatabaseAdmin` or `getCurrentAdminId` with a platform permission check. Platform authority, developer-company authority, and project/tenant access are separate scopes. The first migrated route should be a narrow platform-only endpoint whose data and side effects are demonstrably platform-scoped. Cache invalidation is the leading candidate, but it remains disabled until its implementation contract is confirmed and adversarial route tests are added.
 
 This review prevents accidentally giving the Platform Owner blanket authority over customer database connections, project data, or tenant traces.
+
+
+## DB-03A.8 — Exact platform permission guard added
+
+**Files added:**
+- `src/lib/auth/require-platform-permission.ts`
+- `src/lib/auth/require-platform-permission.test.ts`
+
+The guard:
+- Requires one syntactically valid exact `platform.*` permission key.
+- Uses `resolveCurrentPlatformPrincipal`; it does not accept client-supplied user IDs, role names, admin IDs, or organization/project headers as authority.
+- Returns 401 when no verified canonical principal exists.
+- Returns 403 when the exact permission is absent or is not in PLATFORM scope.
+- Returns 503 when the canonical identity database/configuration is unavailable; it never falls back to legacy admin authority.
+- Logs only the error class name and permission key, not raw database error messages or connection details.
+
+The focused `test:identity` command now includes the guard suite. Tests have been authored but have NOT been executed. No existing API route has been changed to use this guard yet.
+
+### Route migration rule
+
+A route may use this guard only when its operation is genuinely platform-scoped. Organization, developer-company, project, tenant, customer-data, connector, and digital-employee actions must use their own scoped authorization predicates; a platform permission is not a substitute for those scopes.
