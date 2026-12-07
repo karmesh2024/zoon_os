@@ -455,3 +455,16 @@ The focused `test:identity` command now includes the guard suite. Tests have bee
 ### Route migration rule
 
 A route may use this guard only when its operation is genuinely platform-scoped. Organization, developer-company, project, tenant, customer-data, connector, and digital-employee actions must use their own scoped authorization predicates; a platform permission is not a substitute for those scopes.
+
+
+## DB-03A.9 — Authentication versus canonical identity distinction
+
+A final semantic review found that the first resolver/guard draft treated both an unauthenticated request and an authenticated Auth subject without a canonical identity mapping as `401 AUTH_REQUIRED`. These are different conditions.
+
+Correction:
+- No verified ZOON Auth subject: resolver returns `null`; guard returns `401 AUTH_REQUIRED`.
+- Verified Auth subject but no canonical `identity.auth_identities` / active `identity.users` mapping: resolver raises `ZOON_CANONICAL_IDENTITY_NOT_FOUND`; guard returns `403 CANONICAL_IDENTITY_REQUIRED`.
+- Canonical identity exists but lacks the exact requested platform permission: guard returns `403 PLATFORM_PERMISSION_REQUIRED`.
+- Identity database/configuration failure or ambiguous mapping: guard returns `503 PLATFORM_AUTHORITY_UNAVAILABLE` (fail closed).
+
+Focused tests were added for the distinction. They remain unexecuted. No API routes were changed.
