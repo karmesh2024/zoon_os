@@ -259,3 +259,29 @@ The Supabase changelog review found no new Dec 2026 breaking change specific to 
 | AUTH-02A-3 | P0 | Add ZOON-only browser/server SSR client and Next.js 16 Proxy refresh adapter | Not started |
 | AUTH-02A-4 | P0 | Prove cookie chunking, refresh propagation, cache headers, invalid/expired token and Remony-cookie isolation | Not started |
 | AUTH-02A-5 | P0 | Integrate sign-in/sign-out flows only after the shared cookie contract is verified | Not started |
+
+
+## 13. Legacy ZOON account migration disposition (user-confirmed, 2026-12-07)
+
+The product owner confirmed that **there are no ZOON users registered in the legacy system**. This is a product-context fact supplied by the owner; it is not a claim derived from a live Auth-user census.
+
+Consequences:
+
+- No legacy ZOON Auth accounts need to be migrated.
+- No legacy ZOON user sessions or refresh-token state need to be migrated.
+- New human registration and sign-in must be established directly against the independent `zoon-os` Supabase Auth project.
+- Remony Auth users, cookies, identities, and credentials must never be imported or treated as ZOON identities.
+- The first ZOON Platform Owner already bootstrapped in the new project remains the canonical initial platform identity; do not recreate or re-bootstrap that account.
+
+This does **not** prove that the legacy generic Supabase helper files are unused. Their code-call-site inventory remains a cleanup/isolation task so that legacy screens cannot accidentally inherit the new ZOON project configuration. However, that inventory is no longer a prerequisite for creating the clean ZOON Auth session path.
+
+### Revised AUTH-02A execution order
+
+1. **AUTH-02A-0 — No legacy account migration:** closed by product decision; no account/session migration work is planned.
+2. **AUTH-02A-1 — Legacy helper consumer census:** remains open, but is non-blocking for the isolated ZOON Auth implementation. Classify consumers as ZOON, legacy, or ambiguous; do not silently repoint them.
+3. **AUTH-02A-2 — Install a reviewed, pinned `@supabase/ssr` version:** perform through a real package-manager environment and commit the manifest and lockfile together. Current remote GitHub-only work cannot execute npm install.
+4. **AUTH-02A-3 — Build ZOON-only browser/server SSR adapters and Next.js 16 `proxy.ts`:** use only `NEXT_PUBLIC_ZOON_SUPABASE_URL` and `NEXT_PUBLIC_ZOON_SUPABASE_ANON_KEY`; keep the API verifier authoritative until equivalence tests pass.
+5. **AUTH-02A-4 — Test cookie chunking, refresh propagation, cache headers, expiry, invalid sessions, sign-out, and explicit Remony-cookie rejection.**
+6. **AUTH-02A-5 — Connect the new sign-in/sign-up/recovery UI only after the cookie contract and protected server boundary are proven.**
+
+No Auth account was created, no migration was run, and no application code or dependency manifest was changed as part of this decision update.
