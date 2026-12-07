@@ -371,3 +371,129 @@ Migration 006 is currently a prepared SQL file, not an applied database migratio
 - The canonical principal resolver must require an ACTIVE platform staff row before returning any platform principal.
 - Until that resolver change and its negative tests are deployed, the presence of a platform role assignment must not be treated as proof that the portal is safe to expose.
 - The live database still has only migrations 001–005; this sequencing correction is design documentation only.
+
+## 16. Privileged role grant policy — dual control and first succession
+
+### 16.1 Correct interpretation of the existing seed
+
+The exact applied seed in migration 004 contains 11 existing permissions. It currently grants:
+- `platform.roles.manage` to PLATFORM_OWNER and PLATFORM_SECURITY_ADMIN.
+- `platform.users.manage` to PLATFORM_OWNER and PLATFORM_ADMIN.
+- PLATFORM_ADMIN also has organization, settings, billing-read, support-read and audit-read permissions.
+- PLATFORM_SECURITY_ADMIN has security management, role management, audit-read, and limited registry-read permissions.
+
+The granular permissions proposed in section 14.5 do **not** exist in the applied seed yet. They are a target permission design, not current live grants. In particular, do not assume that `platform.users.manage` is equivalent to the future `platform.staff.invite` or `platform.staff.lifecycle.manage`; do not wire the new platform-staff endpoints to the legacy broad permission.
+
+Before enabling the new endpoints, add granular permissions and explicit role mappings in a reviewed migration, then migrate each relevant API call site. Keep the old permission only for identified legacy consumers until they are individually retired.
+
+### 16.2 Role-risk tiers
+
+Use this initial policy:
+
+| Action / target role | Initiator | Approval | Effective rule |
+|---|---|---|---|
+| Invite a human platform staff member, without assigning a role | PLATFORM_OWNER; later delegated staff-invite permission | No second approval for ordinary staff admission | Invitation is not authority; candidate receives no role from acceptance |
+| Grant PLATFORM_SUPPORT_READONLY | PLATFORM_OWNER or explicitly delegated role-grant authority | One authorized actor, with reason and audit | No customer data access; support case/JIT grant remains separate |
+| Grant PLATFORM_AUDITOR | PLATFORM_OWNER or PLATFORM_SECURITY_ADMIN | One authorized actor initially; record purpose and scope | Read-only governance evidence only |
+| Grant PLATFORM_ADMIN | Authorized initiator | One distinct authorized approver | Two-person approval required |
+| Grant PLATFORM_SECURITY_ADMIN | Authorized initiator | One distinct authorized approver | Two-person approval required |
+| Grant PLATFORM_OWNER | Existing PLATFORM_OWNER nominates | Two-person approval plus succession ceremony | Candidate accepts; never self-grant |
+| Change role catalog / permission mappings | PLATFORM_SECURITY_ADMIN proposes | PLATFORM_OWNER approves, with change review | No direct production mutation from the UI |
+| Suspend staff / immediately revoke sessions | PLATFORM_OWNER or PLATFORM_SECURITY_ADMIN under emergency policy | No prior approval | Immediate protective action; mandatory reason, alert and retrospective review |
+| Permanently revoke a privileged role / end staff | Authorized lifecycle actor | Two-person approval where this would remove an owner or the last security approver; otherwise one authorized actor | Never leave the platform without a recoverable accountable owner |
+
+The role table above is a policy overlay; the exact API permission checks must be implemented before any of these actions are enabled.
+
+### 16.3 The single-owner bootstrap gap
+
+At present the live ZOON project has one bootstrapped PLATFORM_OWNER. A normal two-person rule cannot be satisfied by asking that same person to approve their own request, nor by creating a fake second approver.
+
+Therefore:
+1. The existing owner may invite ordinary staff and grant only the low-risk roles explicitly allowed above.
+2. The existing owner may nominate a first PLATFORM_SECURITY_ADMIN, but the grant must remain pending until an independent, pre-registered out-of-band approver/witness validates the appointment.
+3. That out-of-band approver must be a distinct natural person, identity-verified outside the application, and must not be the candidate or the requesting owner. The evidence must be recorded in a signed, immutable governance record with the request ID, candidate identity, role, reason, approver identity, timestamp, and expiry.
+4. The ceremony is one-time and only for establishing the second independent approver. It is not a general one-person bypass and cannot be reused for routine role grants.
+5. Once the second approver is active, all PLATFORM_ADMIN, PLATFORM_SECURITY_ADMIN, and PLATFORM_OWNER grants follow normal two-person approval.
+
+If no independent out-of-band approver can be established, do not issue a privileged second role. Keep the platform in a single-owner controlled-build state and use the pre-defined recovery process; do not weaken the rule merely to make the UI appear complete.
+
+### 16.4 Approval request record and transaction invariants
+
+Implement a dedicated durable approval record in the governance domain before enabling high-risk role assignment. Do not rely on an `approved_by` column added to `platform_role_assignments` as the whole control.
+
+Each proposal must capture:
+- Immutable proposal ID and idempotency key.
+- Exact target canonical user ID and target role key.
+- Action type (grant, revoke, role-catalog change, owner succession).
+- Initiating actor, reason, creation time, expiry, and request context reference.
+- Approval actor, approval time, approval assurance (MFA/step-up), and decision.
+- Status: PENDING, APPROVED, REJECTED, EXPIRED, EXECUTED, CANCELLED.
+- Resulting assignment ID and execution audit reference, where applicable.
+
+Enforce these invariants transactionally:
+- Initiator and approver are distinct canonical human identities.
+- Neither initiator nor approver may be the target of their own privileged grant.
+- Both actors must have active platform staff records and the exact permissions required for their respective action.
+- Both actors must satisfy the required MFA/step-up assurance at the time of their action.
+- Approval is bound to the exact target, role, reason, and proposal version; any material change invalidates prior approval.
+- Approval must occur before expiry and only once.
+- The execution transaction locks the proposal, rechecks staff status, role policy, current owner count, and existing assignments, then inserts/revokes the assignment and appends the audit event atomically.
+- A repeated execution request returns the same result and cannot create duplicate active assignments.
+- Application clients cannot submit `approved=true`, an approver ID, or a role ID as trusted evidence.
+
+The approval workflow must be a narrow server-side service, not a generic arbitrary approval engine. Use append-only events; corrections are compensating events.
+
+### 16.5 Owner succession and deadlock prevention
+
+- Never revoke, suspend, or end the last active PLATFORM_OWNER through an ordinary staff lifecycle endpoint.
+- Owner succession is a proposal, not a direct role edit. The nominated successor must already be an ACTIVE staff member, accept the succession, pass MFA/step-up, and receive the owner grant only after independent approval.
+- The outgoing owner remains active until the successor's grant is committed and verified. Only then can a separate, audited action retire the outgoing owner's owner assignment.
+- Maintain at least two independent recovery approvers once the platform reaches the operational stage. Do not count two accounts controlled by the same human as two approvers.
+- If the sole owner is unavailable, use the documented out-of-band recovery custodians and identity verification process. Do not implement an unauthenticated database flag, support-ticket shortcut, email-only reset, or an application endpoint that can mint a new owner.
+- Recovery custodians should be established before production and their sealed recovery procedure tested. The details and secrets must be held outside the application database and repository.
+
+### 16.6 Break-glass access
+
+Break-glass is for restoring security/availability during a verified emergency, not routine administration.
+
+- It must not create a permanent PLATFORM_OWNER assignment or silently bypass the normal role workflow.
+- Require an independently verified recovery authority, strong step-up authentication, a declared incident/ticket, explicit purpose, and minimum necessary scope.
+- Grant a short-lived emergency capability with a hard expiry and automatic revocation; do not create an unbounded session.
+- Notify the owner and independent recovery contacts immediately through channels outside the affected application.
+- Record request, identity proof, scope, actions, expiry, revocation, and evidence in an append-only audit stream protected from the emergency operator's mutation.
+- Require post-incident review by an independent reviewer within a defined operational window; repeated or unexplained use triggers security escalation.
+- If the application or database is compromised, the recovery procedure must use an independent control plane / provider-level recovery path, not the compromised ZOON application itself.
+
+### 16.7 Suspension versus permanent removal
+
+A single authorized security actor may suspend a staff account or revoke active sessions immediately to contain a credible threat. This is intentionally easier than granting authority. The action must:
+- Fail closed immediately for subsequent platform requests.
+- Preserve assignments and history for investigation; do not delete evidence.
+- Record a reason and incident reference, alert independent reviewers, and require retrospective review.
+- Require fresh approval before restoring a privileged role or reactivating access.
+
+Ending employment or permanently revoking the last owner/security approver follows succession and dual-control rules. Availability must not override containment, and containment must not erase the recovery path.
+
+## 17. Updated task order and implementation gates
+
+| ID | Priority | Updated gate |
+|---|---|---|
+| PADMIN-01 | P0 | Finalize staff/invitation/audit DDL and exact bootstrap-owner backfill; no apply yet |
+| PADMIN-05A | P0 | Approve role-risk matrix and first independent approver ceremony before privileged grant API |
+| PADMIN-05B | P0 | Design proposal/approval state machine, atomic execution, expiry, idempotency and append-only audit |
+| PADMIN-03 | P0 | Implement ACTIVE-staff-aware principal resolver and negative tests before platform routes |
+| PADMIN-04 | P0 | Verify Supabase Auth MFA assurance semantics and enforce step-up server-side |
+| PADMIN-02 | P0 | Implement platform invitation acceptance with no implicit role assignment |
+| PADMIN-06 | P0 | Implement staff lifecycle and role-grant APIs with the role-risk policy |
+| PADMIN-08 | P0 | Implement immediate suspension/session revocation and controlled reinstatement/termination |
+| PADMIN-07 | P0 | Expose platform sign-in and Mother Core only after all relevant server/API gates pass |
+| PADMIN-09 | P1 | Implement append-only governance audit and independent alert delivery |
+| PADMIN-10 | P1 | Implement customer support JIT access as a separate authorization system |
+
+**Implementation gate:** do not create migration 007 or apply any DDL until the role policy, out-of-band first-approver ceremony, approval-record schema, audit model, and test fixtures have been reviewed together. The current one-owner state is an explicit design constraint, not a reason to bypass dual control.
+
+## 18. Evidence and implementation status after this review
+
+- Re-read the exact branch version of migration 004: the five roles and 11 permissions are seeded as described above; the proposed granular staff permissions are not yet in that seed.
+- Re-read migration 003: `platform_role_assignments` currently stores assigned_by, assigned_at, expires_at, revoked_at, and reason; it has no approval proposal reference or dual-approval invariant.
+- This update is architecture documentation only. No migration, SQL, Auth setting, application code, or production configuration was changed.
