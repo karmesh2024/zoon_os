@@ -6,6 +6,13 @@ on:
       - security/track-a-zoon-independent-identity-2026-12-04
     paths:
       - "src/lib/auth/**"
+      - "src/lib/supabase/**"
+      - "src/proxy.ts"
+      - "proxy.ts"
+      - "src/app/auth/**"
+      - "src/app/(protected)/**"
+      - "src/app/layout.tsx"
+      - "src/app/page.tsx"
       - "src/app/api/admin/database/connections/route.ts"
       - "src/lib/logger-safe*"
       - "package.json"
@@ -20,6 +27,13 @@ on:
       - main
     paths:
       - "src/lib/auth/**"
+      - "src/lib/supabase/**"
+      - "src/proxy.ts"
+      - "proxy.ts"
+      - "src/app/auth/**"
+      - "src/app/(protected)/**"
+      - "src/app/layout.tsx"
+      - "src/app/page.tsx"
       - "src/lib/logger-safe*"
       - "package.json"
       - "package-lock.json"
