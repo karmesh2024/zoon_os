@@ -185,9 +185,9 @@ The server-rendered route boundary is a usability and exposure control, not the 
 
 | ID | Priority | Task | Status |
 |---|---|---|---|
-| PADMIN-01 | P0 | Add platform staff lifecycle schema and backfill the already-provisioned Platform Owner without rerunning bootstrap | Design required |
+| PADMIN-01 | P0 | Add platform staff lifecycle schema and backfill the already-provisioned Platform Owner without rerunning bootstrap | Design reviewed; DDL pending CLI rehearsal and approval |
 | PADMIN-02 | P0 | Add dedicated secure platform invitation schema and transactional acceptance workflow | Not started |
-| PADMIN-03 | P0 | Extend canonical platform principal resolver to require ACTIVE staff lifecycle status | Not started |
+| PADMIN-03 | P0 | Extend canonical platform principal resolver to require ACTIVE staff lifecycle status | Not started; must precede enabling platform runtime access |
 | PADMIN-04 | P0 | Define and enforce platform MFA assurance and step-up checks server-side | Not started |
 | PADMIN-05 | P0 | Define two-person approval/break-glass process for owner and security-admin grants | Not started |
 | PADMIN-06 | P0 | Implement separate platform staff invitation/admission and role-grant APIs | Not started |
@@ -361,3 +361,13 @@ This backfill is a record of the completed admission, not a second bootstrap.
 7. Implement transactional invitation acceptance, lifecycle APIs, MFA assurance, and approved role-grant workflow.
 8. Only then expose the platform administration portal.
 
+
+## 15. Sequencing correction after live schema inspection
+
+Migration 006 is currently a prepared SQL file, not an applied database migration. It grants the identity reader role access to six allowlisted identity tables and does not include a platform staff lifecycle table. Therefore:
+
+- Do not apply migration 006 independently and then enable platform authorization based only on Auth identity + role assignment.
+- Migration 007 (or an explicitly versioned follow-up grant migration) must extend the least-privilege reader allowlist only after the staff table exists.
+- The canonical principal resolver must require an ACTIVE platform staff row before returning any platform principal.
+- Until that resolver change and its negative tests are deployed, the presence of a platform role assignment must not be treated as proof that the portal is safe to expose.
+- The live database still has only migrations 001–005; this sequencing correction is design documentation only.
