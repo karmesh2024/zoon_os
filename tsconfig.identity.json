@@ -1,0 +1,19 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "noEmit": true,
+    "incremental": false
+  },
+  "include": [
+    "next-env.d.ts",
+    "src/lib/auth/get-current-user.ts",
+    "src/lib/auth/get-current-user.test.ts",
+    "src/lib/auth/zoon-identity-repository.ts",
+    "src/lib/auth/zoon-identity-repository.test.ts",
+    "src/lib/auth/resolve-current-platform-principal.ts",
+    "src/lib/auth/resolve-current-platform-principal.test.ts",
+    "src/lib/auth/require-platform-permission.ts",
+    "src/lib/auth/require-platform-permission.test.ts"
+  ],
+  "exclude": ["node_modules"]
+}
