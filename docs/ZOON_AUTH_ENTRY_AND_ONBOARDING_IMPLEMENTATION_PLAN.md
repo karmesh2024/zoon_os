@@ -39,6 +39,17 @@ The follow-up repository audit found:
 - `/api/webhook`, `/api/zoon/[...slug]`, and `/api/business-domains` currently return unavailable responses pending their explicit authorization boundaries. Preserve these fail-closed shutdowns until replacement contracts are ready.
 - `package.json` includes `@supabase/supabase-js` but does not include `@supabase/ssr`. The current server verifier reads the ZOON Auth cookie namespace; a browser login implementation must use a compatible cookie-backed session strategy. A default browser client using localStorage alone will not satisfy this server cookie reader.
 
+### Next.js 16 routing decision
+
+The repository is on Next.js 16.2.9. The current framework convention is `proxy.ts` (not a newly introduced `middleware.ts`). Proxy is Node.js-only in Next.js 16, but the official guidance explicitly says it is not a full session-management or authorization solution. Therefore:
+
+- Use Proxy only for cheap optimistic routing/redirect behavior where appropriate.
+- Do not treat cookie presence or Proxy execution as proof of identity, canonical user, membership, or permission.
+- The authoritative UI guard must run in a server-rendered protected route boundary.
+- Keep API authorization inside each route/service; Proxy does not replace it.
+- Before moving the current root workspace, inventory all page routes and classify public vs protected. A route-group refactor must preserve existing URLs and avoid moving API handlers into UI protection.
+- The final route architecture should isolate public auth routes from protected application routes, rather than relying on brittle pathname checks inside the root layout.
+
 ### Consequence
 
 Do not implement the login page using a default localStorage-only Supabase client and assume server authentication will work. Preferred direction is to add the supported Supabase SSR package and use its browser/server cookie adapters, then align the existing verifier with the exact cookie format and refresh lifecycle. The package lock must be updated through a real package-manager install; do not hand-edit the lockfile.
