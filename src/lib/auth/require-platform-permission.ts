@@ -58,7 +58,7 @@ export async function requirePlatformPermission(
     return { ok: true, principal };
   } catch (error) {
     apiLogger.error("[requirePlatformPermission] Canonical platform authority unavailable", {
-      error,
+      errorName: error instanceof Error ? error.name : "UNKNOWN",
       permissionKey,
     });
 
