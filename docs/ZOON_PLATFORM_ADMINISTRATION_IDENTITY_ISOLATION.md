@@ -55,7 +55,7 @@ Design a new internal table, tentatively named `identity.platform_staff_records`
 Minimum fields to design:
 - `user_id` primary key / FK to `identity.users`.
 - `status`: `ACTIVE`, `SUSPENDED`, `ENDED`. Pending admission belongs only in the separate invitation record; create the staff record after invitation acceptance and canonical identity binding.
-- `staff_category`: controlled values such as employee, contractor, or approved service operator; never a user-selected authority value.
+- `staff_category`: controlled values such as employee or contractor; workload/service identities are represented separately in `identity.service_principals`, never as human staff categories.
 - `admitted_by`, `admitted_at`, `suspended_by`, `suspended_at`, `ended_by`, `ended_at`.
 - `reason` and timestamps.
 - Constraints and audit references to prevent contradictory lifecycle timestamps.
