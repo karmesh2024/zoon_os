@@ -273,3 +273,25 @@ The first integration should be additive: introduce and test the new resolver wi
 | Least-privilege reader role package | Designed only; not applied |
 | Dedicated identity repository | Not implemented |
 | Runtime platform permission guard | Not implemented |
+
+
+## DB-03A.3 — Live schema-column correction before reader implementation
+
+**Audit date:** 2026-12-07  
+**Database target:** `jhnubdncxzvgiuoteawd`  
+**Method:** Read-only `information_schema.columns` query, cross-checked against migrations 001, 003 and 004.
+
+The live schema confirms that `identity.permission_catalog` has columns `id`, `permission_key`, `scope`, `description`, and `created_at`; **it has no `status` column**. Any previous proposed grant or query referencing `permission_catalog.status` is incorrect and must not be implemented.
+
+The six-table reader column allowlist is therefore corrected to:
+
+- `identity.auth_identities(auth_user_id, user_id)`
+- `identity.users(id, status)`
+- `identity.platform_role_assignments(user_id, role_id, expires_at, revoked_at)`
+- `identity.platform_roles(id, role_key)`
+- `identity.platform_role_permissions(role_id, permission_id, permission_scope)`
+- `identity.permission_catalog(id, permission_key, scope)`
+
+The permission resolver must treat the presence of a permission catalog row with `scope = 'PLATFORM'` as the catalog definition; it must not invent an active/status flag. If later governance requires disabling individual permission definitions, that should be a separately designed schema migration, not an assumption in this reader.
+
+This correction is recorded before any reader-role SQL is authored or applied. No database change was made.
