@@ -1,0 +1,114 @@
+jest.mock("server-only", () => ({}));
+
+const mockResolveCurrentPlatformPrincipal = jest.fn();
+const mockLoggerError = jest.fn();
+
+jest.mock("@/lib/auth/resolve-current-platform-principal", () => ({
+  resolveCurrentPlatformPrincipal: (...args: unknown[]) =>
+    mockResolveCurrentPlatformPrincipal(...args),
+}));
+
+jest.mock("@/lib/logger-safe", () => ({
+  apiLogger: {
+    error: (...args: unknown[]) => mockLoggerError(...args),
+    warn: jest.fn(),
+    info: jest.fn(),
+  },
+}));
+
+import { NextRequest } from "next/server";
+import { requirePlatformPermission } from "@/lib/auth/require-platform-permission";
+
+describe("requirePlatformPermission", () => {
+  const request = new NextRequest("http://localhost:3000/api/platform/test");
+
+  beforeEach(() => {
+    jest.clearAllMocks();
+  });
+
+  it("returns 401 when there is no verified canonical principal", async () => {
+    mockResolveCurrentPlatformPrincipal.mockResolvedValue(null);
+
+    await expect(
+      requirePlatformPermission(request, "platform.users.read")
+    ).resolves.toEqual({
+      ok: false,
+      status: 401,
+      code: "AUTH_REQUIRED",
+    });
+  });
+
+  it("allows only the exact requested PLATFORM permission", async () => {
+    const principal = {
+      userId: "da8c38a6-cd00-4c50-bb9f-7036351ab0f0",
+      platformRoles: ["PLATFORM_OWNER"],
+      permissions: [
+        { key: "platform.users.read", scope: "PLATFORM" as const },
+        { key: "platform.settings.manage", scope: "PLATFORM" as const },
+      ],
+    };
+    mockResolveCurrentPlatformPrincipal.mockResolvedValue(principal);
+
+    await expect(
+      requirePlatformPermission(request, "platform.settings.manage")
+    ).resolves.toEqual({ ok: true, principal });
+  });
+
+  it("returns 403 when the requested permission is absent", async () => {
+    mockResolveCurrentPlatformPrincipal.mockResolvedValue({
+      userId: "da8c38a6-cd00-4c50-bb9f-7036351ab0f0",
+      platformRoles: ["PLATFORM_AUDITOR"],
+      permissions: [
+        { key: "platform.audit.read", scope: "PLATFORM" },
+      ],
+    });
+
+    await expect(
+      requirePlatformPermission(request, "platform.settings.manage")
+    ).resolves.toEqual({
+      ok: false,
+      status: 403,
+      code: "PLATFORM_PERMISSION_REQUIRED",
+    });
+  });
+
+  it("does not accept a matching key from a non-platform scope", async () => {
+    mockResolveCurrentPlatformPrincipal.mockResolvedValue({
+      userId: "da8c38a6-cd00-4c50-bb9f-7036351ab0f0",
+      platformRoles: ["PLATFORM_AUDITOR"],
+      permissions: [
+        { key: "platform.audit.read", scope: "ORGANIZATION" },
+      ],
+    });
+
+    await expect(
+      requirePlatformPermission(request, "platform.audit.read")
+    ).resolves.toMatchObject({
+      ok: false,
+      status: 403,
+      code: "PLATFORM_PERMISSION_REQUIRED",
+    });
+  });
+
+  it("returns 503 and logs safely when canonical authority is unavailable", async () => {
+    mockResolveCurrentPlatformPrincipal.mockRejectedValue(
+      new Error("ZOON_IDENTITY_DATABASE_NOT_CONFIGURED")
+    );
+
+    await expect(
+      requirePlatformPermission(request, "platform.users.read")
+    ).resolves.toEqual({
+      ok: false,
+      status: 503,
+      code: "PLATFORM_AUTHORITY_UNAVAILABLE",
+    });
+    expect(mockLoggerError).toHaveBeenCalledTimes(1);
+  });
+
+  it("rejects malformed permission keys before checking identity", async () => {
+    await expect(
+      requirePlatformPermission(request, "PLATFORM_OWNER")
+    ).rejects.toThrow("ZOON_PLATFORM_PERMISSION_KEY_INVALID");
+    expect(mockResolveCurrentPlatformPrincipal).not.toHaveBeenCalled();
+  });
+});
