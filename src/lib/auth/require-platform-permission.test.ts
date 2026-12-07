@@ -90,6 +90,21 @@ describe("requirePlatformPermission", () => {
     });
   });
 
+  it("returns 403 when an authenticated user has no canonical identity mapping", async () => {
+    mockResolveCurrentPlatformPrincipal.mockRejectedValue(
+      new Error("ZOON_CANONICAL_IDENTITY_NOT_FOUND")
+    );
+
+    await expect(
+      requirePlatformPermission(request, "platform.users.read")
+    ).resolves.toEqual({
+      ok: false,
+      status: 403,
+      code: "CANONICAL_IDENTITY_REQUIRED",
+    });
+    expect(mockLoggerError).not.toHaveBeenCalled();
+  });
+
   it("returns 503 and logs safely when canonical authority is unavailable", async () => {
     mockResolveCurrentPlatformPrincipal.mockRejectedValue(
       new Error("ZOON_IDENTITY_DATABASE_NOT_CONFIGURED")
