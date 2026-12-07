@@ -4,6 +4,15 @@ on:
   push:
     branches:
       - security/track-a-zoon-independent-identity-2026-12-04
+    paths:
+      - "src/lib/auth/**"
+      - "src/lib/logger-safe*"
+      - "package.json"
+      - "package-lock.json"
+      - "jest.config.js"
+      - "jest.server-only-mock.js"
+      - "tsconfig.json"
+      - ".github/workflows/zoon-identity-ci.yml"
   pull_request:
     branches:
       - main
@@ -21,7 +30,7 @@ permissions:
 
 concurrency:
   group: zoon-identity-validation-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 jobs:
   identity-validation:
