@@ -18,7 +18,6 @@
  *   I-9: Audit Execution Record required for every execution
  */
 
-import { supabase, supabaseAdmin } from '../../lib/supabase';
 import { AgentRuntimeBinding } from './agent-runtime-binding';
 import { AgentBindingStore } from './supabase-binding-store';
 import { AgentRegistry } from './agent-registry-contracts';
@@ -45,7 +44,9 @@ export class AgentRuntimeAdapter {
   private runnerFn?: AgentRunnerFn;
 
   constructor(options?: { customClient?: unknown; runnerFn?: AgentRunnerFn }) {
-    this.client = options?.customClient || supabaseAdmin || supabase;
+    // Runtime registry access must be injected from a trusted server boundary.
+    // The default singleton intentionally has no database authority and fails closed.
+    this.client = options?.customClient ?? null;
     this.runnerFn = options?.runnerFn;
   }
 
