@@ -444,3 +444,15 @@ The Developer runtime database access and RLS proposal is documented in docs/ZOO
 - Artifact owner remains the Developer Organization; visibility_scope distinguishes ORGANIZATION from PROJECT. Project-private artifacts require active project membership and are not implicitly shared across projects.
 
 This is a design only. Roles, permissions, SECURITY DEFINER helpers, policies, login credentials and secrets have not been created. The runtime boundary must be implemented and negatively tested before Developer APIs are enabled.
+
+
+## 18. Developer authorization model checkpoint — 2026-12-08
+
+Developer role and permission definitions are now documented in docs/ZOON_DEVELOPER_ORGANIZATION_ROLES_AND_PERMISSION_MATRIX_V1.md:
+- Freelancer: explicit organization membership + FREELANCER_OWNER role.
+- Developer Enterprise: DEVELOPER_OWNER, DEVELOPER_ADMIN, PROJECT_ADMIN, DEVELOPER_ENGINEER, DEVELOPER_PUBLISHER and DEVELOPER_AUDITOR templates.
+- Organization-scoped and project-scoped permission keys are distinct because identity.permission_catalog currently enforces unique permission_key.
+- Project permission requires both the organization role permission and active membership in the selected project.
+- Publisher can submit an exact release to Mother Core; platform certification remains separate.
+
+Permission seeding and RLS implementation are not yet applied. This completes the logical authorization design needed by DEV-DB-01; runtime role, helper functions, policy tests and migration review remain.
