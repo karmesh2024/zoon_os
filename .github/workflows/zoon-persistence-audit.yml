@@ -1,0 +1,70 @@
+name: ZOON Persistence Boundary Audit
+
+on:
+  push:
+    branches:
+      - security/track-a-zoon-independent-identity-2026-12-04
+    paths:
+      - "scripts/audit-zoon-persistence-callsites.cjs"
+      - "scripts/check-zoon-db-boundary.mjs"
+      - "package.json"
+      - "package-lock.json"
+      - ".github/workflows/zoon-persistence-audit.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: zoon-persistence-audit-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  persistence-audit:
+    name: Persistence census and boundary checks
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install locked dependencies
+        run: npm ci
+
+      - name: Generate persistence census
+        run: npm run audit:zoon-persistence
+
+      - name: Print census summary
+        run: |
+          node -e "const r=require('./reports/zoon-persistence-census.json'); console.log(JSON.stringify({filesScanned:r.filesScanned,findingCount:r.findingCount,counts:r.counts,parseOrReadErrors:r.parseOrReadErrors.length},null,2))"
+
+      - name: Run standard database boundary guard
+        run: npm run check:zoon-boundary
+
+      - name: Run strict database boundary guard
+        id: strict-boundary
+        continue-on-error: true
+        run: node scripts/check-zoon-db-boundary.mjs --strict
+
+      - name: Report strict boundary result
+        if: always()
+        run: |
+          if [ "${{ steps.strict-boundary.outcome }}" = "failure" ]; then
+            echo "::warning::Strict boundary gate is still open; review the listed legacy debt."
+          else
+            echo "Strict boundary gate passed."
+          fi
+
+      - name: Upload persistence census
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: zoon-persistence-census-${{ github.sha }}
+          path: reports/zoon-persistence-census.json
+          if-no-files-found: warn
+          retention-days: 14
