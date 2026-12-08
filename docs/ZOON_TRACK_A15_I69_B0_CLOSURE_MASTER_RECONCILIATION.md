@@ -366,3 +366,9 @@ Persistence workflow `48044721897`:
 ### 16.5 Remaining B0 gates
 
 The reader group role is not a LOGIN principal. Do not enable the repository in the application until a separate LOGIN principal is provisioned out-of-band, its credential is stored in the deployment secret manager, `ZOON_IDENTITY_DATABASE_URL` is configured with TLS, and the same positive/negative RLS tests are repeated using that actual login. B0 also remains open for full-repository TypeScript diagnostics, moderate development dependency advisories, customer connector/memory access boundaries and end-to-end organization/tenant tests.
+
+
+
+### Administrative membership reconciliation
+
+Migration 007 is present in the repository and migration history. Its `REVOKE zoon_identity_reader FROM postgres` statement did not remove the catalog membership because the recorded grantor is `supabase_admin`. The remaining membership has `ADMIN OPTION=true`, `INHERIT=false`, and `SET=false`; it cannot be used to inherit or assume the reader role and is not granted to `anon` or `authenticated`. Treat this as provider-level administrative metadata to reconcile with the Supabase admin principal later, not as an application credential. The dedicated runtime LOGIN role remains uncreated.
