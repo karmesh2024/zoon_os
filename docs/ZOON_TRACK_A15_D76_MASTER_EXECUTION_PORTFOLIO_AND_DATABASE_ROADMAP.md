@@ -212,3 +212,8 @@ Updated phase interpretation:
 - Customer, Connect, Execution, Memory and Billing schema work remains sequenced by docs/ZOON_DATABASE_BUILD_EXECUTION_BLUEPRINT_V1.md.
 
 This section changes status and sequencing only. It does not close outstanding B0 evidence, declare production readiness, apply migrations, or authorize changes to Supabase settings.
+
+
+## 16. DEV-DB-01 design progression — 2026-12-08
+
+The Developer Artifact/Release slice now has a detailed DDL review proposal at docs/ZOON_DEV_DB_01_ARTIFACT_IDENTITY_RELEASE_DDL_DESIGN_V1.md, reconciled with the live identity composite FK structure. This does not create physical tables. DEV-DB-01 remains blocked from migration application until signing-key custody, private immutable package storage, and dedicated Developer runtime/RLS actor context are resolved and the user explicitly approves application. The proposal intentionally denies table access to browser roles and service_role pending that runtime design. See also docs/ZOON_DEVELOPER_PLATFORM_CURRENT_CODE_TO_TARGET_SCHEMA_MAPPING_V1.md and docs/ZOON_DATABASE_BUILD_EXECUTION_BLUEPRINT_V1.md.
