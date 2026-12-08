@@ -20,7 +20,9 @@ export type Database = {
 
 const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL!;
 const supabaseAnonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!;
-const supabaseServiceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.ZOON_SUPABASE_SERVICE_ROLE_KEY || '';
+// This generic client belongs to the legacy Supabase app only. ZOON credentials must
+// be paired exclusively by src/lib/supabase/zoon-admin.ts with the ZOON project URL.
+const supabaseServiceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY || '';
 
 // Use createClient (universal) instead of createBrowserClient which is browser-only
 // This ensures server-side API routes get a working client
