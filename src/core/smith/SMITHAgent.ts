@@ -7,7 +7,7 @@ import { SandboxSessionManager } from './SandboxSession';
 import { generateSovereignText } from '../ai/model-provider';
 import { tool } from 'ai';
 import { z } from 'zod';
-import { supabaseServiceRole, supabase } from '@/lib/supabase';
+
 
 /**
  * ⚠️ ملاحظة هامة: SQL Functions مطلوبة في Supabase
@@ -53,7 +53,10 @@ import { supabaseServiceRole, supabase } from '@/lib/supabase';
  * أو ببساطة: الـ Fallback سيعمل تلقائياً مع الجداول المعروفة.
  */
 
-const db = supabaseServiceRole || supabase;
+// Direct generic/service-role database access is intentionally disabled.
+// SMITH must use a trusted CustomerSystemConnection + scoped connector adapter
+// before it can read customer tables, upload customer files, or write registries.
+const db: null = null;
 
 export interface SMITHAgentOptions {
   sessionId: string;
@@ -1648,7 +1651,7 @@ except Exception as _e:
         console.log(`📊 SMITH is requesting real data from table "${tableName}"...`);
         try {
           if (!db) {
-            return { success: false, error: 'Supabase client is not available.' };
+            return { success: false, error: 'CUSTOMER_CONNECTION_AUTHORITY_REQUIRED: SMITH data access is disabled until a trusted customer connector is available.' };
           }
           let query = db.from(tableName).select(selectFields);
           for (const [key, ops] of Object.entries(normalizedFilters)) {
@@ -2206,7 +2209,7 @@ ${toolSummaries}
       }
 
       if (!db) {
-        console.error(`[SMITH Export] ❌ Supabase client is null.`);
+        console.warn("[SMITH Export] Blocked: trusted ZOON registry authority is not configured.");
         return false;
       }
 
