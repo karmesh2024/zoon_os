@@ -49,3 +49,18 @@ No functionality was removed. The local repository remains useful for demo/offli
 ## Follow-up
 
 When local execution is available, run the focused test file and the project typecheck. Then continue the same fail-closed review across any other local repository write paths and migrate the Developer Workspace behind a canonical organization/project authorization service.
+
+
+## Follow-up source reconciliation — 2026-12-09
+
+A subsequent line-by-line source review found that the first implementation commit had converted only `saveAgent` and `saveWorkflow` to the shared fail-closed helper. The original source still contained first-project fallbacks in `saveSkill` and `saveSwarm`, despite the initial execution note describing all four paths as corrected.
+
+This discrepancy is now corrected:
+
+- `saveSkill` now uses `requireProject`.
+- `saveSwarm` now uses `requireProject`.
+- The existing five regression cases already cover all four component types plus a valid-project write.
+
+Follow-up code commit: `1abd363f294690a7881f3b1b04ce334bcb340f48`.
+
+The five tests are now aligned with the implementation source, but **have not been executed**. The task remains implementation-committed / local verification pending. This follow-up explicitly supersedes the incomplete implementation detail in the earlier commit record; it does not change the adapter's status as local/demo persistence.
