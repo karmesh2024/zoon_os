@@ -142,8 +142,11 @@ create table developer.artifacts (
   owner_organization_type text not null
     check (owner_organization_type in ('FREELANCER', 'DEVELOPER_COMPANY')),
 
-  -- Optional origin/provenance only. It does not define artifact ownership.
+  -- Required when visibility_scope is PROJECT; optional provenance for ORGANIZATION scope.
   origin_project_id uuid,
+
+  visibility_scope text not null default 'ORGANIZATION'
+    check (visibility_scope in ('ORGANIZATION', 'PROJECT')),
 
   artifact_kind text not null
     check (artifact_kind in ('COMPONENT', 'CAPABILITY', 'DIGITAL_EMPLOYEE')),
@@ -169,6 +172,9 @@ create table developer.artifacts (
 
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now(),
+
+  constraint ck_artifact_project_visibility
+    check (visibility_scope <> 'PROJECT' or origin_project_id is not null),
 
   constraint fk_artifact_owner_org_type
     foreign key (owner_organization_id, owner_organization_type)
@@ -204,6 +210,7 @@ begin
   if new.owner_organization_id is distinct from old.owner_organization_id
      or new.owner_organization_type is distinct from old.owner_organization_type
      or new.origin_project_id is distinct from old.origin_project_id
+     or new.visibility_scope is distinct from old.visibility_scope
      or new.artifact_kind is distinct from old.artifact_kind
      or new.slug is distinct from old.slug
      or new.created_by_user_id is distinct from old.created_by_user_id
@@ -363,6 +370,9 @@ A client-provided `owner_organization_id`, `project_id` or `created_by_user_id` 
 - Non-existent organization rejected.
 - Project from same owner organization accepted.
 - Project from another organization rejected.
+- PROJECT visibility without origin project rejected.
+- ORGANIZATION visibility is readable only by authorized active organization members.
+- PROJECT visibility is readable only by authorized active members of the owning organization and that project.
 - Null origin project accepted.
 - Duplicate slug for same org + kind rejected; same slug across different orgs or kinds accepted.
 - Invalid slug, kind, state, empty display name rejected.
@@ -398,7 +408,7 @@ A client-provided `owner_organization_id`, `project_id` or `created_by_user_id` 
 
 1. **Signing-key semantics and provider:** design decision recorded in `docs/ZOON_RELEASE_SIGNING_AND_PACKAGE_STORAGE_POLICY_V1.md`: ZOON Publisher Attestation, server-only environment-secret adapter for development, KMS/HSM adapter later, platform public-key registry and rotation. Actual key generation/configuration and registry migration remain later work.
 2. **Private package storage:** design decision recorded: private bucket in independent ZOON Supabase project, content-addressed create-only uploads and digest verification. Bucket creation, storage policies and quota/retention review remain separate implementation work.
-3. **Developer runtime database principal:** still OPEN and blocks runtime access. Define a narrow server-only role/credential and membership-aware RLS actor-context model. Migration 006 is only an identity reader proposal and does not solve Developer write authorization.
+3. **Developer runtime database principal:** still OPEN and blocks runtime access. Detailed design is now in `docs/ZOON_DEVELOPER_RUNTIME_DB_ACCESS_AND_RLS_DESIGN_V1.md`; it requires a narrow server-only credential, transaction-local verified actor context, and RLS membership/permission checks. Migration 006 is only an identity reader proposal and does not solve Developer write authorization.
 4. **Artifact ownership transfer:** v1 prohibits direct owner mutation. If future transfer is required, implement a separately authorized, dual-party, audited ownership-transfer workflow; do not add an owner update endpoint.
 5. **Project reuse model:** v1 stores optional origin project only. If projects need explicit shared access, add a separate project-artifact binding table in a later migration rather than redefining ownership.
 
@@ -412,7 +422,7 @@ A client-provided `owner_organization_id`, `project_id` or `created_by_user_id` 
 - [x] Signing semantics, provider abstraction and key lifecycle policy designed.
 - [x] Private package storage target and integrity contract selected.
 - [ ] Public-key registry migration, actual key configuration and private bucket/policies implemented under separate approval.
-- [ ] Dedicated Developer runtime principal and RLS actor-context policies designed.
+- [ ] Dedicated Developer runtime principal and RLS actor-context policies approved and implemented.
 - [ ] Migration SQL converted from proposal to versioned migration after review.
 - [ ] Explicit approval to apply on independent ZOON database.
 
