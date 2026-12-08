@@ -1,3 +1,5 @@
+jest.mock("../memory/embeddings", () => ({ generateEmbedding: jest.fn() }));
+
 import { SupabaseMemory } from "./SupabaseMemory";
 
 describe("SMITH memory access boundary", () => {
