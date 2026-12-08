@@ -206,9 +206,9 @@ For zoon_identity_reader:
 
 ## 10. Open decisions before runtime migration
 
-- Seed exact Developer permission keys and define canonical organization/project role templates.
-- Choose whether Freelancer's personal organization receives an implicit OWNER role or an explicit organization membership/role assignment (recommended: explicit membership and role assignment, same authorization path as enterprise).
-- Decide project role templates and permission scope mapping.
+- Permission keys and role templates are now defined in docs/ZOON_DEVELOPER_ORGANIZATION_ROLES_AND_PERMISSION_MATRIX_V1.md. Seed them in a separate migration after review.
+- Freelancer uses explicit ACTIVE organization membership and FREELANCER_OWNER role assignment; no implicit authorization shortcut.
+- V1 project permissions are attached to organization roles and become effective only when active project membership also exists; add project_role_assignments only if later requirements demand project-specific role variants.
 - Implement the canonical organization/project context resolver and transaction wrapper.
 - Provision dedicated database login credentials out-of-band only after migration review.
 - Verify pool/connection transaction handling and SET LOCAL/set_config cleanup under the actual hosting runtime.
@@ -220,5 +220,6 @@ For zoon_identity_reader:
 - Two separate server-only DB credentials preferred: DESIGN DECIDED.
 - Transaction-local verified actor context and RLS defense-in-depth: DESIGN DECIDED.
 - Organization vs Project visibility model: DESIGN DECIDED.
-- Helper functions, roles, policies, permissions, LOGIN principals and secrets: NOT IMPLEMENTED.
+- Exact Developer permission keys and Freelancer/Enterprise role templates: DESIGN DECIDED in the permission matrix.
+- Helper functions, group roles, policies, permission seed, LOGIN principals and secrets: NOT IMPLEMENTED.
 - No live database changes performed.
