@@ -61,6 +61,7 @@ No B3-02 work begins until B3-01 is closed end-to-end.
 ## 6. Initial execution status
 
 - Branch created from reviewed remote commit `f6717eb1407eef23553271ed8ea88b03ec9ef18e`.
-- No source code changes have yet been committed in this branch.
+- First UI behavior correction committed: onboarding skip no longer sets integration approval to true (`src/components/marketplace/DeveloperPortalDashboard.tsx`).
+- The change preserves the existing approval state; navigation into the console does not create or imply customer consent.
 - No SQL has been applied and no Supabase data has been changed.
-- Local test/typecheck/build results are not claimed by this document.
+- The repository currently has no dedicated component test for this handler; local Jest/typecheck/build have not been run in this remote-only session. This correction is not considered fully regression-verified until the relevant checks run in the user's local environment.
