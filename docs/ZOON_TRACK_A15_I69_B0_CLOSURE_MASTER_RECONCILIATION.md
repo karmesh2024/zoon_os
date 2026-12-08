@@ -200,3 +200,36 @@ Do not add `SMITHAgent.ts` to the allowlist. Its current use of a generic `supab
 - Therefore B0 remains OPEN. The next implementation priority is to isolate SMITHAgent's data/storage authority, then retire the six allowlisted legacy dependencies in dependency order and re-run both guards. The audit workflow ran on `cdb1b27`; this report update itself does not claim a new scan on the later documentation-only commits.
 
 No database migration, live Supabase schema, grant, policy, credential or production deployment was changed by this workflow.
+
+
+
+## 12. Follow-up result — SMITH database containment (2026-12-08)
+
+Commit: `70c41884cd07c2cff97865ec5475452de8ac079f`.
+Workflow: `48042592669` — completed successfully.
+
+- Removed the generic Supabase/service-role import from `src/core/smith/SMITHAgent.ts`.
+- Direct dynamic customer-table reads, generic Storage uploads and `native_tools` writes now fail closed / remain disabled until a trusted CustomerSystemConnection boundary exists.
+- AST census rerun: 739 files, 906 findings, zero parse/read errors; SHA-256 `bf75ee274d30f8a84eb4aecd115406b99aa0b759ab106c0ef2a324ebfaa08d06`.
+- Standard database boundary guard: PASS; 11/11 self-tests pass; no unapproved violations. Six known allowlisted legacy violations remain.
+- Strict database boundary guard: FAIL because the six known legacy violations remain. This is expected and keeps the strict migration gate open.
+- Production dependency audit: 0 vulnerabilities. Full dependency audit: 18 moderate, 0 high, 0 critical; complete audit step returns non-zero and requires package-by-package review.
+- Artifact uploaded by workflow `48042592669`.
+
+### 12.1 Identity validation evidence on the preceding security commit
+
+Workflow `48042114954` on `cdb1b27` passed:
+- 10 focused suites, 42 tests.
+- `tsconfig.identity.json` type-check passed.
+- Repository-wide TypeScript reporting surfaced 93 existing diagnostics across unrelated areas; that step is explicitly non-blocking. These diagnostics are not an identity-boundary test failure.
+
+### 12.2 Updated B0 decision
+
+The new SMITH import violation is contained and the standard boundary guard is now clean. However, B0 remains OPEN because:
+1. Six legacy persistence-boundary allowlist entries remain and strict mode fails.
+2. The 18 moderate development-tree dependency advisories remain unresolved.
+3. Full-repository TypeScript has 93 diagnostics requiring baseline triage.
+4. CustomerSystemConnection scoped resolver/connector/storage authority is not yet implemented.
+5. Live Supabase least-privilege runtime login role, credential rotation/access-log review and cross-tenant end-to-end tests remain outstanding.
+
+Do not proceed to new commercial schema migrations or broaden identity routes until the above P0 gates are evidenced and reviewed.
