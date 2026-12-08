@@ -243,7 +243,7 @@ Do not combine platform certification tables into `developer` simply because the
 - Logical ERD: **defined and reconciled with the live identity schema**.
 - DEV-DB-01 FK/ownership validation: **completed read-only against live ZOON identity schema**.
 - DEV-DB-01 DDL design: **drafted** in `docs/ZOON_DEV_DB_01_ARTIFACT_IDENTITY_RELEASE_DDL_DESIGN_V1.md`; it is a review proposal, not a migration.
-- DEV-DB-01 RLS baseline: **inspected** — four identity membership/ownership tables have RLS enabled and no policies. The dedicated Developer runtime/RLS design is now documented separately; implementation and negative tests remain open.
+- DEV-DB-01 RLS baseline: **inspected** — four identity membership/ownership tables have RLS enabled and no policies. The dedicated Developer runtime/RLS design and Developer role/permission matrix are now documented separately; implementation and negative tests remain open.
 - DEV-DB-01 migration: **not created/applied**. The DDL proposal deliberately revokes access from browser roles and `service_role`, enables RLS without policies, and waits for implementation of the dedicated Developer runtime principal/actor-context boundary. Signing and package-storage design decisions are recorded separately; key registry, bucket/policies and credentials remain unimplemented.
 - Existing code modified: **none**.
 - CI/build/tests run for this documentation review: **none**.
@@ -288,3 +288,15 @@ Design references: docs/ZOON_DEV_DB_01_ARTIFACT_IDENTITY_RELEASE_DDL_DESIGN_V1.m
 ### 10.4 Runtime access design
 
 The dedicated server-side access design is documented in docs/ZOON_DEVELOPER_RUNTIME_DB_ACCESS_AND_RLS_DESIGN_V1.md. It separates the Identity Reader and Developer Runtime roles/credentials, uses transaction-local verified actor and active organization/project context, and applies exact organization/project permissions through narrowly scoped RLS helper functions in the non-exposed internal schema. No roles, helper functions, policies, credentials or grants have been created yet.
+
+
+### 10.5 Developer organization authorization model
+
+The role/permission matrix is now defined in docs/ZOON_DEVELOPER_ORGANIZATION_ROLES_AND_PERMISSION_MATRIX_V1.md:
+- Freelancer uses an explicit organization membership and FREELANCER_OWNER role; no implicit bypass.
+- Developer Enterprise uses DEVELOPER_OWNER, DEVELOPER_ADMIN, PROJECT_ADMIN, DEVELOPER_ENGINEER, DEVELOPER_PUBLISHER and DEVELOPER_AUDITOR templates.
+- Project-scoped permissions are effective only when the member also has active project membership.
+- Developer Publisher can submit releases but cannot certify them; Mother Core certification remains a platform authority.
+- Developer roles never grant Customer data or Connect access.
+
+No permission keys or roles have been seeded in the live database.
