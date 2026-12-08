@@ -419,3 +419,15 @@ Open blockers before migration:
 4. Review and negative tests; explicit approval before applying any migration.
 
 This checkpoint is design-only. No SQL was applied and no live database permissions or data were changed.
+
+
+## 16. Release integrity policy checkpoint — 2026-12-08
+
+The trust semantics for Developer releases are now explicit in docs/ZOON_RELEASE_SIGNING_AND_PACKAGE_STORAGE_POLICY_V1.md:
+- ZOON Publisher Attestation signature proves the exact release package/manifest passed through the trusted publisher pipeline; it is not Mother Core certification.
+- Mother Core certification is a separate platform decision over the exact release ID/digest.
+- Customer acceptance is a separate customer-owned decision over the exact certified release and installation.
+- Development signer uses a server-only environment-secret adapter; production can move to KMS/HSM behind a provider-neutral signer interface.
+- Package bytes target a private bucket in the independent ZOON Supabase project, content-addressed, create-only and digest-verified.
+
+No signing key or bucket has been created. No migration or storage policy has been applied. The remaining critical DEV-DB-01 security blocker is the dedicated Developer runtime principal and membership-bound RLS actor-context design.
