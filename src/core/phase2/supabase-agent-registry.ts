@@ -7,7 +7,6 @@
  * Multi-Source Projection: DB Row -> AgentRegistration -> EligibleAgentCandidate.
  */
 
-import { supabase, supabaseAdmin } from '../../lib/supabase';
 import { AgentRegistry, EligibleAgentCandidate, EligibleAgentQuery } from './agent-registry-contracts';
 import { makeAgentIdentity, getRoleForAgentIdentity } from '../security/canonical-agent-identity-registry';
 import { CanonicalAgentRole } from '../security/canonical-agent-role-registry';
@@ -17,7 +16,9 @@ export class SupabaseAgentRegistry implements AgentRegistry {
   private client;
 
   constructor(customClient?: unknown) {
-    this.client = customClient || supabaseAdmin || supabase;
+    // Inject only a server-derived registry client with an approved query scope.
+    // The default singleton has no DB authority and returns no candidates.
+    this.client = customClient ?? null;
   }
 
   /**
