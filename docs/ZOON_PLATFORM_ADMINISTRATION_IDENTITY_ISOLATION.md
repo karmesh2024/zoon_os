@@ -1,8 +1,8 @@
 # ZOON Platform Administration Identity Isolation
 
-**Status:** Architecture decision baseline — implementation not started  
+**Status:** Architecture baseline with partial runtime primitives implemented; platform access is not ready to enable  
 **Branch:** `security/track-a-zoon-independent-identity-2026-12-04`  
-**Baseline commit reviewed:** `7089cd7bdf33903db50bcdfb5f00a594a575fee1`  
+**Baseline commit reviewed:** `eaab77f8b0c466a7dd4e398b8f5783b7d6943e3e`  
 **Date:** 2026-12-07  
 **Scope:** Human identity, platform staff lifecycle, platform administration entry, privileged access separation  
 **Non-action:** This document does not authorize a database migration, Auth configuration change, secret change, deployment, or production operation.
@@ -598,51 +598,52 @@ No SQL, migration, or application code was created or applied by this design upd
 
 ## 20. Existing schema privilege review — implications for PADMIN-01
 
-### 20.1 Confirmed foundation behavior
 
-Re-read migrations 001 and 002:
-- All 11 domain schemas, including `identity` and `governance`, are revoked from `PUBLIC`, `anon`, and `authenticated` at schema level.
-- `service_role` receives schema usage.
-- Default privileges for tables and sequences created by `postgres` grant broad object privileges to `service_role` in the internal schemas.
-- Migration 001 also grants existing identity tables CRUD to `service_role`.
-- RLS is enabled on the initial identity tables, but `service_role` is a privileged backend role and bypasses RLS.
+## 19. Runtime implementation checkpoint — 2026-12-08
 
-This preserves the no-Data-API-exposure design, but it does **not** make `service_role` a least-privilege runtime credential. A new governance API must not treat possession of service_role as proof of human authority, and must not use it as the sole control for role grants.
+This section supersedes any older statement in this document that implies no identity runtime code exists. It does **not** change the rule that the platform administration portal and privileged endpoints must remain unavailable until all required gates are implemented.
 
-### 20.2 Prepared migration 006 review
+### 19.1 Implemented code primitives on the current branch
 
-The exact prepared migration 006:
-- Creates `zoon_identity_reader` as NOLOGIN, INHERIT, NOBYPASSRLS.
-- Grants schema usage and SELECT on allowlisted columns in six identity tables.
-- Adds RLS SELECT policies for that role on those six tables.
-- Does not create a LOGIN principal, password, or deployment secret.
-- Does not grant role membership to a runtime principal.
-- Does not include `identity.platform_staff_records` because that table does not exist yet.
-- Does not grant writes to identity or governance tables.
+The current branch contains the following partial runtime pieces:
 
-Therefore 006 is a group-role permission definition only. It is not a configured database connection and cannot yet be used by the runtime repository until a separate LOGIN principal is provisioned out-of-band, granted membership in the intended group role, and stored as a protected deployment secret. The live project has not had 006 applied.
+- `src/lib/auth/get-current-user.ts` verifies a supplied Bearer token or a cookie in the configured ZOON Supabase project namespace through `auth.getUser`. It rejects malformed explicit Authorization headers rather than falling back to cookies, ignores generic Remony cookie names, and reassembles numbered ZOON cookie chunks.
+- `src/lib/auth/zoon-identity-repository.ts` resolves canonical identity and platform roles/permissions through a fixed parameterized query, using only `ZOON_IDENTITY_DATABASE_URL` and requiring TLS.
+- `src/lib/auth/resolve-current-platform-principal.ts` binds the verified Auth subject to the canonical identity repository.
+- `src/lib/auth/require-platform-permission.ts` checks one exact PLATFORM permission and fails closed for missing canonical identity or unavailable authority.
+- Tests cover token verification, cookie namespace isolation, chunked cookies, spoofed identity headers, exact permission matching, non-PLATFORM scope rejection, and authority-provider failure.
+- The configuration-boundary test added in commit `eaab77f8b0c466a7dd4e398b8f5783b7d6943e3e` proves ZOON public configuration does not fall back to generic Remony settings.
 
-### 20.3 Required DB principal separation for the next design
+### 19.2 Verified CI evidence
 
-Before writing PADMIN-01 DDL, define separate runtime capabilities:
-- **Identity reader:** SELECT-only, exact columns needed to resolve the verified Auth subject, canonical identity, ACTIVE staff status, platform roles, and exact permissions.
-- **Governance workflow executor:** only the narrow operations needed to create/approve/execute proposals and append audit evidence. It must not be a general SQL endpoint and must not receive unrestricted access to all identity/customer data.
-- **Privileged migration/operator role:** used only for reviewed schema migrations and out-of-band recovery; never stored in the normal application runtime.
+GitHub Actions run `47966309070`, for commit `eaab77f8b0c466a7dd4e398b8f5783b7d6943e3e`, completed successfully on 2026-12-08. Its steps completed successfully:
 
-The exact LOGIN principal arrangement, membership grants, connection pooling, SSL mode, and secret name must be documented before deployment. A NOLOGIN group role alone is insufficient.
+1. Locked dependency installation.
+2. Identity authorization test suite, including the ZOON configuration boundary tests.
+3. Identity-boundary TypeScript check.
+4. Repository-wide TypeScript baseline report (configured non-blocking).
 
-Do not simply grant `service_role` to the governance executor. If a narrow SECURITY DEFINER database function is selected to make role assignment and approval execution atomic, it must live in a non-exposed schema, use a fixed safe `search_path`, validate proposal/approval state and all database invariants, and have EXECUTE granted only to the dedicated executor role. Its input actor IDs remain claims from the trusted server and must be validated by the application authorization layer; the function is not a replacement for verified Auth/MFA.
+This is CI evidence for the branch commit, not a claim that the entire application is production-ready.
 
-### 20.4 DDL review gates
+### 19.3 Explicit blockers — do not bypass
 
-PADMIN-01 SQL must explicitly:
-- Enable RLS on every new identity/governance table.
-- Revoke PUBLIC/anon/authenticated privileges and preserve the schemas' non-exposed status.
-- Avoid broad table grants to the runtime reader.
-- Add only the exact staff columns needed to the reader allowlist after the staff table exists.
-- Keep proposal/approval/audit writes unavailable to browser and ordinary authenticated database roles.
-- Define which trusted principal can execute each lifecycle operation.
-- Avoid broad default privileges as a reason to give the runtime principal broad access; review explicit grants for each new object.
-- Preserve the already-completed bootstrap owner assignment and use a verified backfill only.
+- `ZOON_IDENTITY_DATABASE_URL` has not been configured or verified for the application runtime.
+- Migration 006 remains prepared but unapplied. The reader role it defines has no login principal and is not itself a runtime credential.
+- The identity repository currently resolves canonical identity and role assignments but does not join `identity.platform_staff_records`; that table does not exist yet. Therefore the current resolver does not satisfy the final staff-lifecycle rule in this document.
+- The already bootstrapped Platform Owner has no `platform_staff_records` row because the staff lifecycle schema/backfill is still pending.
+- `getCurrentAdminId` and `authorizeDatabaseAdmin` still use the legacy `admins` table path. They are transitional compatibility code, not the final platform permission boundary.
+- No platform API route has yet been migrated to `requirePlatformPermission`.
+- Cookie token verification is not a complete SSR session lifecycle: there is no ZOON-only `@supabase/ssr` browser/server adapter or Next.js 16 `proxy.ts` session-refresh implementation on this branch.
+- The repository's generic `src/lib/supabase/client.ts` and `server.ts` still use generic Supabase variables and must not be repointed because legacy Remony consumers remain.
 
-This is a design review only. No role, policy, grant, login principal, secret, migration, or database object was created or changed.
+### 19.4 Correct next implementation order
+
+1. Reconcile the locally prepared exact-pinned `@supabase/ssr` dependency and lockfile with the branch; do not overwrite local uncommitted changes.
+2. Build and test dedicated ZOON browser/server session clients and Next.js 16 proxy cookie refresh, without modifying generic Remony clients.
+3. Finalize and rehearse the staff lifecycle migration and the matching least-privilege reader grants; apply only after explicit approval.
+4. Configure and verify the dedicated identity database runtime credential without using `service_role`.
+5. Extend the resolver to require ACTIVE platform staff status and add negative tests for missing, suspended, and ended staff.
+6. Replace the legacy database-admin gate only after a precise permission for saved-connection administration and its project/organization scope checks are defined.
+7. Add protected platform routes and migrate APIs one by one; never infer authority from the proxy or a valid session alone.
+
+No database migration, Auth setting, secret, environment variable, Remony project, production environment, or `main` branch was changed in this checkpoint.
