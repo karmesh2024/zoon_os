@@ -250,7 +250,7 @@ Do not combine platform certification tables into `developer` simply because the
 
 ## 10. Next execution slice
 
-Next, resolve the three explicit blockers in the DEV-DB-01 design (signing-key custody, private immutable package storage, dedicated Developer runtime principal/RLS actor context), then convert the reviewed DDL proposal into a versioned migration and its negative tests. Do not apply it without explicit approval. Keep AUTH-02A SSR and credential-boundary work tracked separately.
+Signing and package storage design decisions are now recorded in `docs/ZOON_RELEASE_SIGNING_AND_PACKAGE_STORAGE_POLICY_V1.md`. The remaining critical design blocker is the dedicated Developer runtime principal and membership-bound RLS actor context. Next, complete that security boundary, then convert the reviewed DDL proposal into a versioned migration and negative tests. Do not apply it without explicit approval. Keep AUTH-02A SSR and credential-boundary work tracked separately.
 
 ### 10.1 Live identity schema evidence (read-only, 2026-12-08)
 
@@ -263,3 +263,11 @@ Next, resolve the three explicit blockers in the DEV-DB-01 design (signing-key c
 - Therefore DEV-DB-01 must not assume browser `authenticated` can query identity membership tables. Keep identity schemas private and add narrowly scoped backend runtime access/policies only after the trusted actor resolver and DB role model are specified. A transaction-local actor context may support RLS defense-in-depth, but it is not a substitute for a trusted server-only database credential and server-derived subject.
 - The live database currently has zero organizations and zero projects; the schema is present, but no Developer organizations/projects have been provisioned. No data was inserted or modified during this inspection.
 - The DDL proposal adds `owner_organization_type` and a composite FK to `(identity.organizations.id, organization_type)` so only FREELANCER/DEVELOPER_COMPANY organizations can own developer artifacts, and changing an owning organization's type is restricted while artifacts exist.
+
+
+### 10.2 Release integrity design decision
+
+- ZOON Publisher Attestation is distinct from developer publishing authority, Mother Core certification and customer acceptance.
+- Development signing uses a server-only environment-secret adapter; production can move to KMS/HSM through a provider-neutral interface.
+- Private release packages target a private bucket in the independent ZOON Supabase project, with content-addressed create-only uploads and mandatory digest verification.
+- No signing key or bucket has been created. No storage policies or credentials have been changed.
