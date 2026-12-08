@@ -37,6 +37,13 @@ function textOf(node) { return node.getText(); }
 function addFinding(findings, source, file, node, kind, details) {
   findings.push({ file: path.relative(ROOT, file).replaceAll(path.sep, '/'), line: lineOf(source, node), kind, ...details });
 }
+function scriptKindFor(file) {
+  const extension = path.extname(file).toLowerCase();
+  if (extension === '.tsx') return ts.ScriptKind.TSX;
+  if (extension === '.ts' || extension === '.mts' || extension === '.cts') return ts.ScriptKind.TS;
+  if (extension === '.jsx') return ts.ScriptKind.JSX;
+  return ts.ScriptKind.JS;
+}
 function moduleName(node) {
   return node && (ts.isStringLiteral(node) || ts.isNoSubstitutionTemplateLiteral(node)) ? node.text : null;
 }
@@ -52,8 +59,13 @@ function collect(file, findings, errors) {
   let sourceText;
   try { sourceText = fs.readFileSync(file, 'utf8'); }
   catch (e) { errors.push({ file: path.relative(ROOT, file), error: String(e) }); return; }
-  const kind = /\.tsx?$/.test(file) ? ts.ScriptKind.TS : /\.jsx?$/.test(file) ? ts.ScriptKind.JSX : ts.ScriptKind.JS;
-  const source = ts.createSourceFile(file, sourceText, ts.ScriptTarget.Latest, true, kind);
+  const source = ts.createSourceFile(
+    file,
+    sourceText,
+    ts.ScriptTarget.Latest,
+    true,
+    scriptKindFor(file)
+  );
   function visit(node) {
     if (ts.isImportDeclaration(node) || ts.isExportDeclaration(node)) {
       const mod = moduleName(node.moduleSpecifier);
@@ -117,7 +129,7 @@ findings.sort((a,b) => a.file.localeCompare(b.file) || a.line-b.line || a.kind.l
 const counts = findings.reduce((acc, f) => (acc[f.kind] = (acc[f.kind] || 0) + 1, acc), {});
 const result = {
   generatedAt: new Date().toISOString(),
-  scope: 'Tracked-worktree source tree excluding generated/dependency directories; includes JS/TS family files.',
+  scope: 'Working-tree source tree excluding generated/dependency directories; includes tracked and non-ignored untracked JS/TS family files.',
   parser: 'TypeScript compiler API',
   filesScanned: files.length,
   findingCount: findings.length,
