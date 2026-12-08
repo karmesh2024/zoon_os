@@ -148,3 +148,50 @@ The application will use a dedicated server-side `ZOON_IDENTITY_DATABASE_URL`. I
 - Update this reference and the DB-03 progress record whenever scope or implementation changes.
 - Keep migration filenames synchronized with actual Supabase migration history.
 - Do not merge, deploy, modify Remony, change credentials, or re-run the first-owner bootstrap without explicit approval.
+
+
+
+## 12. Live verification addendum — 2026-12-08
+
+Reviewed against repository HEAD `9244db541bea62e36d9e1edf39dc3af19c9dd95e` and the independent Supabase project using read-only project/catalog checks.
+
+### 12.1 Independent project and migration state
+
+- Project `zoon-os` (`jhnubdncxzvgiuoteawd`) is `ACTIVE_HEALTHY`, PostgreSQL 17, region `eu-central-1`.
+- The project is distinct from `remony` (`yytjguijpbahrltqjdks`).
+- Live migration history contains 001–005 only. Migration 006 is not applied.
+- The live catalog reports 19 tables in `identity` and one in `internal`; all inspected tables have RLS enabled.
+- Live counts include one canonical `identity.users` row, one `identity.auth_identities` row, five platform roles, eleven permission-catalog entries, 31 platform-role permission links, and one platform-role assignment. Organization/project/tenant membership tables currently contain no rows.
+
+### 12.2 Runtime database privilege state
+
+Read-only catalog verification found:
+
+- `anon` and `authenticated` have no USAGE on schema `identity`.
+- `service_role` has broad table privileges across all 19 identity tables and `BYPASSRLS=true`.
+- `zoon_identity_reader` does not exist.
+- No policies currently exist in `identity` or `internal`; this is deny-by-default and must not be "fixed" with broad authenticated policies.
+- Therefore the direct PostgreSQL identity repository is not operational yet. Do not enable routes that depend on it until the dedicated login principal, group-role membership, restricted grants, TLS connection, and negative permission tests are completed.
+
+### 12.3 Supabase project issues
+
+The Supabase security issue check returned:
+- Warning: leaked-password protection is disabled.
+- Informational findings: 20 RLS-enabled tables have no policies (19 identity + one internal table). Review these in the context of private-schema grants and the intended restricted reader role; do not add permissive policies to silence the linter.
+
+### 12.4 Source/package reconciliation
+
+- Root `package.json` and `package-lock.json` do not contain `@supabase/ssr`.
+- Existing legacy `src/lib/supabase/server.ts` and `src/lib/supabase/client.ts` import `@supabase/ssr` but use generic `NEXT_PUBLIC_SUPABASE_URL` / `NEXT_PUBLIC_SUPABASE_ANON_KEY`; they must not be reused as ZOON adapters.
+- `src/lib/auth/get-current-user.ts` currently extracts the ZOON cookie/token manually and verifies it with `supabase-js auth.getUser(token)`. This is not the planned ZOON cookie-backed SSR adapter.
+- `src/lib/auth/zoon-identity-repository.ts` requires `ZOON_IDENTITY_DATABASE_URL`; the corresponding least-privilege database role/credential is not yet provisioned.
+- The persistence census and normal/strict DB-boundary scripts are present, but no generated census report or local command output was verified in this review.
+
+### 12.5 Updated execution order and validation boundary
+
+1. **AUTH-02A:** establish a reproducible local Node/package-manager environment; add and lock the reviewed `@supabase/ssr` dependency only there; implement ZOON-only server/browser cookie adapters using ZOON-specific configuration; add focused SSR/cookie isolation tests.
+2. **B3 Identity Runtime:** review migration 006 and its role model; provision a separate LOGIN principal out-of-band, grant only membership in `zoon_identity_reader`, store its credential in the server secret manager, then verify SELECT-only/column allowlist/TLS and denial of writes and role escalation.
+3. Run persistence census, normal and strict boundary checks, focused Jest, TypeScript, lint and build on the exact branch HEAD. Preserve command outputs and report SHA; no such local execution is claimed here.
+4. Only after the above, migrate one platform-only route to `requirePlatformPermission`, then expand incrementally.
+
+No database migration, role, credential, secret, application source, or production resource was changed during this live verification. The only checks performed against Supabase were read-only project/catalog/issue queries. No tests, package installation, TypeScript check, lint, build, or persistence scanner was executed.
