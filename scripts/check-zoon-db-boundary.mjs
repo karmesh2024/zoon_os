@@ -31,14 +31,9 @@ const GUARDED_ROOTS = [
 
 // Debt is explicit and bounded. Each allowance is a maximum count of a
 // specific violation class in one file, not a blanket exemption for the file.
-const LEGACY_ALLOWLIST = {
-  "src/core/phase2/supabase-agent-registry.ts": { "generic-supabase-import": 1 },
-  "src/core/phase2/agent-handle-resolver.ts": { "generic-supabase-import": 1 },
-  "src/core/phase2/agent-runtime-adapter.ts": { "generic-supabase-import": 1 },
-  "src/core/execution/state-manager.ts": { "direct-supabase-client": 1 },
-  "src/core/safety/queue-processor.ts": { "generic-supabase-import": 1 },
-  "src/core/smith/SupabaseMemory.ts": { "generic-supabase-import": 1 }
-};
+// No legacy exceptions remain. Keep this empty so any future generic
+// Supabase dependency in guarded ZOON authority roots fails the gate.
+const LEGACY_ALLOWLIST = {};
 
 const GENERIC_IMPORT = /(?:from\s*|import\s*\()\s*["'](?:@\/lib\/supabase(?:Admin)?(?:\/admin)?|(?:\.{1,2}\/)+lib\/supabase(?:Admin)?(?:\/admin)?|(?:\.{1,2}\/)+src\/lib\/supabase(?:Admin)?(?:\/admin)?)["']/;
 const GENERIC_ENV_ACCESS = /\bprocess\s*\.\s*env\s*(?:\.\s*(?:SUPABASE_SERVICE_ROLE_KEY|SUPABASE_URL|NEXT_PUBLIC_SUPABASE_URL)\b|\[\s*[\"'](?:SUPABASE_SERVICE_ROLE_KEY|SUPABASE_URL|NEXT_PUBLIC_SUPABASE_URL)[\"']\s*\])/g;
