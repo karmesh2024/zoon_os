@@ -432,3 +432,9 @@ Validation runs `48042926675` (identity) and `48042926691` (persistence boundary
 - Role remains NOLOGIN. A separate runtime LOGIN credential and secret-manager configuration are still required before application activation.
 - Catalog note: `postgres` has an administrative membership entry with `ADMIN OPTION=true`, `INHERIT=false`, `SET=false`; it is not an application principal and does not inherit/assume the reader role. `anon` and `authenticated` are not members.
 - B0 remains OPEN.
+
+
+
+### Administrative membership reconciliation
+
+Migration 007 is present in the repository and migration history. Its `REVOKE zoon_identity_reader FROM postgres` statement did not remove the catalog membership because the recorded grantor is `supabase_admin`. The remaining membership has `ADMIN OPTION=true`, `INHERIT=false`, and `SET=false`; it cannot be used to inherit or assume the reader role and is not granted to `anon` or `authenticated`. Treat this as provider-level administrative metadata to reconcile with the Supabase admin principal later, not as an application credential. The dedicated runtime LOGIN role remains uncreated.
