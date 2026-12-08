@@ -1,34 +1,32 @@
 // @ts-nocheck
-import { supabase } from '@/lib/supabase';
+import { getSupabaseAdmin } from '@/lib/supabase/zoon-admin';
 
 /**
- * Zoon OS Circuit Breaker Service v1.0
- * مسؤول عن حماية النظام من الوكلاء الذين يفشلون بشكل متكرر
+ * Zoon OS Circuit Breaker Service.
+ * Persistence belongs to the independent ZOON project, never the generic
+ * legacy Supabase client. Until the runtime schema is migrated, production
+ * execution fails closed when the circuit state cannot be read.
  */
 export class CircuitBreaker {
   private static MAX_FAILURES = 3;
-  private static RECOVERY_TIMEOUT_MIN = 5; // 5 دقائق
+  private static RECOVERY_TIMEOUT_MIN = 5;
 
-  /**
-   * التحقق من توفر الوكيل
-   */
   static async isAgentAvailable(agentName: string): Promise<boolean> {
     try {
-      const { data, error } = await supabase!
+      const { data, error } = await getSupabaseAdmin()
         .from('zoon_circuit_breaker')
         .select('*')
         .eq('agent_name', agentName)
         .single();
 
-      if (error || !data) return true; // إذا لم يوجد سجل، الوكيل متاح
+      if (error) throw error;
+      if (!data) return true;
 
       if (data.is_circuit_open) {
         const lastFailure = new Date(data.last_failure_at).getTime();
-        const now = Date.now();
-        const diffMin = (now - lastFailure) / (1000 * 60);
+        const diffMin = (Date.now() - lastFailure) / (1000 * 60);
 
         if (diffMin >= this.RECOVERY_TIMEOUT_MIN) {
-          // محاولة تعافي تلقائي
           await this.resetAgent(agentName);
           return true;
         }
@@ -38,24 +36,24 @@ export class CircuitBreaker {
       return true;
     } catch (err) {
       console.error(`[Circuit Breaker] Error checking agent ${agentName}:`, err);
-      return true; // في حال خطأ في الاتصال، نسمح بالمرور
+      return process.env.NODE_ENV !== 'production';
     }
   }
 
-  /**
-   * تسجيل فشل وكيل
-   */
   static async recordFailure(agentName: string): Promise<void> {
-    const { data } = await supabase!
+    const client = getSupabaseAdmin();
+    const { data, error } = await client
       .from('zoon_circuit_breaker')
       .select('failure_count')
       .eq('agent_name', agentName)
       .single();
 
+    if (error && error.code !== 'PGRST116') throw error;
+
     const newCount = (data?.failure_count || 0) + 1;
     const isOpen = newCount >= this.MAX_FAILURES;
 
-    await supabase!
+    const { error: writeError } = await client
       .from('zoon_circuit_breaker')
       .upsert({
         agent_name: agentName,
@@ -63,27 +61,24 @@ export class CircuitBreaker {
         last_failure_at: new Date().toISOString(),
         is_circuit_open: isOpen
       }, { onConflict: 'agent_name' });
-    
-    // تسجيل الحدث في Audit Logs
+
+    if (writeError) throw writeError;
+
     const { ZoonAuditService } = await import('../observability/audit-service');
-    
     if (isOpen) {
-      console.warn(`[Circuit Breaker] 🔴 Circuit OPEN for agent: ${agentName}`);
+      console.warn(`[Circuit Breaker] Circuit OPEN for agent: ${agentName}`);
       await ZoonAuditService.logCircuitOpen(agentName, { failureCount: newCount, timestamp: new Date().toISOString() });
     } else {
       await ZoonAuditService.logAgentFailure(agentName, { failureCount: newCount, timestamp: new Date().toISOString() });
     }
   }
 
-  /**
-   * تصفير عداد الفشل عند النجاح
-   */
   static async recordSuccess(agentName: string): Promise<void> {
     await this.resetAgent(agentName);
   }
 
   private static async resetAgent(agentName: string): Promise<void> {
-    await supabase!
+    const { error } = await getSupabaseAdmin()
       .from('zoon_circuit_breaker')
       .upsert({
         agent_name: agentName,
@@ -91,5 +86,7 @@ export class CircuitBreaker {
         is_circuit_open: false,
         last_failure_at: null
       }, { onConflict: 'agent_name' });
+
+    if (error) throw error;
   }
 }
