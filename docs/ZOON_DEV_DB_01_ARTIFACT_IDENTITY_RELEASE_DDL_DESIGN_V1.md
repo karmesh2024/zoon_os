@@ -193,6 +193,35 @@ create index ix_artifacts_origin_project
   on developer.artifacts (owner_organization_id, origin_project_id)
   where origin_project_id is not null;
 
+-- Artifact identity and provenance are stable. Descriptive metadata and
+-- lifecycle may change; ownership, kind, slug and origin do not.
+create function internal.guard_artifact_identity_fields()
+returns trigger
+language plpgsql
+set search_path = pg_catalog
+as $
+begin
+  if new.owner_organization_id is distinct from old.owner_organization_id
+     or new.owner_organization_type is distinct from old.owner_organization_type
+     or new.origin_project_id is distinct from old.origin_project_id
+     or new.artifact_kind is distinct from old.artifact_kind
+     or new.slug is distinct from old.slug
+     or new.created_by_user_id is distinct from old.created_by_user_id
+     or new.created_at is distinct from old.created_at then
+    raise exception 'ZOON_ARTIFACT_IDENTITY_IMMUTABLE'
+      using errcode = '55000';
+  end if;
+  return new;
+end;
+$;
+
+revoke all on function internal.guard_artifact_identity_fields()
+  from public, anon, authenticated, service_role;
+
+create trigger trg_artifact_identity_fields_immutable
+before update on developer.artifacts
+for each row execute function internal.guard_artifact_identity_fields();
+
 create table developer.artifact_releases (
   id uuid primary key default gen_random_uuid(),
 
@@ -301,7 +330,7 @@ commit;
 - The composite organization/type FK makes `owner_organization_type` a constrained discriminator. It prevents Customer/Platform ownership and prevents changing the owning organization type while artifacts exist.
 - The SQL above does not yet enforce that `created_by_user_id` is an active member of the owner organization/project. That is a trusted server authorization requirement and will be implemented with the membership/permission runtime; the FK only proves the user exists.
 - RLS is enabled but no policies or runtime grants are created in this slice. This is intentionally fail-closed. Do not grant `service_role` table access as a shortcut: it bypasses RLS.
-- The immutability trigger protects release rows from accidental privileged mutation. Runtime roles will also have no UPDATE/DELETE privileges. A privileged migration operator can still alter schema/triggers; that is controlled operational access.
+- The artifact identity trigger prevents changing ownership, kind, slug, origin project and creation provenance after creation while allowing authorized metadata/lifecycle updates. The release trigger protects release rows from accidental privileged mutation. Runtime roles will also have no UPDATE/DELETE privileges on releases. A privileged migration operator can still alter schema/triggers; that is controlled operational access.
 - The SQL assumes the private package store has immutable object/version semantics. A mutable storage key would undermine release immutability even if the database row cannot change.
 - PostgreSQL regex is a structural SemVer guard only. The TypeScript publisher must use a complete SemVer 2.0 parser, including prerelease numeric identifier rules.
 - The SQL intentionally does not add typed specs, dependencies, certification, listing, installation, credentials, or customer tables. Those belong to subsequent migrations and owner domains.
@@ -337,7 +366,7 @@ A client-provided `owner_organization_id`, `project_id` or `created_by_user_id` 
 - Null origin project accepted.
 - Duplicate slug for same org + kind rejected; same slug across different orgs or kinds accepted.
 - Invalid slug, kind, state, empty display name rejected.
-- Artifact owner, kind and origin project immutable after creation by runtime contract/trigger or restricted update grants.
+- Artifact owner, owner type, kind, slug, origin project, creator and created_at immutable after creation by trigger and restricted update grants; descriptive metadata/lifecycle remain mutable under authorization.
 - Release with wrong artifact kind rejected.
 - Duplicate version or release sequence per artifact rejected.
 - Invalid SemVer structure rejected; full SemVer validation tested in publisher unit tests.
