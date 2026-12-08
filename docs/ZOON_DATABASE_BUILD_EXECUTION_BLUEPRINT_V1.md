@@ -158,6 +158,8 @@
 
 **الهدف:** تمثيل الشركة وأقسامها وقوتها العاملة الرقمية والبشرية دون خلطها بعضويات الناشر.
 
+ملكية Tenant تعود إلى Customer Organization. ارتباط الناشر أو Integrator بالعميل يسجل في علاقة Provider مستقلة ومتعددة المزودين؛ لا يثبت الملكية ولا يمنح الوصول. راجع TEN-OWN-01 في وثيقة ZOON_TENANT_OWNERSHIP_AND_PROVIDER_RELATIONSHIP_DECISION_V1.md.
+
 يشمل:
 - Customer organization / tenant lifecycle.
 - Business units/departments والهيكل الهرمي.
@@ -354,4 +356,5 @@ Human User
 - docs/ZOON_TRACK_A15_D73_ENTERPRISE_RUNTIME_ARCHITECTURE.md
 - docs/ZOON_TRACK_A15_D74_CUSTOMER_INTEGRATION_AND_DELEGATED_OPERATIONS_ARCHITECTURE.md
 - docs/ZOON_TRACK_A15_I39A_PHYSICAL_SCHEMA_REVIEW_AND_B2_MINIMUM_SLICE.md
+- docs/ZOON_TENANT_OWNERSHIP_AND_PROVIDER_RELATIONSHIP_DECISION_V1.md
 - docs/ZOON_SUPABASE_CREDENTIAL_BOUNDARY_AND_MIGRATION_PLAN.md
