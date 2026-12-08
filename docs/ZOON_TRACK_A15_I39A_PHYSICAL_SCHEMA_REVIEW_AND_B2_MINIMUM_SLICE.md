@@ -1311,3 +1311,59 @@ For the current identity schema, identity.tenants.organization_id is interpreted
 The composite relationship proposed in the earlier text between Tenant owner organization and provisioning project is superseded. A future customer.tenant_provider_relationships model must carry both customer tenant/owner scope and provider project/provider organization scope, with composite foreign keys on each side. This is a relationship record, not an authorization grant.
 
 This correction supersedes only the conflicting Tenant-owner/provider-project statements in Sections 9–10. Other I39A identity boundary decisions remain in force unless separately superseded.
+
+
+## 21. Post-B1 reconciliation — the independent ZOON database and Identity migrations now exist
+
+**Review date:** 2026-12-08  
+**Controlling live-state record:** docs/ZOON_DATABASE_BUILD_EXECUTION_BLUEPRINT_V1.md and docs/ZOON_IDENTITY_SCHEMA_RECONCILIATION_AND_NEXT_MIGRATION_PLAN.md.
+
+Sections 1–8 and the earlier proposed B2.1 table inventory were written before the independent ZOON project was created and before migrations 001–005 were applied. Their statements that no independent project/database exists and that the first B2.1 schema should create new identity tables with zoon_ prefixes are historical proposals. They must not be followed literally now.
+
+### 21.1 Verified current baseline
+
+The independent project is active on PostgreSQL 17. Its migration ledger contains 001–005. The private schemas contain 19 tables in identity and one table in internal. The other domain schemas exist but do not yet contain domain tables. Migration 006 remains a Git proposal and is not applied. The first Platform Owner bootstrap has already been executed and must never be repeated.
+
+### 21.2 No parallel identity model
+
+**Do not create proposed duplicate zoon_-prefixed identity tables.** The live identity.* model is now canonical unless a specific defect is proven and corrected by a reviewed forward migration.
+
+Map the earlier conceptual B2.1 inventory to the live schema as follows:
+
+| Earlier conceptual entity | Current canonical live object |
+|---|---|
+| Identity subject | identity.users + identity.auth_identities |
+| User profile | identity.user_profiles |
+| Organization | identity.organizations |
+| Organization membership | identity.organization_memberships |
+| Project | identity.projects |
+| Project membership | identity.project_memberships |
+| Organization role | identity.organization_roles |
+| Platform role | identity.platform_roles |
+| Permission catalogue | identity.permission_catalog |
+| Organization role permissions | identity.role_permissions |
+| Platform role permissions | identity.platform_role_permissions |
+| Organization membership role assignment | identity.membership_role_assignments |
+| Platform role assignment | identity.platform_role_assignments |
+| Organization invitation | identity.organization_invitations |
+| Customer tenant | identity.tenants |
+| Tenant membership | identity.tenant_memberships |
+| Workload/service principal | identity.service_principals |
+| First-owner bootstrap evidence | internal.platform_owner_bootstrap_events |
+
+This mapping is conceptual; it does not assert that every proposed lifecycle/version/audit feature is already implemented in the live tables. Gaps are handled through targeted additive/forward migrations, not a second identity system.
+
+### 21.3 Updated migration rule
+
+- Preserve migration history 001–005 exactly; never rewrite applied migrations.
+- Do not replay the old B2.1 package against the live project.
+- Any identity correction must be a new forward migration after a precise contract review.
+- The next identity/runtime work is to complete trusted Auth-to-canonical-user resolution, organization/project/tenant membership resolution, exact permission evaluation and request-bound ExecutionContext.
+- Migration 006 must be reviewed against the actual runtime connection and credential architecture; it is not a ready-to-use database login.
+- Tenant ownership follows the correction in Section 12 and the separate TEN-OWN-01 decision: identity.tenants.organization_id is the Customer Organization owner, while provider projects are recorded separately.
+
+### 21.4 Gate status correction
+
+B0 was closed for controlled build execution, and the independent project was created. This does not mean application runtime, RLS adversarial tests, backup/restore, all B0 follow-ups or production readiness are complete. Historical B0/B1 statements in this document and older D76/D71 records are superseded by the 2026-12-08 database blueprint for current project state and execution order.
+
+This reconciliation supersedes only the pre-creation project-status and duplicate B2.1 identity-table proposals. All useful security and relational design findings remain applicable where they do not conflict with the live schema and the later ownership correction.
