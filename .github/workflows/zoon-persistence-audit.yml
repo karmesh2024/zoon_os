@@ -1,6 +1,7 @@
 name: ZOON Persistence Boundary Audit
 
 on:
+  workflow_dispatch:
   push:
     branches:
       - security/track-a-zoon-independent-identity-2026-12-04
@@ -10,6 +11,18 @@ on:
       - "package.json"
       - "package-lock.json"
       - ".github/workflows/zoon-persistence-audit.yml"
+      - "src/lib/auth/**"
+      - "src/lib/database/**"
+      - "src/lib/supabase/**"
+      - "src/core/security/**"
+      - "src/core/phase2/**"
+      - "src/core/execution/**"
+      - "src/core/mother-core/**"
+      - "src/core/desktop/**"
+      - "src/core/evals/**"
+      - "src/core/safety/**"
+      - "src/core/smith/**"
+      - "src/services/mother-core/**"
 
 permissions:
   contents: read
@@ -22,7 +35,7 @@ jobs:
   persistence-audit:
     name: Persistence census and boundary checks
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 30
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -35,6 +48,39 @@ jobs:
 
       - name: Install locked dependencies
         run: npm ci
+
+      - name: Prepare reports directory
+        run: mkdir -p reports
+
+      - name: Run production dependency audit
+        id: production-audit
+        continue-on-error: true
+        run: npm audit --omit=dev --json > reports/npm-audit-production.json
+
+      - name: Run complete dependency audit
+        id: complete-audit
+        continue-on-error: true
+        run: npm audit --json > reports/npm-audit-all.json
+
+      - name: Print dependency audit summary
+        if: always()
+        run: |
+          node - <<'NODE'
+          const fs = require('node:fs');
+          for (const file of ['reports/npm-audit-production.json', 'reports/npm-audit-all.json']) {
+            if (!fs.existsSync(file)) { console.log(file + ': report missing'); continue; }
+            try {
+              const report = JSON.parse(fs.readFileSync(file, 'utf8'));
+              const counts = report.metadata?.vulnerabilities || {};
+              const packages = Object.entries(report.vulnerabilities || {}).map(([name, v]) => ({
+                name, severity: v.severity, direct: v.isDirect, range: v.range, fixAvailable: v.fixAvailable
+              }));
+              console.log(JSON.stringify({ file, counts, affectedPackages: packages }, null, 2));
+            } catch (error) {
+              console.log(JSON.stringify({ file, parseError: String(error) }));
+            }
+          }
+          NODE
 
       - name: Generate persistence census
         id: census
@@ -61,6 +107,8 @@ jobs:
       - name: Report gate outcomes
         if: always()
         run: |
+          echo "production_dependency_audit=${{ steps.production-audit.outcome }}"
+          echo "complete_dependency_audit=${{ steps.complete-audit.outcome }}"
           echo "census=${{ steps.census.outcome }}"
           echo "standard_boundary=${{ steps.standard.outcome }}"
           echo "strict_boundary=${{ steps.strict.outcome }}"
@@ -76,11 +124,14 @@ jobs:
             echo "::warning::Strict boundary gate remains open; review the reported legacy debt."
           fi
 
-      - name: Upload persistence census
+      - name: Upload census and dependency audit reports
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: zoon-persistence-census-${{ github.sha }}
-          path: reports/zoon-persistence-census.json
+          name: zoon-persistence-and-dependency-audit-${{ github.sha }}
+          path: |
+            reports/zoon-persistence-census.json
+            reports/npm-audit-production.json
+            reports/npm-audit-all.json
           if-no-files-found: warn
           retention-days: 14
