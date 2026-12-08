@@ -76,19 +76,21 @@ Customer Organization ── Customer Tenant
 حقول مبدئية:
 - id UUID
 - owner_organization_id
-- project_id
+- origin_project_id (optional; provenance only, not ownership or authorization boundary)
+- owner_organization_type (constrained to FREELANCER / DEVELOPER_COMPANY and tied to identity.organizations through composite FK)
 - artifact_kind: COMPONENT / CAPABILITY / DIGITAL_EMPLOYEE
 - slug
 - display_name
 - lifecycle_state
 - created_by_user_id
 - created_at / updated_at
-- version
+
+لا يوجد حقل version في Artifact؛ الإصدارات تسجل حصرياً في artifact_releases.
 
 قيود:
-- composite FK يثبت أن project_id تابع إلى owner_organization_id.
+- composite FK يثبت أن origin_project_id تابع إلى owner_organization_id عند وجوده؛ المشروع يسجل مصدر/سياق الإنشاء فقط، ولا ينقل ملكية Artifact أو يمنح وصولاً. المشاركة بين مشاريع المؤسسة تحتاج Project Artifact Binding منفصلاً لاحقاً.
 - unique (owner_organization_id, artifact_kind, slug).
-- owner organization يجب أن تكون FREELANCER أو DEVELOPER_COMPANY وفق سياسة النشر.
+- owner organization يجب أن تكون FREELANCER أو DEVELOPER_COMPANY، ويثبت ذلك FK مركب على (id, organization_type) وليس UI فقط.
 - لا يقبل CUSTOMER أو PLATFORM كمالك Developer Artifact عبر هذا المسار.
 - لا يسمح بتغيير المالك بعد إنشاء Artifact؛ النقل عملية ownership transfer صريحة ومدققة.
 - lifecycle_state على Artifact لا يعدل محتوى Release سابق.
@@ -100,20 +102,20 @@ Customer Organization ── Customer Tenant
 حقول مبدئية:
 - id UUID
 - artifact_id
-- version_major / version_minor / version_patch أو version string مضبوط
+- release_sequence + SemVer version string
 - manifest_schema_version
-- manifest_json canonicalized
-- content_digest SHA-256
+- manifest_json canonicalized (RFC 8785 JCS)
+- manifest_digest + package_digest (SHA-256، 32-byte values)
 - signature_algorithm / signing_key_id / signature
-- source_revision
-- build_provenance_ref
+- package_storage_key (opaque private immutable object key)
+- source_revision + build_provenance_json
+- runtime_compatibility_json
 - created_by_user_id
 - created_at
-- immutable_at
 
 قيود:
 - unique (artifact_id, version)
-- لا UPDATE/DELETE من runtime roles؛ التصحيح ينتج Release جديداً.
+- لا UPDATE/DELETE من runtime roles؛ release row append-only مع trigger يمنع UPDATE/DELETE؛ التصحيح ينتج Release جديداً. لا نخزن mutable status أو latest pointer داخل Release.
 - التحقق من digest على canonical manifest والـartifacts المرفقة، لا على JSON غير مستقر الترتيب.
 - التوقيع لا يعني certification؛ التوقيع يثبت المصدر/سلامة الحزمة، والتصديق قرار منفصل.
 - لا يسمح بـmutable latest pointer أن يغير Release مثبتاً في Product Release أو Installation أو Run.
@@ -337,6 +339,10 @@ REQUESTED → ACCEPTED → CONFIGURING → ACTIVE → SUSPENDED / UPDATE_PENDING
 | DEV-DB-06 | P0 | OPEN | No customer credential/tenant leakage into developer package |
 | DEV-DB-07 | P0 | OPEN | Cross-org and immutable-release negative tests |
 
-## 14. عدم التنفيذ
+## 14. تحديث تصميم DEV-DB-01
+
+التفاصيل الفيزيائية والـDDL المقترح والقيود والفهارس ومصفوفة الصلاحيات والاختبارات موثقة في `docs/ZOON_DEV_DB_01_ARTIFACT_IDENTITY_RELEASE_DDL_DESIGN_V1.md`. هذه الوثيقة هي المرجع التفصيلي لـDEV-DB-01، وت supersede الحقول الأولية العامة أعلاه عند أي تعارض.
+
+## 15. عدم التنفيذ
 
 هذه الوثيقة لا تنشئ جداول ولا migrations ولا تمنح أي صلاحيات. لا تنقل البيانات التجريبية القديمة. لا تغير Remony أو Neon أو إعدادات ZOON الحية. لا تعتبر وجود الواجهات الحالية دليلاً على اكتمال هذه الدورة.
