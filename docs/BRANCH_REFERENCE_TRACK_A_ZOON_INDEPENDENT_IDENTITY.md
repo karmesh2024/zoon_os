@@ -266,3 +266,11 @@ A branch-scoped, test-gated workflow was added at `.github/workflows/zoon-depend
 - commits only `package.json` and `package-lock.json` to this isolated branch.
 
 At this documentation update, the workflow run is still executing; no dependency upgrade is claimed as completed. No change is made to `main`, production, or the live Supabase project.
+
+
+
+### 12.11 Dependency workflow first-run correction
+
+- First remediation run `48039576398` applied the targeted package/lockfile update commands, but `npm audit fix --package-lock-only` returned exit code 1 because non-critical advisories remained (47 total: 6 low, 29 moderate, 12 high; no critical were reported in that post-fix full-tree summary). The workflow stopped before `npm ci`, tests, or commit; therefore no package changes were committed.
+- The workflow was corrected to continue after npm reports residual advisories, then validate the exact lockfile and require zero critical production advisories before committing.
+- Retry run `48039925685` is currently in progress. No successful dependency remediation is claimed yet.
