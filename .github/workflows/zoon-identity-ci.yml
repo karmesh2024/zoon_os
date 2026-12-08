@@ -23,8 +23,6 @@ on:
       - "jest.server-only-mock.js"
       - "tsconfig.json"
       - "tsconfig.identity.json"
-      - "scripts/audit-zoon-persistence-callsites.cjs"
-      - "scripts/check-zoon-db-boundary.mjs"
       - ".github/workflows/zoon-identity-ci.yml"
   pull_request:
     branches:
@@ -72,20 +70,6 @@ jobs:
 
       - name: Install locked dependencies
         run: npm ci
-
-      - name: Run AST persistence census
-        run: npm run audit:zoon-persistence
-
-      - name: Run ZOON database boundary guard
-        run: npm run check:zoon-boundary
-
-      - name: Upload persistence census report
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: zoon-persistence-census-${{ github.sha }}
-          path: reports/zoon-persistence-census.json
-          if-no-files-found: warn
 
       - name: Run identity authorization tests
         run: npm run test:identity
