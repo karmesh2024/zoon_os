@@ -26,6 +26,8 @@ comment on role zoon_identity_reader is
 
 revoke all on schema identity from zoon_identity_reader;
 grant usage on schema identity to zoon_identity_reader;
+grant usage on schema auth to zoon_identity_reader;
+grant execute on function auth.uid() to zoon_identity_reader;
 
 -- Remove any table-level access before granting the exact column allowlist.
 revoke all privileges on all tables in schema identity from zoon_identity_reader;
