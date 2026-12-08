@@ -235,3 +235,34 @@ The census artifact is retained for 14 days in GitHub Actions run `48036828045`:
 - `npm ci` reported 53 dependency advisories (6 low, 29 moderate, 15 high, 3 critical). A separate `npm audit --json` triage is required to distinguish production from development dependencies. Do not run `npm audit fix --force`.
 - Identity validation on commit `d3ccc03c28c87e5ca72b4e134a087577d8e95741`: 6 suites / 33 tests passed; `tsconfig.identity.json` passed. Repository-wide TypeScript baseline still reports 94 diagnostics across 24 files; this remains a separate tracked cleanup and is not represented as green.
 - No runtime schema migration, role creation, database credential, or production change was made by the census or boundary workflows.
+
+
+
+## 12.9 Legacy Supabase credential and tenant-JWT containment — 2026-12-08
+
+Two additional security fixes were committed on this branch:
+
+1. `src/lib/supabase/base.ts` no longer falls back from the generic project's URL to `ZOON_SUPABASE_SERVICE_ROLE_KEY`. The generic client now accepts only `SUPABASE_SERVICE_ROLE_KEY`, preventing a ZOON service key from being paired with the legacy project's `NEXT_PUBLIC_SUPABASE_URL`.
+2. `getTenantClient(jwt)` no longer returns the shared anonymous client while ignoring the supplied JWT. It now delegates to `src/lib/supabase/legacy-tenant-client.ts`, requires a non-empty server-verified user JWT, and attaches it as the Authorization bearer token. This remains a legacy generic-project adapter; it is not approved for ZOON identity or customer-system connections.
+
+Regression coverage added:
+- `src/lib/supabase/base.test.ts`: proves the generic client cannot fall back to the ZOON service-role key.
+- `src/lib/supabase/legacy-tenant-client.test.ts`: proves missing JWT is rejected and a verified JWT is attached to the user-scoped client.
+- Both tests are included in `npm run test:identity`.
+
+Validation on commit `65d50245d28fca161781f9afbb5d256aca3b8300`:
+- Identity authorization suite: 8 suites / 37 tests passed.
+- `tsconfig.identity.json`: passed.
+- Repository-wide TypeScript baseline: 94 diagnostics across 24 files, unchanged from the prior baseline after the single `zoon-admin.test.ts` mock typing correction. This is a non-blocking report and remains open.
+
+## 12.10 Dependency remediation workflow
+
+A branch-scoped, test-gated workflow was added at `.github/workflows/zoon-dependency-remediation.yml`. It:
+- pins Next.js to the npm-audit recommended patched line `16.5.1`;
+- overrides `cross-spawn` to `7.1.1` and `handlebars` to `4.7.10`;
+- regenerates the lockfile without `--force`;
+- runs `npm ci`, the identity test suite, and identity TypeScript check;
+- refuses to commit if critical production advisories remain;
+- commits only `package.json` and `package-lock.json` to this isolated branch.
+
+At this documentation update, the workflow run is still executing; no dependency upgrade is claimed as completed. No change is made to `main`, production, or the live Supabase project.
