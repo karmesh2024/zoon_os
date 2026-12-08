@@ -396,10 +396,10 @@ A client-provided `owner_organization_id`, `project_id` or `created_by_user_id` 
 
 ## 8. Open decisions that block final migration approval
 
-1. **Signing-key trust registry and custody:** choose server-side protected key provider, public-key registry shape, key rotation/revocation and signing payload binary encoding.
-2. **Private package storage:** select private Supabase Storage bucket or provider-neutral object store; guarantee immutable object versions and define retention/deletion.
-3. **Developer runtime database principal:** define a narrow server-only role/credential and membership-aware RLS policy model. Migration 006 is only an identity reader proposal and does not solve Developer write authorization.
-4. **Artifact ownership transfer:** v1 should prohibit direct owner mutation. If future transfer is required, implement a separately authorized, dual-party, audited ownership-transfer workflow; do not add an owner update endpoint.
+1. **Signing-key semantics and provider:** design decision recorded in `docs/ZOON_RELEASE_SIGNING_AND_PACKAGE_STORAGE_POLICY_V1.md`: ZOON Publisher Attestation, server-only environment-secret adapter for development, KMS/HSM adapter later, platform public-key registry and rotation. Actual key generation/configuration and registry migration remain later work.
+2. **Private package storage:** design decision recorded: private bucket in independent ZOON Supabase project, content-addressed create-only uploads and digest verification. Bucket creation, storage policies and quota/retention review remain separate implementation work.
+3. **Developer runtime database principal:** still OPEN and blocks runtime access. Define a narrow server-only role/credential and membership-aware RLS actor-context model. Migration 006 is only an identity reader proposal and does not solve Developer write authorization.
+4. **Artifact ownership transfer:** v1 prohibits direct owner mutation. If future transfer is required, implement a separately authorized, dual-party, audited ownership-transfer workflow; do not add an owner update endpoint.
 5. **Project reuse model:** v1 stores optional origin project only. If projects need explicit shared access, add a separate project-artifact binding table in a later migration rather than redefining ownership.
 
 ## 9. Acceptance and current status
@@ -409,9 +409,10 @@ A client-provided `owner_organization_id`, `project_id` or `created_by_user_id` 
 - [x] Artifact kinds and release identity separated.
 - [x] Release immutability, digest/signature and private package reference contract defined.
 - [x] Initial DDL shape drafted for review.
-- [ ] Signing-key custody and trust registry approved.
-- [ ] Private package storage contract approved.
-- [ ] Dedicated Developer runtime principal and RLS policies designed.
+- [x] Signing semantics, provider abstraction and key lifecycle policy designed.
+- [x] Private package storage target and integrity contract selected.
+- [ ] Public-key registry migration, actual key configuration and private bucket/policies implemented under separate approval.
+- [ ] Dedicated Developer runtime principal and RLS actor-context policies designed.
 - [ ] Migration SQL converted from proposal to versioned migration after review.
 - [ ] Explicit approval to apply on independent ZOON database.
 
