@@ -1,14 +1,10 @@
 // @ts-nocheck
-import { createClient } from '@supabase/supabase-js';
 import { z } from 'zod';
 import { generateObject } from 'ai';
 import { createGoogleGenerativeAI } from '@ai-sdk/google';
-import { getFeatureFlags } from '../config/feature-flags';
+import { getSupabaseAdmin } from '@/lib/supabase/zoon-admin';
 
-const supabaseAdmin = createClient(
-  process.env.ZOON_SUPABASE_URL!,
-  process.env.ZOON_SUPABASE_SERVICE_ROLE_KEY!
-);
+const supabaseAdmin = getSupabaseAdmin();
 
 // ===== أسعار النماذج (سنت / 1000 token) =====
 const MODEL_PRICING: Record<string, { input: number; output: number }> = {
