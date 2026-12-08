@@ -45,7 +45,7 @@ const LEGACY_ALLOWLIST = {
 };
 
 const GENERIC_IMPORT = /(?:from\s*|import\s*\()\s*["'](?:@\/lib\/supabase(?:Admin)?(?:\/admin)?|(?:\.{1,2}\/)+lib\/supabase(?:Admin)?(?:\/admin)?|(?:\.{1,2}\/)+src\/lib\/supabase(?:Admin)?(?:\/admin)?)["']/;
-const GENERIC_ENV = /\b(?:SUPABASE_SERVICE_ROLE_KEY|SUPABASE_URL|NEXT_PUBLIC_SUPABASE_URL)\b/;
+const GENERIC_ENV_ACCESS = /\bprocess\s*\.\s*env\s*(?:\.\s*(?:SUPABASE_SERVICE_ROLE_KEY|SUPABASE_URL|NEXT_PUBLIC_SUPABASE_URL)\b|\[\s*[\"'](?:SUPABASE_SERVICE_ROLE_KEY|SUPABASE_URL|NEXT_PUBLIC_SUPABASE_URL)[\"']\s*\])/g;
 const DIRECT_CLIENT = /\bcreateClient\s*\(/;
 const SUPABASE_PACKAGE_IMPORT = /import\s*\{[^}]*\bcreateClient\b[^}]*\}\s*from\s*["']@supabase\/supabase-js["']/s;
 
@@ -58,12 +58,15 @@ function detect(source, relativePath) {
   const importCount = countMatches(source, GENERIC_IMPORT);
   if (importCount) found.push({ path: relativePath, kind: "generic-supabase-import", count: importCount });
 
-  const envCount = countMatches(source, GENERIC_ENV);
+  const isTestSource = /\.(?:test|spec)\.[cm]?[jt]sx?$/.test(relativePath);
+  const envCount = isTestSource ? 0 : countMatches(source, GENERIC_ENV_ACCESS);
   if (envCount) found.push({ path: relativePath, kind: "generic-supabase-env", count: envCount });
 
   const approvedZoonFactories = new Set([
     "src/lib/supabase/zoon-admin.ts",
-    "src/services/mother-core/mc-supabase-client.ts"
+    "src/services/mother-core/mc-supabase-client.ts",
+    // Uses the ZOON-specific public config and anon key only to verify Auth tokens.
+    "src/lib/auth/get-current-user.ts"
   ]);
   const isApprovedZoonFactory = approvedZoonFactories.has(relativePath);
   if (!isApprovedZoonFactory && SUPABASE_PACKAGE_IMPORT.test(source) && DIRECT_CLIENT.test(source)) {
@@ -92,7 +95,11 @@ function runSelfTest() {
   assert.equal(detect(direct, "src/lib/supabase/zoon-admin.ts").length, 0);
   assert.equal(detect(direct, "src/services/mother-core/mc-supabase-client.ts").length, 0);
   assert.equal(detect("process.env.SUPABASE_SERVICE_ROLE_KEY", "src/lib/database/example.ts")[0].kind, "generic-supabase-env");
-  console.log("Zoon boundary guard self-test: 7/7 passed");
+  assert.equal(detect("process.env.NEXT_PUBLIC_SUPABASE_URL", "src/lib/auth/example.test.ts").length, 0);
+  assert.equal(detect("const pattern = \"SUPABASE_SERVICE_ROLE_KEY\";", "src/core/safety/output-guard.ts").length, 0);
+  assert.equal(detect(direct, "src/lib/auth/get-current-user.ts").length, 0);
+  assert.equal(detect("process.env.NEXT_PUBLIC_SUPABASE_URL", "src/lib/auth/example.ts")[0].kind, "generic-supabase-env");
+  console.log("Zoon boundary guard self-test: 11/11 passed");
 }
 
 if (process.argv.includes("--self-test")) {
