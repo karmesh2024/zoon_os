@@ -60,6 +60,11 @@ jobs:
           mkdir -p reports
           npm audit --omit=dev --json > reports/npm-audit-production-after.json
 
+      - name: Re-audit complete dependency tree
+        id: complete-audit
+        continue-on-error: true
+        run: npm audit --json > reports/npm-audit-all-after.json
+
       - name: Report post-remediation dependency state
         if: always()
         run: |
@@ -75,7 +80,13 @@ jobs:
           const counts = report.metadata?.vulnerabilities || {};
           const packages = Object.entries(report.vulnerabilities || {})
             .map(([name, v]) => ({ name, severity: v.severity, range: v.range, nodes: v.nodes, fixAvailable: v.fixAvailable }));
-          console.log(JSON.stringify({ counts, highAndCriticalPackages: packages }, null, 2));
+          const fullFile = 'reports/npm-audit-all-after.json';
+          const full = fs.existsSync(fullFile) ? JSON.parse(fs.readFileSync(fullFile, 'utf8')) : null;
+          const fullCounts = full?.metadata?.vulnerabilities || {};
+          const fullPackages = Object.entries(full?.vulnerabilities || {})
+            .filter(([, v]) => v.severity === 'critical' || v.severity === 'high')
+            .map(([name, v]) => ({ name, severity: v.severity, range: v.range, nodes: v.nodes, fixAvailable: v.fixAvailable }));
+          console.log(JSON.stringify({ production: { counts, packages }, completeTree: { counts: fullCounts, highAndCriticalPackages: fullPackages } }, null, 2));
           if ((counts.critical || 0) > 0 || (counts.high || 0) > 0) {
             console.error('High or critical production advisories remain; refusing to commit dependency updates.');
             process.exit(1);
