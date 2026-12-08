@@ -242,6 +242,7 @@ Do not combine platform certification tables into `developer` simply because the
 - Reuse vs rebuild decisions: **recorded**.
 - Logical ERD: **defined for review; not yet final DDL**.
 - DEV-DB-01 FK/ownership validation: **completed read-only against live ZOON identity schema**.
+- DEV-DB-01 RLS baseline: **inspected** — four identity membership/ownership tables have RLS enabled and no policies; backend runtime policy/role design is required before any API is connected.
 - DEV-DB-01 SQL: **not created/applied**; remaining design work is final column/check/index/RLS definition and approval.
 - Existing code modified: **none**.
 - CI/build/tests run for this documentation review: **none**.
@@ -257,4 +258,6 @@ Next, finalize DEV-DB-01 exact columns, constraints, indexes and organization/pr
 - `identity.organization_memberships`: unique `(id, organization_id)`.
 - `identity.project_memberships`: composite FK `(project_id, organization_id) → identity.projects(id, organization_id)` and `(membership_id, organization_id) → identity.organization_memberships(id, organization_id)`.
 - This supports the same-organization composite FK from `developer.artifacts(project_id, owner_organization_id)` to `identity.projects(id, organization_id)`.
+- RLS is enabled on `organizations`, `projects`, `organization_memberships` and `project_memberships`, but the live `pg_policies` inspection returned no policies for those four tables. This is default-deny behavior, not a ready-made membership authorization layer.
+- Therefore DEV-DB-01 must not assume browser `authenticated` can query identity membership tables. Keep identity schemas private and add narrowly scoped backend runtime access/policies only after the trusted actor resolver and DB role model are specified. A transaction-local actor context may support RLS defense-in-depth, but it is not a substitute for a trusted server-only database credential and server-derived subject.
 - The live database currently has zero organizations and zero projects; the schema is present, but no Developer organizations/projects have been provisioned. No data was inserted or modified during this inspection.
