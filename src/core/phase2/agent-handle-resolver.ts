@@ -14,7 +14,6 @@
  *   I-4: Match strictly on binding.agent_registration_id (zoon_agents.id)
  */
 
-import { supabase, supabaseAdmin } from '../../lib/supabase';
 import {
   ImmutableBindingSnapshot,
   AgentExecutionError,
@@ -36,7 +35,9 @@ export async function resolveAgentHandle(
   timeout_ms: number,
   customDbClient?: unknown
 ): Promise<AgentHandle> {
-  const client = customDbClient || supabaseAdmin || supabase;
+  // A trusted server-derived ZOON registry client must be injected explicitly.
+  // Never fall back to a generic Supabase client or skip live registration checks.
+  const client = customDbClient;
 
   if (!binding.agent_registration_id) {
     throw new AgentExecutionError(
@@ -45,8 +46,16 @@ export async function resolveAgentHandle(
     );
   }
 
-  // 1. الاستعلام المباشر والدقيق باستخدام agent_registration_id (UUID)
-  if (client) {
+  // 1. Require an explicitly injected, trusted registry client.
+  if (!client) {
+    throw new AgentExecutionError(
+      'AGENT_RUNTIME_HANDLE_NOT_FOUND',
+      'Trusted ZOON agent-registry client is not configured; refusing execution.'
+    );
+  }
+
+  // 2. الاستعلام المباشر والدقيق باستخدام agent_registration_id (UUID)
+  {
     try {
       const { data, error } = await (client as any)
         .from('zoon_agents')
