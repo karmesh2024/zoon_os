@@ -202,8 +202,7 @@ export class LocalDeveloperRepository implements IDeveloperRepository {
 
   public async saveSkill(developerId: string, projectId: string, skill: SkillDraft): Promise<void> {
     const ws = this.ensureWorkspace(developerId);
-    let proj = ws.projects.find((p) => p.project_id === projectId);
-    if (!proj) proj = ws.projects[0];
+    const proj = this.requireProject(ws, projectId);
 
     const existingIdx = proj.skills.findIndex((s) => s.skill_id === skill.skill_id);
     if (existingIdx >= 0) {
@@ -216,8 +215,7 @@ export class LocalDeveloperRepository implements IDeveloperRepository {
 
   public async saveSwarm(developerId: string, projectId: string, swarm: SwarmDraft): Promise<void> {
     const ws = this.ensureWorkspace(developerId);
-    let proj = ws.projects.find((p) => p.project_id === projectId);
-    if (!proj) proj = ws.projects[0];
+    const proj = this.requireProject(ws, projectId);
 
     const existingIdx = proj.swarms.findIndex((s) => s.swarm_id === swarm.swarm_id);
     if (existingIdx >= 0) {
