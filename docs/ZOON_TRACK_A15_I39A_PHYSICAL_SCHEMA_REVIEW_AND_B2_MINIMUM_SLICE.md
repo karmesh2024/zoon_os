@@ -1042,7 +1042,7 @@ A nullable unique FK permits multiple detached subjects because PostgreSQL uniqu
 
 ## 25. Physical project and project-membership constraints — I39A Section 22
 
-**Status:** DOCUMENTED recommendation; exact DDL and formal approval remain open. This section applies the durable `subject_id` correction from Section 21 to the Developer Platform project boundary.
+**Status:** DOCUMENTED recommendation; exact DDL and formal approval remain open. This section applies the durable `subject_id` correction from Section 28 to the Developer Platform project boundary.
 
 ### 25.1 `zoon_projects` — proposed physical contract
 
@@ -1291,7 +1291,7 @@ Do not create a generic `admin.*` wildcard. Avoid granting `execute`, `approve`,
 - **B0-04:** OPEN. **B1/B2:** BLOCKED. This is design documentation only; no SQL, database, migration, runtime code or test was changed/executed.
 
 
-## 12. Superseding correction — Customer Tenant owner vs Publisher/Integrator
+## 27. Superseding correction — Customer Tenant owner vs Publisher/Integrator
 
 **Decision source:** docs/ZOON_TENANT_OWNERSHIP_AND_PROVIDER_RELATIONSHIP_DECISION_V1.md (2026-12-08).
 
@@ -1313,7 +1313,7 @@ The composite relationship proposed in the earlier text between Tenant owner org
 This correction supersedes only the conflicting Tenant-owner/provider-project statements in Sections 9–10. Other I39A identity boundary decisions remain in force unless separately superseded.
 
 
-## 21. Post-B1 reconciliation — the independent ZOON database and Identity migrations now exist
+## 28. Post-B1 reconciliation — the independent ZOON database and Identity migrations now exist
 
 **Review date:** 2026-12-08  
 **Controlling live-state record:** docs/ZOON_DATABASE_BUILD_EXECUTION_BLUEPRINT_V1.md and docs/ZOON_IDENTITY_SCHEMA_RECONCILIATION_AND_NEXT_MIGRATION_PLAN.md.
@@ -1360,7 +1360,7 @@ This mapping is conceptual; it does not assert that every proposed lifecycle/ver
 - Any identity correction must be a new forward migration after a precise contract review.
 - The next identity/runtime work is to complete trusted Auth-to-canonical-user resolution, organization/project/tenant membership resolution, exact permission evaluation and request-bound ExecutionContext.
 - Migration 006 must be reviewed against the actual runtime connection and credential architecture; it is not a ready-to-use database login.
-- Tenant ownership follows the correction in Section 12 and the separate TEN-OWN-01 decision: identity.tenants.organization_id is the Customer Organization owner, while provider projects are recorded separately.
+- Tenant ownership follows the correction in Section 27 and the separate TEN-OWN-01 decision: identity.tenants.organization_id is the Customer Organization owner, while provider projects are recorded separately.
 
 ### 21.4 Gate status correction
 
@@ -1369,11 +1369,11 @@ B0 was closed for controlled build execution, and the independent project was cr
 This reconciliation supersedes only the pre-creation project-status and duplicate B2.1 identity-table proposals. All useful security and relational design findings remain applicable where they do not conflict with the live schema and the later ownership correction.
 
 
-## 26. Global supersession rule for pre-creation B2.1 physical DDL proposals
+## 29. Global supersession rule for pre-creation B2.1 physical DDL proposals
 
 The independent ZOON database now has an applied Identity schema. Therefore, all earlier I39A sections that propose creating a parallel B2.1 identity model with tables named zoon_identity_subjects, zoon_organizations, zoon_projects, zoon_organization_memberships, zoon_project_memberships, zoon_roles, zoon_permissions, zoon_role_permissions, zoon_organization_membership_roles, zoon_organization_invitations, zoon_tenants or zoon_tenant_memberships are **design history only and are not executable instructions**.
 
-This includes later detailed project and project-membership proposals in Sections 22–25 and any migration sequence whose object list assumes those duplicate identity tables. Their useful constraints and threat controls may be retained as design requirements, but they must be mapped onto the live identity.* tables and verified against their actual columns, constraints and lifecycle.
+This includes later detailed project and project-membership proposals in Sections 24–26 and any migration sequence whose object list assumes those duplicate identity tables. Their useful constraints and threat controls may be retained as design requirements, but they must be mapped onto the live identity.* tables and verified against their actual columns, constraints and lifecycle.
 
 Controlling rules:
 1. identity.users + identity.auth_identities remain the canonical human identity model.
