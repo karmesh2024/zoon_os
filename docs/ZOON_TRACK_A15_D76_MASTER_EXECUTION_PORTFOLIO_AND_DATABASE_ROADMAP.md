@@ -187,3 +187,28 @@ This D76 work only consolidates existing records and task dependencies. It did n
 
 **Current gate:** B0 OPEN; B1 BLOCKED; B2 BLOCKED.  
 **Current implementation focus:** B0 closure evidence, not more parallel feature development.
+
+
+## 15. Superseding live database state — 2026-12-08
+
+Sections 1, 4, 5 and any other statements in this document that say the independent ZOON project does not exist, B1 is blocked because no project exists, or B2 migrations are wholly blocked pending project creation are historical as-of 2026-12-06 and are superseded by:
+- docs/ZOON_DATABASE_BUILD_EXECUTION_BLUEPRINT_V1.md
+- docs/ZOON_IDENTITY_SCHEMA_RECONCILIATION_AND_NEXT_MIGRATION_PLAN.md
+
+Current verified state:
+- Independent ZOON Supabase project exists and is ACTIVE_HEALTHY on PostgreSQL 17.
+- Migrations 001–005 are applied.
+- identity contains 19 tables; internal contains one bootstrap evidence table.
+- The other domain schemas exist but do not yet contain their domain tables.
+- Migration 006 remains unapplied and requires separate review/approval.
+- First Platform Owner bootstrap was executed once and must never be repeated.
+
+Updated phase interpretation:
+- B0 is not to be re-opened as a generic pre-project checklist; outstanding B0 security and operational evidence remains tracked in its own source records and must be completed before production readiness.
+- B1 project creation is complete; ongoing secret, region, backup, restore and operational controls remain separate tasks.
+- B2 is partially implemented: Identity/Internal migrations 001–005 are applied. Domain schemas and required security/negative tests remain open.
+- B3 Identity Runtime remains partial and is the immediate application prerequisite.
+- Developer Artifact/Capability/Digital Employee schema is designed in docs/ZOON_DEVELOPER_ARTIFACT_AND_DIGITAL_EMPLOYEE_SCHEMA_V1.md but has no physical tables yet.
+- Customer, Connect, Execution, Memory and Billing schema work remains sequenced by docs/ZOON_DATABASE_BUILD_EXECUTION_BLUEPRINT_V1.md.
+
+This section changes status and sequencing only. It does not close outstanding B0 evidence, declare production readiness, apply migrations, or authorize changes to Supabase settings.
