@@ -158,3 +158,45 @@ No local command should be claimed complete until actually executed in the user'
 **B0 = OPEN. B1 = BLOCKED.**
 
 The next decisive step is not I70. It is to collect the outstanding local and owner evidence in Section 8. Once those items pass, request the user's explicit B1 approval. Do not create another architecture-only audit to avoid this gate.
+
+
+
+## 11. CI evidence update — persistence census and dependency audit (2026-12-08)
+
+Workflow run: `48042114985`, branch `security/track-a-zoon-independent-identity-2026-12-04`, scanned commit `cdb1b27cd7635102de30d4dff1bf13d66643a9cd`.
+
+### 11.1 Persistence census
+
+- Completed successfully using the TypeScript compiler API.
+- 739 source files scanned.
+- 907 findings: 650 persistence calls, 167 module imports, 11 dynamic/CommonJS imports, 9 database-client constructions, 57 persistence `any` casts, 5 Prisma property references and 8 module re-exports.
+- Zero parse/read errors.
+- Census SHA-256: `7ea0687e27958e1fff83e02cf9a624f6195882cf2bf5c73ea5ad9f45a75df461`.
+- Artifact uploaded as `zoon-persistence-and-dependency-audit-cdb1b27cd7635102de30d4dff1bf13d66643a9cd`, artifact ID `16159367495`.
+
+The census is an inventory, not proof that all findings are active runtime database dependencies. Each finding still requires ownership, scope, read/write and trust-boundary classification.
+
+### 11.2 Boundary guard
+
+- Guard self-tests: 11/11 passed.
+- 170 files scanned in guarded Zoon authority roots.
+- Standard boundary guard failed due one unapproved import: `src/core/smith/SMITHAgent.ts` imports the generic legacy Supabase module.
+- Six allowlisted legacy violations remain: three Phase 2 adapters/registry, `src/core/execution/state-manager.ts`, `src/core/safety/queue-processor.ts`, and `src/core/smith/SupabaseMemory.ts`.
+- Strict guard also fails, as expected while legacy debt remains.
+
+Do not add `SMITHAgent.ts` to the allowlist. Its current use of a generic `supabaseServiceRole || supabase` client reaches dynamic table reads, output storage uploads and native-tools writes. Replace this with a scoped customer connector/storage boundary or disable those operations explicitly until such a boundary exists. Do not replace it with an anonymous client as a shortcut.
+
+### 11.3 Dependency audit
+
+- Production dependency audit: zero reported vulnerabilities.
+- Full dependency tree: 18 moderate vulnerabilities, zero high and zero critical. The full audit step returned a non-zero exit code and requires package-level review; do not run broad `npm audit fix` automatically.
+
+### 11.4 Gate outcome
+
+- Census generation: PASS.
+- Standard database boundary: FAIL due the unapproved SMITHAgent import.
+- Strict database boundary: FAIL due the unapproved import and six known legacy violations.
+- Complete dependency audit: FAIL (18 moderate findings).
+- Therefore B0 remains OPEN. The next implementation priority is to isolate SMITHAgent's data/storage authority, then retire the six allowlisted legacy dependencies in dependency order and re-run both guards. The audit workflow ran on `cdb1b27`; this report update itself does not claim a new scan on the later documentation-only commits.
+
+No database migration, live Supabase schema, grant, policy, credential or production deployment was changed by this workflow.
