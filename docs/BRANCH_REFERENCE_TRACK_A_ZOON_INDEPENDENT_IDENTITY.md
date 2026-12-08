@@ -368,3 +368,14 @@ Next required implementation: design and implement a server-side CustomerSystemC
 - Production npm audit: 0 findings. Full dependency audit: 18 moderate, 0 high, 0 critical.
 - The six legacy boundary files remain tracked debt and must be removed from the allowlist only after their actual access paths are replaced and tested.
 - B0 remains OPEN. No database migration or live project mutation was performed.
+
+
+
+## 12.9 Legacy StateManager containment — 2026-12-08
+
+Commits:
+- `44caa1a12236e056c27d66ef5d40d7755b451d88`: removed the direct global service-role client from `src/core/execution/state-manager.ts`; session reads now return null until a trusted ExecutionContext-scoped repository exists. Existing write paths were already fail-closed.
+- `7b1cf51533a9bacaca8dbc27b981b5363770a71b`: added regression tests for fail-closed reads and retained in-memory initial-state creation.
+- `e1acc0b06f4241b2f3d64101fde6d4ff0ec27da3`: included the regression test in `npm run test:identity`.
+
+Validation runs `48042926675` (identity) and `48042926691` (persistence boundary) were queued/in progress at the time of this note. Do not claim the new regression passed until the run for exact commit `e1acc0b` completes.
