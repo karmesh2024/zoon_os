@@ -2,6 +2,7 @@ jest.mock("server-only", () => ({}));
 
 import {
   createZoonIdentityRepository,
+  runIdentityQueryInSubjectTransaction,
   type IdentityQueryExecutor,
 } from "@/lib/auth/zoon-identity-repository";
 
@@ -57,6 +58,7 @@ describe("Zoon canonical identity repository", () => {
     expect(executor.query).toHaveBeenCalledTimes(1);
     const [sql, values] = executor.query.mock.calls[0];
     expect(values).toEqual([AUTH_USER_ID]);
+    expect(executor.query.mock.calls[0][2]).toBe(AUTH_USER_ID);
     expect(sql).toContain("ai.auth_user_id = $1::uuid");
     expect(sql).toContain("u.status = 'ACTIVE'");
     expect(sql).toContain("pra.revoked_at is null");
@@ -143,4 +145,85 @@ describe("Zoon canonical identity repository", () => {
       repository.resolvePlatformPrincipal(AUTH_USER_ID)
     ).rejects.toThrow("database unavailable");
   });
+  it("sets the verified Auth subject transaction-locally before the RLS-protected query", async () => {
+    const rows = [
+      {
+        canonical_user_id: CANONICAL_USER_ID,
+        role_key: "PLATFORM_OWNER",
+        permission_key: "platform.users.read",
+        permission_scope: "PLATFORM",
+      },
+    ];
+    const client = {
+      query: jest.fn()
+        .mockResolvedValueOnce({ rows: [] }) // BEGIN
+        .mockResolvedValueOnce({ rows: [] }) // set_config
+        .mockResolvedValueOnce({ rows }) // identity SELECT
+        .mockResolvedValueOnce({ rows: [] }), // COMMIT
+      release: jest.fn(),
+    };
+    const pool = {
+      connect: jest.fn().mockResolvedValue(client),
+    };
+
+    await expect(
+      runIdentityQueryInSubjectTransaction(
+        pool as any,
+        "select identity",
+        [AUTH_USER_ID],
+        AUTH_USER_ID
+      )
+    ).resolves.toEqual({ rows });
+
+    expect(client.query.mock.calls).toEqual([
+      ["BEGIN"],
+      ["select set_config('request.jwt.claim.sub', $1, true)", [AUTH_USER_ID]],
+      ["select identity", [AUTH_USER_ID]],
+      ["COMMIT"],
+    ]);
+    expect(client.release).toHaveBeenCalledTimes(1);
+  });
+
+  it("rolls back and releases the connection when the RLS query fails", async () => {
+    const failure = new Error("database unavailable");
+    const client = {
+      query: jest.fn()
+        .mockResolvedValueOnce({ rows: [] }) // BEGIN
+        .mockResolvedValueOnce({ rows: [] }) // set_config
+        .mockRejectedValueOnce(failure) // identity SELECT
+        .mockResolvedValueOnce({ rows: [] }), // ROLLBACK
+      release: jest.fn(),
+    };
+    const pool = {
+      connect: jest.fn().mockResolvedValue(client),
+    };
+
+    await expect(
+      runIdentityQueryInSubjectTransaction(
+        pool as any,
+        "select identity",
+        [AUTH_USER_ID],
+        AUTH_USER_ID
+      )
+    ).rejects.toThrow("database unavailable");
+
+    expect(client.query).toHaveBeenLastCalledWith("ROLLBACK");
+    expect(client.release).toHaveBeenCalledTimes(1);
+  });
+
+  it("rejects an invalid subject before acquiring a database connection", async () => {
+    const pool = { connect: jest.fn() };
+
+    await expect(
+      runIdentityQueryInSubjectTransaction(
+        pool as any,
+        "select identity",
+        [],
+        "unverified-subject"
+      )
+    ).rejects.toThrow("ZOON_IDENTITY_INVALID_AUTH_SUBJECT");
+
+    expect(pool.connect).not.toHaveBeenCalled();
+  });
+
 });
