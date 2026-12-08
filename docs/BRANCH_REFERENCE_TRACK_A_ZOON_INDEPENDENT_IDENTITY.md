@@ -301,3 +301,28 @@ Validation:
 The remaining `e2b`/`tar` high findings need a compatibility review before an override or major upgrade. The typography/parser remediation currently recommends a breaking downgrade to `@tailwindcss/typography@0.5.4`; do not apply that downgrade blindly. Evaluate a compatible `postcss-selector-parser` override or a tested plugin upgrade.
 
 Critical production advisories are cleared in this tested lockfile. The remaining high/moderate findings are tracked; no `npm audit fix --force` was used. No database migration or production deployment was performed.
+
+
+
+### 12.13 Production dependency audit cleared — 2026-12-08
+
+Dependency remediation commit: `bbb19f54e5088d2ff78f7708d6a90d11f50cb6e2`.
+
+Final tested overrides and versions:
+- `next@16.5.1)
+- `cross-spawn@7.1.1)
+- `handlebars@4.7.10)
+- `tar@8.0.3) — E2B transitive dependency compatibility override
+- `postcss-selector-parser@6.1.5) — nested copies under typography, postcss-nested, and tailwindcss
+
+Workflow `48040988197` succeeded:
+- `npm ci): passed.
+- Identity/tenant boundary tests: 8 suites / 37 tests passed.
+- `tsconfig.identity.json): passed.
+- E2B SDK import smoke test: passed.
+- Production `npm audit --omit=dev): **0 vulnerabilities** (0 low, moderate, high, critical).
+- Complete dependency tree: 18 moderate, 0 high, 0 critical.
+
+A second audit-only confirmation run `48041257202` also passed and found no package changes to commit. The remaining 18 moderate findings are development/tooling dependency debt and should be triaged separately; they do not currently appear in the production audit.
+
+No `--force) was used. The tar and selector-parser overrides were validated by lockfile installation, identity tests, type-check, E2B import smoke test, and a zero-vulnerability production audit. This does not replace a full E2B remote execution integration test.
