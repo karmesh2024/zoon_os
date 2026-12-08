@@ -1,9 +1,9 @@
 # Zoon Track A15 — Central Task Register and Evidence Ledger
 
 **Purpose:** Single source of truth for unresolved findings, decisions, implementation tasks, acceptance evidence and reasons for deferral.  
-**Branch:** `security/track-a-zoon-independent-identity-2026-12-04`  
-**Last updated:** I39A/I65 lifecycle reconciliation (2026-12-06)  
-**Program status:** B0 OPEN — independent Zoon database creation is not yet authorized.
+**Branch:** `security/b3-01-organization-workspace-evolution-2026-12-09`  
+**Last updated:** B3-01 organization workspace evolution and local project-boundary reconciliation (2026-12-09)  
+**Program status:** B0 OPEN — independent Zoon project exists; identity foundation is deployed; runtime identity, grants/RLS validation, local execution evidence, and remaining security gates are still open.
 
 > A report is not implementation evidence. A task is COMPLETE only when its acceptance evidence is linked and verified. Documentation-only work is labeled DOCUMENTED, not COMPLETE. A task blocked by a prerequisite remains OPEN/BLOCKED and must not be silently dropped.
 
