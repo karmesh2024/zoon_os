@@ -285,3 +285,31 @@ This does **not** prove that the legacy generic Supabase helper files are unused
 6. **AUTH-02A-5 — Connect the new sign-in/sign-up/recovery UI only after the cookie contract and protected server boundary are proven.**
 
 No Auth account was created, no migration was run, and no application code or dependency manifest was changed as part of this decision update.
+
+
+## 8. Current SSR implementation checkpoint — 2026-12-08
+
+The current branch does **not** yet contain the required cookie-backed ZOON SSR adapter.
+
+Verified facts at branch HEAD eecde093399113958dc28936994f54e8442e4c7a:
+- package.json does not declare @supabase/ssr.
+- package-lock.json does not contain node_modules/@supabase/ssr.
+- src/lib/supabase/server.ts uses generic NEXT_PUBLIC_SUPABASE_URL and NEXT_PUBLIC_SUPABASE_ANON_KEY. These are currently associated with the legacy Remony configuration and must not be reused for ZOON Auth.
+- src/lib/supabase/client.ts uses the same generic variables.
+- get-current-user.ts already verifies ZOON Auth tokens using the dedicated ZOON public configuration and ZOON cookie namespace. It is a token verifier, not a complete SSR cookie refresh/session adapter.
+- src/lib/supabase/zoon-config.ts provides the dedicated public ZOON URL and anon key and fails closed rather than falling back to generic variables.
+
+### Required next implementation
+
+1. Add the exact pinned @supabase/ssr dependency using the package manager and regenerate package-lock.json. Never hand-edit the lockfile.
+2. Add separate ZOON-only browser and server adapters using getZoonPublicSupabaseConfig(). Do not modify the generic Remony adapters as part of this task.
+3. Server adapter must use Next.js async cookies(), read all cookie chunks, and safely write refreshed cookies in contexts that permit writes. Server Component write limitations must be handled without silently claiming that refresh succeeded.
+4. Align token verification with the same SSR cookie format and chunking behavior. Preserve the rule that an explicit malformed Authorization header does not fall back to a browser cookie identity.
+5. Add tests proving the ZOON adapters never read generic Remony variables and that missing ZOON config fails closed.
+6. Add sign-in/sign-out UI only after the adapter and callback/redirect behavior are verified.
+
+### Execution limitation and status
+
+The package manager must perform the dependency and lockfile update in a real repository environment. The current GitHub file-edit path cannot execute npm install, and no local shell/repository environment was available during this review. Therefore no partial package.json-only dependency change was committed and no import of a missing package was introduced.
+
+**AUTH-02A remains OPEN / BLOCKED on package-manager install and lockfile generation.** Do not route ZOON sign-in through src/lib/supabase/server.ts or src/lib/supabase/client.ts. Do not change Remony env values. This is a precise implementation blocker, not a reason to stop independent database schema design.
