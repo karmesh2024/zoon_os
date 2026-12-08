@@ -65,6 +65,7 @@ jobs:
       - name: Print dependency audit summary
         if: always()
         run: |
+          npm ls next cross-spawn ts-jest --all || true
           node - <<'NODE'
           const fs = require('node:fs');
           for (const file of ['reports/npm-audit-production.json', 'reports/npm-audit-all.json']) {
@@ -72,10 +73,20 @@ jobs:
             try {
               const report = JSON.parse(fs.readFileSync(file, 'utf8'));
               const counts = report.metadata?.vulnerabilities || {};
-              const packages = Object.entries(report.vulnerabilities || {}).map(([name, v]) => ({
-                name, severity: v.severity, direct: v.isDirect, range: v.range, fixAvailable: v.fixAvailable
-              }));
-              console.log(JSON.stringify({ file, counts, affectedPackages: packages }, null, 2));
+              const packages = Object.entries(report.vulnerabilities || {})
+                .map(([name, v]) => ({
+                  name,
+                  severity: v.severity,
+                  direct: v.isDirect,
+                  range: v.range,
+                  nodes: v.nodes,
+                  fixAvailable: v.fixAvailable,
+                  advisories: (v.via || []).filter(x => typeof x === 'object').map(x => ({
+                    title: x.title, url: x.url, severity: x.severity, range: x.range, cwe: x.cwe
+                  }))
+                }))
+                .filter(v => v.severity === 'critical' || v.severity === 'high');
+              console.log(JSON.stringify({ file, counts, highAndCriticalPackages: packages }, null, 2));
             } catch (error) {
               console.log(JSON.stringify({ file, parseError: String(error) }));
             }
