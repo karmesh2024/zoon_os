@@ -9,7 +9,7 @@
     "lint": "eslint",
     "check:zoon-boundary": "node scripts/check-zoon-db-boundary.mjs",
     "audit:zoon-persistence": "node scripts/audit-zoon-persistence-callsites.cjs",
-    "test:identity": "jest --runInBand src/lib/auth/get-current-user.test.ts src/lib/auth/zoon-identity-repository.test.ts src/lib/auth/resolve-current-platform-principal.test.ts src/lib/auth/require-platform-permission.test.ts src/app/api/admin/mts-demo/route.test.ts"
+    "test:identity": "jest --runInBand src/lib/auth/get-current-user.test.ts src/lib/auth/zoon-identity-repository.test.ts src/lib/auth/resolve-current-platform-principal.test.ts src/lib/auth/require-platform-permission.test.ts src/app/api/admin/mts-demo/route.test.ts src/lib/supabase/zoon-config.test.ts"
   },
   "dependencies": {
     "@ai-sdk/google": "^3.0.83",
