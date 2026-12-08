@@ -322,3 +322,47 @@ Persistence workflow `48044189514` on commit `3eeb318f3c2113b6bff734cd2dbd6fcdbb
 This closes the repository's current generic-Supabase import boundary gate. It does **not** mean every database call is tenant-safe: the AST census is an inventory, and explicit client injection alone does not prove the injected client is tenant-scoped. The Phase 2 registry still needs a trusted factory and database-side tenant/visibility filtering before re-enabling default execution.
 
 B0 remains OPEN for live least-privilege identity credential provisioning, per-user/tenant isolation integration tests, CustomerSystemConnection and Memory Access Layer implementation, 93 repository-wide TypeScript diagnostics, and 18 moderate development dependency advisories. No database migration or live Supabase mutation was performed in this slice.
+
+
+
+## 16. Subject-bound identity reader migration applied — 2026-12-08
+
+### 16.1 Repository changes
+
+- Migration `20261207142700_006_identity_runtime_reader_role.sql` now defines a NOLOGIN / NOBYPASSRLS reader group role, exact column-level SELECT grants, and six subject-bound RLS policies.
+- Policies bind `auth_identities`, `users`, role assignments, platform roles, role-permission links and permission catalog rows to `auth.uid()`.
+- `getZoonIdentityRepository` now executes each identity lookup inside one PostgreSQL transaction. It sets `request.jwt.claim.sub` transaction-locally from the verified Auth subject before the RLS-protected SELECT, then commits or rolls back and always releases the pool client.
+- The subject is passed explicitly through `IdentityQueryExecutor`; malformed UUIDs are rejected before acquiring a database connection.
+- Tests cover subject propagation, transaction order, rollback and connection release.
+
+### 16.2 Live migration and verification
+
+Applied to the independent Supabase project `zoon-os` (`jhnubdncxzvgiuoteawd`, PostgreSQL 17, `eu-central-1`), not Remony:
+- Migration history now contains 001–006 plus cleanup migration 007.
+- Role `zoon_identity_reader` exists with `NOLOGIN`, `NOSUPERUSER`, `NOBYPASSRLS`.
+- Six reader policies exist.
+- Reader has the approved identity column SELECT grants; `provider_email` SELECT and `users` UPDATE are denied.
+- `anon` and `authenticated` are not members of the reader role.
+- Positive subject test under the reader role saw exactly the matching identity/user/role assignment and the corresponding role/permission catalog rows.
+- A different, non-existent Auth subject saw zero rows across all six protected tables.
+- Test queries used transaction-local subject context; no customer data or identity rows were modified.
+
+### 16.3 Migration 007 administrative membership note
+
+The migration history includes `20261208105924_remove_temporary_identity_reader_membership`. The live catalog still reports a `postgres` membership in `zoon_identity_reader` with `ADMIN OPTION=true`, `INHERIT=false`, and `SET=false`, granted by `supabase_admin`. This is not an application login and does not permit the postgres role to inherit or assume reader privileges. Neither `anon` nor `authenticated` has membership. Keep this catalog detail visible for future provider-level cleanup; do not treat it as the runtime credential.
+
+### 16.4 Validation
+
+Identity workflow `48044722041` on commit `78e2a4beed04a4a791b053216730e21f3f09d2ee`:
+- 14 suites / 54 tests PASS.
+- Focused identity TypeScript check PASS.
+- Repository-wide TypeScript baseline remains 93 diagnostics (non-blocking).
+
+Persistence workflow `48044721897`:
+- 743 files / 901 findings / zero parse errors.
+- Standard and strict boundary guards PASS with the allowlist empty.
+- Production dependency audit: 0 vulnerabilities; full dependency audit: 18 moderate, 0 high/critical.
+
+### 16.5 Remaining B0 gates
+
+The reader group role is not a LOGIN principal. Do not enable the repository in the application until a separate LOGIN principal is provisioned out-of-band, its credential is stored in the deployment secret manager, `ZOON_IDENTITY_DATABASE_URL` is configured with TLS, and the same positive/negative RLS tests are repeated using that actual login. B0 also remains open for full-repository TypeScript diagnostics, moderate development dependency advisories, customer connector/memory access boundaries and end-to-end organization/tenant tests.
