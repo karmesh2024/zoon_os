@@ -417,3 +417,18 @@ Validation runs `48042926675` (identity) and `48042926691` (persistence boundary
 - Production npm audit: 0; complete dependency audit: 18 moderate, 0 high/critical.
 - Full-repository TypeScript baseline remains 93 diagnostics.
 - This closes the current static generic-Supabase import gate only. It does not prove that an explicitly injected Phase 2 client enforces tenant-level visibility. The trusted registry-client factory and cross-tenant integration tests remain open.
+
+
+
+## 12.13 Subject-bound identity reader migration applied — 2026-12-08
+
+- Updated migration 006 to create a NOLOGIN/NOBYPASSRLS group role, exact column-level SELECT grants and six subject-bound RLS policies using `auth.uid()`.
+- Updated the identity repository to set the verified Auth subject with transaction-local `request.jwt.claim.sub`, execute the identity query in the same transaction, then commit/rollback and release the client.
+- Applied migration 006 to independent project `zoon-os` (`jhnubdncxzvgiuoteawd`), not Remony.
+- Live checks: role is NOLOGIN/NOSUPERUSER/NOBYPASSRLS; six policies exist; allowed columns readable; provider email and UPDATE denied; anon/authenticated are not role members.
+- Positive subject test returned only the matching identity and associated platform authority; unrelated subject returned zero rows across all six protected tables.
+- Identity workflow `48044722041`: 14 suites / 54 tests PASS; focused identity TypeScript check PASS.
+- Persistence workflow `48044721897`: 743 files / 901 findings / zero parse errors; standard and strict guards PASS with empty allowlist.
+- Role remains NOLOGIN. A separate runtime LOGIN credential and secret-manager configuration are still required before application activation.
+- Catalog note: `postgres` has an administrative membership entry with `ADMIN OPTION=true`, `INHERIT=false`, `SET=false`; it is not an application principal and does not inherit/assume the reader role. `anon` and `authenticated` are not members.
+- B0 remains OPEN.
