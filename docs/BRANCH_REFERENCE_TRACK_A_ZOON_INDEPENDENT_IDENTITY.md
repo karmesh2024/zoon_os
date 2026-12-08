@@ -195,3 +195,43 @@ The Supabase security issue check returned:
 4. Only after the above, migrate one platform-only route to `requirePlatformPermission`, then expand incrementally.
 
 No database migration, role, credential, secret, application source, or production resource was changed during this live verification. The only checks performed against Supabase were read-only project/catalog/issue queries. No tests, package installation, TypeScript check, lint, build, or persistence scanner was executed.
+
+
+
+## 12.6 Persistence census and boundary-gate execution — 2026-12-08
+
+Validated by GitHub Actions on the isolated Track-A branch:
+
+- Census commit: `a02e6c24542085c541d2789ad0241cbb3be4892d`.
+- Files scanned: 734.
+- Findings: 931 total (inventory observations, not 931 defects).
+- Parse/read errors: 0.
+- Census SHA-256: `1647c00866d7bd211ef692a3e48e2fc1e56901701a9e820a1c8da0bb7c9954d1`.
+- Finding classes: 673 persistence calls, 169 module imports, 11 dynamic/CommonJS imports, 9 database-client constructions, 57 persistence-related `any` casts, 5 Prisma property references, and 7 module re-exports.
+- The first census attempt was invalid because TSX files were parsed using the TypeScript (non-TSX) grammar. The parser mapping was corrected; the accepted census above has zero parser/read errors.
+
+### 12.7 Boundary gate result
+
+The boundary guard was refined to detect actual generic environment access, ignore test-only environment fixtures, and recognize the ZOON-specific Auth verifier factory. Self-tests now pass 11/11.
+
+The standard and strict boundary gates still fail, as intended, because six unapproved production-code paths remain:
+
+1. `src/core/execution/capability-handlers.ts` — generic `NEXT_PUBLIC_SUPABASE_URL` access. This legacy dispatcher is currently fail-closed; its customer DB connector must be redesigned around explicit customer-owned connection authority, not pointed at the new ZOON database.
+2. `src/core/evals/eval-runner.ts` — direct service-role Supabase client construction; migrate to the canonical ZOON factory only after its required evaluation schema exists.
+3. `src/core/safety/circuit-breaker.ts` — generic Supabase import for `zoon_circuit_breaker`.
+4. `src/core/safety/feedback-loop.ts` — direct service-role client construction. Public methods currently throw `ZOON_FEEDBACK_APPROVAL_REQUIRED`; the dead/unreachable persistence path must not be re-enabled without approval governance.
+5. `src/core/safety/rate-limiter.ts` — generic Supabase import for the atomic rate-limit RPC.
+6. `src/core/smith/SMITHAgent.ts` — generic Supabase/service-role path, including memory/storage access.
+
+Eight separately allowlisted legacy violations remain in the phase-2 resolver/registry, execution state/capability handlers, queue processor, and Smith memory modules. They are known debt, not remediated code.
+
+The census artifact is retained for 14 days in GitHub Actions run `48036828045`:
+`https://github.com/karmesh2024/zoon_os/actions/runs/48036828045/artifacts/16154819790`.
+
+### 12.8 Database and dependency implications
+
+- Live `public` schema currently contains zero tables. The independent ZOON project presently holds the identity/internal foundation only; no runtime, evaluation, memory, circuit-breaker, or rate-limit tables have been migrated there.
+- Therefore, do not redirect the six legacy consumers to the new ZOON project yet. First identify ownership and required schema, then add reviewed migrations before changing their connection factory.
+- `npm ci` reported 53 dependency advisories (6 low, 29 moderate, 15 high, 3 critical). A separate `npm audit --json` triage is required to distinguish production from development dependencies. Do not run `npm audit fix --force`.
+- Identity validation on commit `d3ccc03c28c87e5ca72b4e134a087577d8e95741`: 6 suites / 33 tests passed; `tsconfig.identity.json` passed. Repository-wide TypeScript baseline still reports 94 diagnostics across 24 files; this remains a separate tracked cleanup and is not represented as green.
+- No runtime schema migration, role creation, database credential, or production change was made by the census or boundary workflows.
