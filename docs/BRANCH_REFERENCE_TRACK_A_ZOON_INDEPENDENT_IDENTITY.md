@@ -342,3 +342,18 @@ No `--force) was used. The tar and selector-parser overrides were validated by l
 **Execution decision:** do not add SMITHAgent to the allowlist. It uses the generic Supabase/service-role fallback for dynamic customer table reads, output storage uploads and native-tools writes. A scoped connector/storage boundary is required before restoring those capabilities. B0 remains OPEN.
 
 No Supabase schema, migration, role, grant, RLS policy, credential or production deployment was changed by this audit.
+
+
+
+## 12.7 SMITH generic database boundary containment — 2026-12-08
+
+Commit: `70c41884cd07c2cff97865ec5475452de8ac079f`.
+
+- Removed the generic `@/lib/supabase` import and `supabaseServiceRole || supabase` fallback from `src/core/smith/SMITHAgent.ts`.
+- The module now fails closed for direct customer-table reads, generic Storage uploads and native-tools registry writes until a trusted `CustomerSystemConnection` connector/storage authority is implemented.
+- SMITH's non-database planning/execution path remains in place. Data-dependent tool execution that requires direct customer table access will return an explicit `CUSTOMER_CONNECTION_AUTHORITY_REQUIRED` error.
+- This is deliberate containment, not the final connector implementation. Do not silently re-enable generic Supabase or add this file to the legacy allowlist.
+- Persistence audit workflow `48042592669` was triggered on this commit and was still running when this note was written. Standard/strict boundary results for this commit are therefore pending.
+- No database schema, RLS, grant, secret, credential, or production environment was changed.
+
+Next required implementation: design and implement a server-side CustomerSystemConnection resolver that derives tenant, actor, allowed tables/actions and secret reference from trusted server state; never accept a caller-provided DSN or arbitrary table scope as authority. Then add integration tests for two-customer isolation and connector permission denial.
