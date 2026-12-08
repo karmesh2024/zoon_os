@@ -74,7 +74,7 @@ Do not create separate top-level Artifact tables for Agent, Skill, Tool, Workflo
 | `id` | Stable UUID identity |
 | `owner_organization_id` | Developer org/Freelancer owner |
 | `owner_organization_type` | Redundant constrained discriminator to enforce allowed owner type via composite FK |
-| `origin_project_id` | Optional project of origin; not ownership and not a cross-org access grant |
+| `origin_project_id` | Optional origin project; required for PROJECT visibility, otherwise optional provenance |
 | `artifact_kind` | COMPONENT / CAPABILITY / DIGITAL_EMPLOYEE |
 | `slug` | Stable normalized developer-facing key |
 | `display_name`, `description` | Mutable descriptive metadata, not release content |
