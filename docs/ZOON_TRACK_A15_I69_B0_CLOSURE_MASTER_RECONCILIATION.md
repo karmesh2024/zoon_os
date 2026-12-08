@@ -288,3 +288,37 @@ Persistence workflow `48043449134` on code commit `388f1988503c4f14fbef238b03e7a
 ### 14.4 Updated gate
 
 The SMITHAgent, SMITHMemory, StateManager and queue-processor generic Supabase access paths are now contained. The standard guard is clean. B0 is still OPEN because the three Phase 2 generic Supabase dependencies remain, full-repository TypeScript has 93 diagnostics, full dependency audit has 18 moderate findings, and live CustomerSystemConnection/Memory Access Layer/tenant-isolation evidence is incomplete.
+
+
+
+## 15. Phase 2 runtime containment and strict-boundary closure — 2026-12-08
+
+Commits `398f1b6`, `cd66401`, `9606fc5`, `ae47ddd`, `ba0626d`, `3eeb318`.
+
+- Removed generic Supabase/service-role fallback from `agent-handle-resolver.ts`, `agent-runtime-adapter.ts`, and `supabase-agent-registry.ts`.
+- Runtime agent-handle resolution now refuses execution unless a trusted registry client is explicitly injected.
+- The default registry singleton has no database authority and returns no candidates; the default runtime adapter has no registry client and fails closed.
+- Added Phase 2 regression tests for missing trusted client behavior.
+- Removed all legacy exceptions from `LEGACY_ALLOWLIST` in `scripts/check-zoon-db-boundary.mjs`; the allowlist is now intentionally empty.
+
+### 15.1 Validation
+
+Identity workflow `48043969627` on commit `ba0626dedb1267841431c06f8f5e04d2e505b3a1`:
+- 14 suites / 51 tests PASS.
+- Focused identity TypeScript check PASS.
+- Repository-wide TypeScript report: 93 diagnostics, non-blocking.
+
+Persistence workflow `48044189514` on commit `3eeb318f3c2113b6bff734cd2dbd6fcdbb933e90`:
+- Census: 743 files, 901 findings, zero parse/read errors.
+- Census SHA-256: `5013d68ac54540dfa1aacb4633c9d9dbefe6dafee61b46d11afc014e8dd5ca46`.
+- Standard boundary guard: PASS.
+- Strict boundary guard: PASS.
+- No unapproved database-boundary violations and no legacy allowlist exceptions.
+- Production dependency audit: 0 vulnerabilities.
+- Full dependency audit: 18 moderate, 0 high, 0 critical; complete audit remains non-zero and requires package-level review.
+
+### 15.2 Scope and remaining gate
+
+This closes the repository's current generic-Supabase import boundary gate. It does **not** mean every database call is tenant-safe: the AST census is an inventory, and explicit client injection alone does not prove the injected client is tenant-scoped. The Phase 2 registry still needs a trusted factory and database-side tenant/visibility filtering before re-enabling default execution.
+
+B0 remains OPEN for live least-privilege identity credential provisioning, per-user/tenant isolation integration tests, CustomerSystemConnection and Memory Access Layer implementation, 93 repository-wide TypeScript diagnostics, and 18 moderate development dependency advisories. No database migration or live Supabase mutation was performed in this slice.
