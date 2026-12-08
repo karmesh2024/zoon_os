@@ -431,3 +431,16 @@ The trust semantics for Developer releases are now explicit in docs/ZOON_RELEASE
 - Package bytes target a private bucket in the independent ZOON Supabase project, content-addressed, create-only and digest-verified.
 
 No signing key or bucket has been created. No migration or storage policy has been applied. The remaining critical DEV-DB-01 security blocker is the dedicated Developer runtime principal and membership-bound RLS actor-context design.
+
+
+## 17. Developer runtime isolation design checkpoint — 2026-12-08
+
+The Developer runtime database access and RLS proposal is documented in docs/ZOON_DEVELOPER_RUNTIME_DB_ACCESS_AND_RLS_DESIGN_V1.md. Key decisions:
+- Do not use service_role as Developer runtime authorization; the DEV-DB-01 draft revokes its table privileges.
+- Keep the proposed identity_reader role narrow and separate from a new NOLOGIN developer_runtime group role.
+- Prefer separate server-only database credentials for identity resolution and Developer repository access.
+- Resolve the canonical user and active organization/project on the server; bind them to transaction-local settings through fixed repository transactions.
+- RLS helper predicates re-check organization membership, project membership, organization/project status and exact permission.
+- Artifact owner remains the Developer Organization; visibility_scope distinguishes ORGANIZATION from PROJECT. Project-private artifacts require active project membership and are not implicitly shared across projects.
+
+This is a design only. Roles, permissions, SECURITY DEFINER helpers, policies, login credentials and secrets have not been created. The runtime boundary must be implemented and negatively tested before Developer APIs are enabled.
