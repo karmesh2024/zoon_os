@@ -141,3 +141,56 @@ This phase requires explicit operator approval and must be coordinated with the 
 | CRED-05 | P1 | Add automated cross-project credential-pairing regression tests | Partial: ZOON public/admin boundary tests exist; Remony factory tests do not |
 
 **Next execution unit:** CRED-01A, trace the first bounded caller batch (memory services) to actual client imports and table ownership. Do not edit environment variables or migrate data in that unit.
+
+
+## 8. CRED-01A — Memory subsystem ownership trace (2026-12-08)
+
+**Result:** The currently inspected memory subsystem is legacy-schema-bound and must not be pointed at the new independent ZOON database yet. Its data ownership is unresolved at the individual table level. The current environment's `ZOON_SUPABASE_URL` resolves to Remony, so these direct clients presently target Remony when that environment is used; this does not prove that the underlying records are Remony-owned or that they may be migrated.
+
+### 8.1 Direct client and table evidence
+
+| Module | Direct client/configuration | Tables / RPCs observed | Current disposition |
+|---|---|---|---|
+| `memory/auto-save.ts` | Direct `createClient(ZOON_SUPABASE_URL, ZOON_SUPABASE_SERVICE_ROLE_KEY)` | `agent_memory`, `memory_dlq`, RPC `upsert_singleton_memory` | Legacy-schema-bound; writes currently blocked at function entry by `ZOON_MEMORY_WRITE_AUTHORITY_REQUIRED` in inspected paths |
+| `memory/graph-service.ts` | Same direct pair | `zoon_knowledge_graph` | Legacy-schema-bound; graph writes fail closed with `ZOON_KNOWLEDGE_GRAPH_WRITE_AUTHORITY_REQUIRED` |
+| `memory/entity-extractor.ts` | Same direct pair | `memory_entities`, `memory_graph_edges` | Legacy-schema-bound; extractor fails closed with `ZOON_KNOWLEDGE_GRAPH_WRITE_AUTHORITY_REQUIRED` |
+| `memory/context-injector.ts` | Direct service-role client plus `getScopedClient(userId)` | `kg_unified_view`, `memory_entities`, `memory_graph_edges`, `agent_memory`; RPCs `search_similar_memories`, `traverse_kg_multihop` | Active read path is tied to legacy tables and SECURITY DEFINER/RPC assumptions; not compatible with the new ZOON schema without redesign |
+| `memory/service-client-guard.ts` | Creates another direct service-role client | Dynamic table access; RPC allowlist contains `traverse_kg_multihop` | Not an authorization boundary: caller supplies userId; wrapper-level query filtering and write constraints require a complete method-by-method review |
+| `memory/kg-entity-resolver.ts` | Direct client is created in the resolver path | `memory_entities`; self-entity resolution | Legacy-schema-bound; caller-supplied userId is not proof of a verified principal |
+| `memory/conflict-detector.ts` | Direct client in module | `agent_memory`, `zoon_knowledge_graph`, `zoon_action_log` | Legacy-schema-bound; mutation methods inspected include fail-closed guards |
+
+### 8.2 Data-domain interpretation
+
+These tables do not all represent one interchangeable "memory database":
+
+- `agent_memory`: user/team-scoped facts and insights, with active/expiry/confidence attributes.
+- `memory_dlq`: failed memory-write records; may contain user content and therefore needs the same or stricter ownership/retention controls.
+- `memory_entities` and `memory_graph_edges`: entity and relation graph supporting retrieval.
+- `zoon_knowledge_graph`: another graph representation with personal/team scope.
+- `zoon_action_log`: action/decision records; must be classified as audit/evidence versus memory before any migration.
+- `kg_unified_view` and RPCs: database-side views/functions whose definitions, security mode, grants, and underlying tables must be inspected before moving callers.
+
+The prefix `zoon_` in a legacy table name is not evidence that it belongs to the new independent ZOON project. No migration or data copy is authorized by this trace.
+
+### 8.3 Security and correctness findings
+
+1. **Ambiguous project routing:** the memory modules instantiate Supabase clients directly from the ambiguous environment pair rather than using an explicit project-owned factory.
+2. **Service-role trust assumption:** comments describe SECURITY DEFINER RPCs and service-role access as safe because a user ID is passed. A caller-supplied user ID is not authentication, and service-role bypasses RLS. Each RPC must prove that the subject is bound to a verified server-side principal or be replaced with a narrow trusted repository.
+3. **Scoped-client limitation:** `getScopedClient(userId)` is a convenience wrapper, not a complete authorization system. Its exposed methods, filters, upsert behavior, RPC argument injection, and mutation semantics need adversarial tests before reuse.
+4. **Cache isolation defect:** `context-injector.ts` caches by `userId + first 80 characters of input`, while retrieval also depends on `teamId` and `agentKey`. Cache entries can therefore be reused across distinct team/agent contexts for the same user and input prefix. Fix before enabling this cache in a multi-tenant runtime; include verified organization/tenant, memory scope, team, agent/product, and policy version in the key, or disable caching until trusted context is available.
+5. **Memory is not authority:** retrieved memories and graph facts must never grant permissions, establish tenant membership, or authorize tools.
+6. **Mixed responsibilities:** action logs, operational execution state, personal facts, team knowledge, and business knowledge require distinct ownership, retention, access policy, and audit semantics even if they share infrastructure.
+
+### 8.4 Required next work
+
+| ID | Priority | Task | Status |
+|---|---|---|---|
+| CRED-01A | P0 | Trace direct memory client/table ownership | Initial trace complete; exact table owner and schema definitions unresolved |
+| MEM-BOUNDARY-01 | P0 | Replace direct ambiguous clients with explicit owner-specific repository interfaces | Not started; blocked on ownership proof |
+| MEM-BOUNDARY-02 | P0 | Inspect definitions/security/grants for memory RPCs and views | Not started |
+| MEM-BOUNDARY-03 | P0 | Repair context cache key isolation and add regression tests | Confirmed defect; code change pending bounded implementation |
+| MEM-BOUNDARY-04 | P0 | Bind all memory reads/writes to trusted user + org/tenant + scope context | Not started |
+| MEM-BOUNDARY-05 | P1 | Separate personal, team, developer, customer-business, and platform knowledge ownership | Architecture required before schema design |
+| MEM-BOUNDARY-06 | P1 | Decide disposition for `zoon_action_log` (audit/evidence vs memory) | Unresolved |
+
+**Next execution unit:** MEM-BOUNDARY-03 can be implemented independently of database migrations, but it must first receive a focused test proving that different `teamId` or `agentKey` contexts do not share cached results. No database URL, key, schema, or data is to be changed as part of that work.
