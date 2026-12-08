@@ -380,7 +380,7 @@ This is a design baseline, not an applied schema. It must not be implemented bef
 
 1. **AUTH-02A:** complete ZOON-only cookie-backed SSR adapters. Current blocker: @supabase/ssr is absent from both package.json and package-lock.json on the branch; install and lockfile generation require a package-manager environment. Generic Supabase adapters remain Remony-bound and must not be reused.
 2. **B3-IDENTITY:** complete organization/project/tenant membership resolution, trusted context factory, and scoped repository access. Do not use service_role as authorization. Review migration 006 and its dedicated runtime credential before applying it.
-3. **DEV-DB-01:** approve Artifact/Release schema and exact ownership constraints.
+3. **DEV-DB-01:** logical schema and DDL review draft are now documented in docs/ZOON_DEV_DB_01_ARTIFACT_IDENTITY_RELEASE_DDL_DESIGN_V1.md. Before migration creation, resolve signing-key custody, private immutable package storage, and dedicated Developer runtime principal/RLS actor context.
 4. **DEV-DB-02/03:** add typed release specs, capability bindings and immutable dependency lock.
 5. **DEV-DB-04/05:** add certification and registry only after platform authority/audit contracts.
 6. **CUST-DB-01:** add customer acceptance and pinned installation after tenant ownership and provider relationship are enforced.
@@ -394,5 +394,28 @@ The database is designed in the background in dependency order. Physical migrati
 - Identity/Internal foundation migrations 001–005: APPLIED and verified.
 - Identity Runtime: PARTIAL; not production-ready.
 - ZOON SSR adapter: OPEN / BLOCKED on package manager install and lockfile.
-- Developer Artifact/Release model: DESIGN RECORDED; no tables yet.
+- Developer Artifact/Release model: DESIGN RECORDED; DEV-DB-01 DDL review draft prepared; no tables yet.
+- DEV-DB-01 migration: NOT CREATED/APPLIED. The draft deliberately revokes browser and service_role table access and leaves RLS default-deny until a dedicated runtime principal is designed.
 - Customer / Connect / Execution / Memory schemas: DESIGN or backlog according to their domain documents; no claim of physical implementation.
+
+
+## 15. DEV-DB-01 physical design checkpoint — 2026-12-08
+
+The first Developer schema slice has moved from a logical ERD to a detailed DDL review proposal:
+- developer.artifacts: stable org-owned identity, optional origin_project_id as provenance, kind, slug and lifecycle.
+- developer.artifact_releases: immutable SemVer release, canonical manifest, SHA-256 manifest/package digests, private package storage key and Ed25519 signature metadata.
+- Composite FK binds developer artifact ownership to identity.organizations(id, organization_type) and restricts owners to FREELANCER or DEVELOPER_COMPANY.
+- Composite FK binds optional origin project to the same organization.
+- Release FK binds the artifact kind; unique artifact/version and artifact/release_sequence constraints.
+- RLS enabled; browser roles and service_role explicitly denied table privileges in the proposal; no runtime policies/grants are guessed.
+- Proposed append-only trigger rejects release UPDATE/DELETE.
+
+Reference: docs/ZOON_DEV_DB_01_ARTIFACT_IDENTITY_RELEASE_DDL_DESIGN_V1.md.
+
+Open blockers before migration:
+1. Signing-key custody, public-key trust registry, rotation and revocation.
+2. Private immutable package storage contract.
+3. Dedicated server-only Developer runtime principal and membership-bound RLS actor context.
+4. Review and negative tests; explicit approval before applying any migration.
+
+This checkpoint is design-only. No SQL was applied and no live database permissions or data were changed.
