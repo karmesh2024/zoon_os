@@ -12,9 +12,8 @@ import { supabase, supabaseServiceRole } from './supabase/base';
 export const supabaseAdmin = supabaseServiceRole || supabase;
 export const prisma = supabaseServiceRole || supabase;
 
-export const getTenantClient = (jwt?: string) => {
-    return supabase;
-};
+// Compatibility export for legacy callers. ZOON code must use ZOON-specific adapters.
+export { getLegacyTenantClient as getTenantClient } from './supabase/legacy-tenant-client';
 
 export function generateDeliveryCode(): string {
   return Math.random().toString(36).substring(2, 8).toUpperCase();
