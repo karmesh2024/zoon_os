@@ -1367,3 +1367,23 @@ This mapping is conceptual; it does not assert that every proposed lifecycle/ver
 B0 was closed for controlled build execution, and the independent project was created. This does not mean application runtime, RLS adversarial tests, backup/restore, all B0 follow-ups or production readiness are complete. Historical B0/B1 statements in this document and older D76/D71 records are superseded by the 2026-12-08 database blueprint for current project state and execution order.
 
 This reconciliation supersedes only the pre-creation project-status and duplicate B2.1 identity-table proposals. All useful security and relational design findings remain applicable where they do not conflict with the live schema and the later ownership correction.
+
+
+## 26. Global supersession rule for pre-creation B2.1 physical DDL proposals
+
+The independent ZOON database now has an applied Identity schema. Therefore, all earlier I39A sections that propose creating a parallel B2.1 identity model with tables named zoon_identity_subjects, zoon_organizations, zoon_projects, zoon_organization_memberships, zoon_project_memberships, zoon_roles, zoon_permissions, zoon_role_permissions, zoon_organization_membership_roles, zoon_organization_invitations, zoon_tenants or zoon_tenant_memberships are **design history only and are not executable instructions**.
+
+This includes later detailed project and project-membership proposals in Sections 22–25 and any migration sequence whose object list assumes those duplicate identity tables. Their useful constraints and threat controls may be retained as design requirements, but they must be mapped onto the live identity.* tables and verified against their actual columns, constraints and lifecycle.
+
+Controlling rules:
+1. identity.users + identity.auth_identities remain the canonical human identity model.
+2. identity.organizations, organization_memberships, organization_roles, projects, project_memberships, tenants and tenant_memberships remain the canonical existing objects.
+3. Existing platform role, permission, invitation, service-principal and bootstrap tables remain canonical.
+4. Do not create a second identity schema or duplicate identity entities under zoon_* names.
+5. New domain data belongs in the already-created domain schemas (platform, developer, connect, customer, chat, execution, memory, governance, billing) according to the ownership map in the current database blueprint.
+6. Where a live identity table lacks a required version, lifecycle or metadata attribute, first prove the runtime contract and then add a narrow forward migration; never rewrite applied migrations or replay a pre-creation schema package.
+7. Migration 006 remains unapplied until the dedicated runtime principal, credential source, query boundary and operational secret configuration are approved.
+
+The conceptual security recommendations in I39A remain useful where compatible: composite FKs, explicit lifecycle transitions, CAS/version checks, immutable audit evidence, transactional outbox, last-owner serialization, scope-specific role assignments, and negative cross-tenant tests. They are requirements to reconcile, not a license to reproduce the old table inventory.
+
+For current project state and migration order, this Section 26 is subordinate only to the newer live-state and execution baseline in docs/ZOON_DATABASE_BUILD_EXECUTION_BLUEPRINT_V1.md and docs/ZOON_IDENTITY_SCHEMA_RECONCILIATION_AND_NEXT_MIGRATION_PLAN.md. This rule prevents a future engineer or automation from executing obsolete B2.1 SQL against the already initialized ZOON database.
