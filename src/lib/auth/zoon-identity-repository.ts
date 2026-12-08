@@ -23,7 +23,8 @@ interface IdentityQueryRow extends QueryResultRow {
 export interface IdentityQueryExecutor {
   query(
     sql: string,
-    values: readonly unknown[]
+    values: readonly unknown[],
+    verifiedAuthUserId: string
   ): Promise<{ rows: IdentityQueryRow[] }>;
 }
 
@@ -74,7 +75,8 @@ export function createZoonIdentityRepository(
 
       const { rows } = await executor.query(
         RESOLVE_PLATFORM_PRINCIPAL_SQL,
-        [verifiedAuthUserId]
+        [verifiedAuthUserId],
+        verifiedAuthUserId
       );
 
       if (rows.length === 0) return null;
@@ -117,6 +119,54 @@ export function createZoonIdentityRepository(
       };
     },
   };
+}
+
+export async function runIdentityQueryInSubjectTransaction(
+  pool: Pick<Pool, "connect">,
+  sql: string,
+  values: readonly unknown[],
+  verifiedAuthUserId: string
+): Promise<{ rows: IdentityQueryRow[] }> {
+  if (!AUTH_USER_ID_PATTERN.test(verifiedAuthUserId)) {
+    throw new Error("ZOON_IDENTITY_INVALID_AUTH_SUBJECT");
+  }
+
+  const client = await pool.connect();
+  let transactionOpen = false;
+
+  try {
+    await client.query("BEGIN");
+    transactionOpen = true;
+
+    // RLS reads auth.uid() from this transaction-local claim. The subject is
+    // supplied only by resolveCurrentPlatformPrincipal after Supabase Auth
+    // verifies the request; it is never accepted from request payload data.
+    await client.query(
+      "select set_config('request.jwt.claim.sub', $1, true)",
+      [verifiedAuthUserId]
+    );
+
+    const result = await client.query<IdentityQueryRow>(
+      sql,
+      [...values]
+    );
+
+    await client.query("COMMIT");
+    transactionOpen = false;
+
+    return { rows: result.rows };
+  } catch (error) {
+    if (transactionOpen) {
+      try {
+        await client.query("ROLLBACK");
+      } catch {
+        // Preserve the original query/transaction error.
+      }
+    }
+    throw error;
+  } finally {
+    client.release();
+  }
 }
 
 let identityPool: Pool | null = null;
@@ -170,12 +220,13 @@ export function getZoonIdentityRepository(): ZoonIdentityRepository {
   const pool = getIdentityPool();
 
   return createZoonIdentityRepository({
-    async query(sql, values) {
-      const result = await pool.query<IdentityQueryRow>(
+    query(sql, values, verifiedAuthUserId) {
+      return runIdentityQueryInSubjectTransaction(
+        pool,
         sql,
-        [...values]
+        values,
+        verifiedAuthUserId
       );
-      return { rows: result.rows };
     },
   });
 }
