@@ -233,3 +233,20 @@ The new SMITH import violation is contained and the standard boundary guard is n
 5. Live Supabase least-privilege runtime login role, credential rotation/access-log review and cross-tenant end-to-end tests remain outstanding.
 
 Do not proceed to new commercial schema migrations or broaden identity routes until the above P0 gates are evidenced and reviewed.
+
+
+
+## 13. StateManager fail-closed verification — 2026-12-08
+
+Commits `44caa1a`, `7b1cf51`, `e1acc0b`; verification on exact test commit `e1acc0b06f4241b2f3d64101fde6d4ff0ec27da3`.
+
+- Removed the legacy direct service-role database client from `src/core/execution/state-manager.ts`.
+- Legacy session reads now return `null` until an authenticated, server-derived ExecutionContext repository is available. Existing state write methods were already fail-closed.
+- Added `state-manager.test.ts` and included it in `npm run test:identity`.
+- Identity validation workflow `48042926675`: PASS; 11 suites, 44 tests; focused identity TypeScript check PASS.
+- Repository-wide TypeScript diagnostic report remains at 93 diagnostics and is non-blocking in this workflow.
+- Persistence audit workflow `48042926691`: PASS; 740 files, 905 findings, zero parse/read errors; census SHA-256 `11de724dabe59de0bc34a19997f51f0afbd5e5081b55af5b274a9927f889068d`.
+- Standard boundary guard PASS; no unapproved violations. Strict guard still reports five allowlisted legacy violations: three Phase 2 modules, `queue-processor.ts`, and `SupabaseMemory.ts`.
+- Production npm audit: zero vulnerabilities. Full dependency audit: 18 moderate, zero high/critical.
+
+B0 remains OPEN. The five allowlisted legacy dependencies, 18 moderate development dependency findings, 93 repository-wide TypeScript diagnostics, CustomerSystemConnection authorization implementation and remaining live-provider/tenant isolation evidence still require resolution.
