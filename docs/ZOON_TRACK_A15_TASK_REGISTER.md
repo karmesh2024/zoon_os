@@ -24,11 +24,11 @@
 | Gate | Status | Exit criteria | Why it matters |
 |---|---|---|---|
 | B0 — design/security closure | **OPEN** | Persistence census + strict boundary checks executed locally; privileged writes and runtime dependency reviewed; I39 schema/grants/RLS design resolved; credential exposure owner actions completed; tests/typecheck/build evidence; no Remony runtime dependency proven | Prevents building the independent platform on unsafe legacy assumptions |
-| B1 — independent Zoon project | **BLOCKED** | B0 closed and user explicitly approves project creation, region, plan/budget and owner setup | Creates separate Zoon Auth/PostgreSQL/Storage/runtime; no Remony reuse |
-| B2 — schema and policies | **BLOCKED** | B1 exists; reviewed SQL migrations, grants, RLS and tests target only new Zoon project | Establishes durable canonical authority |
-| B3 — service migration | **BLOCKED** | B2 accepted; one vertical slice moved to independent repositories and proven end-to-end | Replaces demo/local stores with production persistence |
+| B1 — independent Zoon project | **EXISTS — readiness open** | Project `zoon-os` exists; finish configuration, credential, backup, isolation and runtime-principal evidence | Separate Zoon Auth/PostgreSQL/Storage/runtime; no Remony reuse |
+| B2 — schema and policies | **FOUNDATION DEPLOYED — validation open** | Seven identity migrations are recorded; reconcile source/ledger, prove runtime principal, grants/RLS and negative tests before declaring acceptance | Establishes durable canonical authority |
+| B3 — service migration | **IN PROGRESS — isolated code-only slice** | B3-01A remains blocked on DB runtime identity; safe UI/local repository corrections may proceed; no operational vertical slice until DB/API/UI/tests/docs are all accepted | Evolves existing workspace into durable organization/project persistence |
 
-**Approval rule:** “استمر” means continue the audit/planning work. It is not approval to create a Supabase project, apply SQL, modify production, rotate credentials on the user's behalf, merge or deploy.
+**Approval rule (reconciled 2026-12-09):** The user explicitly authorized commits to the isolated GitHub branch `security/b3-01-organization-workspace-evolution-2026-12-09`; this authorization does not permit merge to `main`, deployment, Supabase writes/migrations/GRANT/REVOKE, credential rotation, or any change to Remony. Those remain separately controlled actions.
 
 ## 3. B0 closure tasks
 
