@@ -173,6 +173,18 @@ describe("Zoon request identity isolation", () => {
     expect(mockGetUser).toHaveBeenCalledWith("chunked-zoon-token");
   });
 
+  it("rejects incomplete numbered Zoon session-cookie chunks", async () => {
+    const request = makeRequest({
+      cookie: [
+        "sb-zoon-project-auth-token.0=first-half",
+        "sb-zoon-project-auth-token.2=third-half",
+      ].join("; "),
+    });
+
+    await expect(getCurrentUserId(request)).resolves.toBeNull();
+    expect(mockGetUser).not.toHaveBeenCalled();
+  });
+
   it("resolves admin records through the Zoon server-only admin client", async () => {
     const request = makeRequest({
       authorization: "Bearer valid-zoon-access-token",
