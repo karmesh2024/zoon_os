@@ -223,8 +223,9 @@ Do not combine platform certification tables into `developer` simply because the
 
 ## 8. Acceptance criteria before DEV-DB-01 migration
 
-- [ ] Confirm exact FK semantics for `identity.organizations` and `identity.projects` from live schema and current migrations.
-- [ ] Decide whether artifacts are project-owned, organization-owned, or organization-owned with optional project provenance. Recommended: organization owns artifact; project is required provenance/visibility scope where applicable, not the ultimate owner.
+- [x] Confirmed live FK semantics for `identity.organizations`, `identity.projects`, `identity.organization_memberships` and `identity.project_memberships` using read-only schema inspection.
+- [x] Ownership decision: organization owns artifact; `project_id` is optional project scope/provenance. When present, enforce composite FK `(project_id, owner_organization_id) → identity.projects(id, organization_id)` so an artifact cannot point to another organization's project.
+- [x] Confirmed live `identity.projects` has `UNIQUE (id, organization_id)` and `UNIQUE (organization_id, slug)`; `identity.project_memberships` ties `(project_id, organization_id)` to the same project and `(membership_id, organization_id)` to the same organization membership.
 - [ ] Define canonical JSON serialization for manifest and package digest.
 - [ ] Define signing key custody and key rotation; never accept developer private key from client request.
 - [ ] Define version uniqueness and release immutability constraints.
@@ -240,10 +241,20 @@ Do not combine platform certification tables into `developer` simply because the
 - Canonical ownership decision: **confirmed** — developer owns artifact/release; ZOON owns certification/registry; customer owns installation/configuration/grants/data.
 - Reuse vs rebuild decisions: **recorded**.
 - Logical ERD: **defined for review; not yet final DDL**.
-- DEV-DB-01 SQL: **not created/applied** pending FK/ownership/constraint validation and explicit approval.
+- DEV-DB-01 FK/ownership validation: **completed read-only against live ZOON identity schema**.
+- DEV-DB-01 SQL: **not created/applied**; remaining design work is final column/check/index/RLS definition and approval.
 - Existing code modified: **none**.
 - CI/build/tests run for this documentation review: **none**.
 
 ## 10. Next execution slice
 
-Before writing DEV-DB-01 SQL, inspect only the live identity FK columns and migration definitions for `identity.organizations`, `identity.projects`, and their membership tables; then validate artifact owner/project relationship and prepare the exact DDL, RLS policy matrix and tests. In parallel, keep AUTH-02A SSR session work and credential-boundary work tracked separately; neither should be silently mixed into the Developer schema migration.
+Next, finalize DEV-DB-01 exact columns, constraints, indexes and organization/project RLS policy matrix using the confirmed composite FK pattern; prepare migration SQL and tests for review without applying it. In parallel, keep AUTH-02A SSR session work and credential-boundary work tracked separately; neither should be silently mixed into the Developer schema migration.
+
+### 10.1 Live identity schema evidence (read-only, 2026-12-08)
+
+- `identity.organizations`: primary key `id`; `organization_type` check permits `FREELANCER`, `DEVELOPER_COMPANY`, `CUSTOMER`, `PLATFORM`.
+- `identity.projects`: primary key `id`; FK `organization_id → identity.organizations(id)`; unique `(id, organization_id)` and `(organization_id, slug)`.
+- `identity.organization_memberships`: unique `(id, organization_id)`.
+- `identity.project_memberships`: composite FK `(project_id, organization_id) → identity.projects(id, organization_id)` and `(membership_id, organization_id) → identity.organization_memberships(id, organization_id)`.
+- This supports the same-organization composite FK from `developer.artifacts(project_id, owner_organization_id)` to `identity.projects(id, organization_id)`.
+- The live database currently has zero organizations and zero projects; the schema is present, but no Developer organizations/projects have been provisioned. No data was inserted or modified during this inspection.
