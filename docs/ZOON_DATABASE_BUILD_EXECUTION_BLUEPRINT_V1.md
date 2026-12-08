@@ -359,3 +359,40 @@ Human User
 - docs/ZOON_TENANT_OWNERSHIP_AND_PROVIDER_RELATIONSHIP_DECISION_V1.md
 - docs/ZOON_IDENTITY_SCHEMA_RECONCILIATION_AND_NEXT_MIGRATION_PLAN.md
 - docs/ZOON_SUPABASE_CREDENTIAL_BOUNDARY_AND_MIGRATION_PLAN.md
+
+
+## 12. Developer artifact schema baseline — 2026-12-08
+
+The first Developer schema design is now recorded in:
+docs/ZOON_DEVELOPER_ARTIFACT_AND_DIGITAL_EMPLOYEE_SCHEMA_V1.md
+
+It defines:
+- stable Developer-owned Artifact identity;
+- immutable Artifact Releases with canonical manifest, digest, signature and provenance;
+- typed Component, Capability and Digital Employee release specifications;
+- exact dependency locks by release ID and digest;
+- ZOON-owned Certification Cases/Decisions and Registry Listings;
+- separate Customer acceptance, entitlement, installation and Connector grants.
+
+This is a design baseline, not an applied schema. It must not be implemented before the trusted Identity Runtime/B3 ownership and membership boundary is operationally verified. The existing codebase is reviewed for reusable patterns, but does not constrain the target schema.
+
+## 13. Current immediate execution sequence
+
+1. **AUTH-02A:** complete ZOON-only cookie-backed SSR adapters. Current blocker: @supabase/ssr is absent from both package.json and package-lock.json on the branch; install and lockfile generation require a package-manager environment. Generic Supabase adapters remain Remony-bound and must not be reused.
+2. **B3-IDENTITY:** complete organization/project/tenant membership resolution, trusted context factory, and scoped repository access. Do not use service_role as authorization. Review migration 006 and its dedicated runtime credential before applying it.
+3. **DEV-DB-01:** approve Artifact/Release schema and exact ownership constraints.
+4. **DEV-DB-02/03:** add typed release specs, capability bindings and immutable dependency lock.
+5. **DEV-DB-04/05:** add certification and registry only after platform authority/audit contracts.
+6. **CUST-DB-01:** add customer acceptance and pinned installation after tenant ownership and provider relationship are enforced.
+7. **CONNECT-DB-01:** customer connections and grants remain separate from publisher requirements and installations.
+
+The database is designed in the background in dependency order. Physical migrations are prepared only after the owning domain contract and authorization prerequisites are closed; applying them to the live Supabase project remains a separate explicit approval.
+
+## 14. Current status language
+
+- Independent ZOON PostgreSQL project: CREATED and ACTIVE.
+- Identity/Internal foundation migrations 001–005: APPLIED and verified.
+- Identity Runtime: PARTIAL; not production-ready.
+- ZOON SSR adapter: OPEN / BLOCKED on package manager install and lockfile.
+- Developer Artifact/Release model: DESIGN RECORDED; no tables yet.
+- Customer / Connect / Execution / Memory schemas: DESIGN or backlog according to their domain documents; no claim of physical implementation.
