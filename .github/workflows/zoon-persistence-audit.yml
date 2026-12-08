@@ -37,27 +37,43 @@ jobs:
         run: npm ci
 
       - name: Generate persistence census
+        id: census
+        continue-on-error: true
         run: npm run audit:zoon-persistence
 
-      - name: Print census summary
+      - name: Print census summary and parse-error samples
+        if: always()
         run: |
-          node -e "const r=require('./reports/zoon-persistence-census.json'); console.log(JSON.stringify({filesScanned:r.filesScanned,findingCount:r.findingCount,counts:r.counts,parseOrReadErrors:r.parseOrReadErrors.length},null,2))"
+          node -e "const r=require('./reports/zoon-persistence-census.json'); const byFile={}; for(const e of r.parseOrReadErrors) byFile[e.file]=(byFile[e.file]||0)+1; console.log(JSON.stringify({filesScanned:r.filesScanned,findingCount:r.findingCount,counts:r.counts,parseOrReadErrorCount:r.parseOrReadErrors.length,topErrorFiles:Object.entries(byFile).sort((a,b)=>b[1]-a[1]).slice(0,20),firstErrors:r.parseOrReadErrors.slice(0,15)},null,2))"
 
       - name: Run standard database boundary guard
+        id: standard
+        if: steps.census.outcome == 'success'
+        continue-on-error: true
         run: npm run check:zoon-boundary
 
       - name: Run strict database boundary guard
-        id: strict-boundary
+        id: strict
+        if: steps.census.outcome == 'success'
         continue-on-error: true
         run: node scripts/check-zoon-db-boundary.mjs --strict
 
-      - name: Report strict boundary result
+      - name: Report gate outcomes
         if: always()
         run: |
-          if [ "${{ steps.strict-boundary.outcome }}" = "failure" ]; then
-            echo "::warning::Strict boundary gate is still open; review the listed legacy debt."
-          else
-            echo "Strict boundary gate passed."
+          echo "census=${{ steps.census.outcome }}"
+          echo "standard_boundary=${{ steps.standard.outcome }}"
+          echo "strict_boundary=${{ steps.strict.outcome }}"
+          if [ "${{ steps.census.outcome }}" != "success" ]; then
+            echo "::error::Persistence census did not complete cleanly."
+            exit 1
+          fi
+          if [ "${{ steps.standard.outcome }}" != "success" ]; then
+            echo "::error::Standard database boundary guard failed."
+            exit 1
+          fi
+          if [ "${{ steps.strict.outcome }}" = "failure" ]; then
+            echo "::warning::Strict boundary gate remains open; review the reported legacy debt."
           fi
 
       - name: Upload persistence census
