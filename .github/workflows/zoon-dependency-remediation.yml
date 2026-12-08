@@ -58,7 +58,7 @@ jobs:
       - name: Report post-remediation dependency state
         if: always()
         run: |
-          npm ls next cross-spawn handlebars --all || true
+          npm ls next cross-spawn handlebars e2b tar --all || true
           node - <<'NODE'
           const fs = require('node:fs');
           const file = 'reports/npm-audit-production-after.json';
@@ -69,7 +69,6 @@ jobs:
           const report = JSON.parse(fs.readFileSync(file, 'utf8'));
           const counts = report.metadata?.vulnerabilities || {};
           const packages = Object.entries(report.vulnerabilities || {})
-            .filter(([, v]) => v.severity === 'critical' || v.severity === 'high')
             .map(([name, v]) => ({ name, severity: v.severity, range: v.range, nodes: v.nodes, fixAvailable: v.fixAvailable }));
           console.log(JSON.stringify({ counts, highAndCriticalPackages: packages }, null, 2));
           if ((counts.critical || 0) > 0) {
@@ -89,4 +88,6 @@ jobs:
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add package.json package-lock.json
           git commit -m "fix(security): patch critical npm dependency advisories"
+          git fetch origin "${GITHUB_REF_NAME}"
+          git rebase "origin/${GITHUB_REF_NAME}"
           git push origin "HEAD:${GITHUB_REF_NAME}"
