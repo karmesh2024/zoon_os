@@ -250,3 +250,41 @@ Commits `44caa1a`, `7b1cf51`, `e1acc0b`; verification on exact test commit `e1ac
 - Production npm audit: zero vulnerabilities. Full dependency audit: 18 moderate, zero high/critical.
 
 B0 remains OPEN. The five allowlisted legacy dependencies, 18 moderate development dependency findings, 93 repository-wide TypeScript diagnostics, CustomerSystemConnection authorization implementation and remaining live-provider/tenant isolation evidence still require resolution.
+
+
+
+## 14. SMITH Memory and legacy queue containment — 2026-12-08
+
+Commits `de89622`, `62bdf76`, `2fb67e3`, `d2b5e2f`, `27b45e9`, `3b0b7ba`, `388f198`, `2559564`.
+
+### 14.1 SMITH Memory
+
+- Removed generic `supabaseServiceRole || supabase` access from `src/core/smith/SupabaseMemory.ts`.
+- Reads for shared tools, episodes and aggregate metrics now fail closed/return empty results until a tenant/owner-scoped Memory Access Layer exists.
+- Existing write methods remain blocked by `ZOON_SMITH_MEMORY_WRITE_AUTHORITY_REQUIRED`.
+- Added regression coverage for tool/episode retrieval, aggregate metrics and blocked writes.
+- Mocked the ESM embedding dependency in Jest tests; this fixed the test harness issue without changing production embedding behavior.
+
+### 14.2 Legacy queue worker
+
+- Removed unreachable legacy Supabase-backed auto-skill extraction from `src/core/safety/queue-processor.ts`.
+- The exported `processQueue` remains deliberately disabled with `ZOON_QUEUE_AUTHORITY_REQUIRED` until canonical workload identity, immutable task authority, tenant-scoped repositories and lease/fencing are implemented.
+- Added a regression test for the fail-closed behavior.
+
+### 14.3 Verification
+
+Identity workflow `48043565293` on commit `25595643d8b5a7dc3644a5c68329d6ba67303e9d`:
+- 13 suites / 49 tests PASS.
+- Focused identity TypeScript check PASS.
+- Repository-wide TypeScript baseline remains 93 diagnostics (non-blocking).
+
+Persistence workflow `48043449134` on code commit `388f1988503c4f14fbef238b03e7a551c933e315`:
+- Census: 742 files, 903 findings, zero parse/read errors.
+- Census SHA-256: `4040814becc1d4a20fa1cedc06ac7a5d0c2c6e7a2b1147e609b75cff488a8857`.
+- Standard boundary guard PASS; no unapproved violations.
+- Strict boundary guard FAILS only on three remaining allowlisted Phase 2 modules: `agent-handle-resolver.ts`, `agent-runtime-adapter.ts`, `supabase-agent-registry.ts`.
+- Production dependency audit: 0 vulnerabilities. Full dependency audit: 18 moderate, 0 high, 0 critical.
+
+### 14.4 Updated gate
+
+The SMITHAgent, SMITHMemory, StateManager and queue-processor generic Supabase access paths are now contained. The standard guard is clean. B0 is still OPEN because the three Phase 2 generic Supabase dependencies remain, full-repository TypeScript has 93 diagnostics, full dependency audit has 18 moderate findings, and live CustomerSystemConnection/Memory Access Layer/tenant-isolation evidence is incomplete.
