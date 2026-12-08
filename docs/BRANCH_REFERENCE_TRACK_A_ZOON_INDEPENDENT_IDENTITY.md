@@ -357,3 +357,14 @@ Commit: `70c41884cd07c2cff97865ec5475452de8ac079f`.
 - No database schema, RLS, grant, secret, credential, or production environment was changed.
 
 Next required implementation: design and implement a server-side CustomerSystemConnection resolver that derives tenant, actor, allowed tables/actions and secret reference from trusted server state; never accept a caller-provided DSN or arbitrary table scope as authority. Then add integration tests for two-customer isolation and connector permission denial.
+
+
+
+## 12.8 SMITH containment verification — 2026-12-08
+
+- Commit `70c41884cd07c2cff97865ec5475452de8ac079f` removed the generic Supabase/service-role import from `src/core/smith/SMITHAgent.ts`.
+- Until a trusted customer connector exists, SMITH direct customer-table reads return `CUSTOMER_CONNECTION_AUTHORITY_REQUIRED`; generic Storage and native registry writes are disabled.
+- Audit workflow `48042592669` passed its gate: census 739 files / 906 findings / zero parse errors; standard boundary guard passed with no unapproved violations; strict guard remains failing only on six allowlisted legacy items.
+- Production npm audit: 0 findings. Full dependency audit: 18 moderate, 0 high, 0 critical.
+- The six legacy boundary files remain tracked debt and must be removed from the allowlist only after their actual access paths are replaced and tested.
+- B0 remains OPEN. No database migration or live project mutation was performed.
