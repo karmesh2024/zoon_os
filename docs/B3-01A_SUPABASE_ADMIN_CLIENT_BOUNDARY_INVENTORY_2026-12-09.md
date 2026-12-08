@@ -1,0 +1,59 @@
+# B3-01A — Supabase Administrative Client Boundary Inventory
+
+**Date:** 2026-12-09  
+**Branch:** `security/b3-01-organization-workspace-evolution-2026-12-09`  
+**Status:** PARTIAL INVENTORY / CALL-SITE CENSUS NOT YET COMPLETE
+
+## Purpose
+
+Prevent Zoon's independent Control Plane from accidentally using legacy or generic Supabase credentials. This is a source-level inventory only. No environment values were read, no secrets were printed, no database writes were performed, and no Remony project was accessed.
+
+## Distinct client entry points found
+
+| Module | Credential source | Security boundary | Current disposition |
+|---|---|---|---|
+| `src/lib/supabase/zoon-admin.ts` | Explicit Zoon URL + `ZOON_SUPABASE_SERVICE_ROLE_KEY` | `server-only`; rejects generic key fallback | Preferred Zoon privileged adapter |
+| `src/lib/supabase/admin.ts` | Zoon vars with generic URL/key fallback | No visible `server-only`; generic fallback | Unsafe transitional duplicate; quarantine/remove after caller migration |
+| `src/lib/supabaseAdmin.ts` | Generic URL + generic service-role key | No visible `server-only`; module-level client | Legacy privileged client; must not be used by Zoon Control Plane |
+| `src/lib/supabase/base.ts` | Generic URL + anon key; optionally generic service-role key | Universal module; exports service-role client | Legacy compatibility surface; service-role alias must be retired from Zoon paths |
+| `src/lib/supabase/legacy-tenant-client.ts` | Generic URL + anon key + verified user JWT | No service-role key; requires verified JWT | Explicitly legacy tenant adapter; keep isolated from Zoon identity/data plane |
+
+## Architectural conclusions
+
+1. A single file fix is insufficient. The repository currently exposes multiple administrative or privileged client construction paths.
+2. Zoon's privileged Supabase access must converge on `src/lib/supabase/zoon-admin.ts` (or a later narrower adapter) with explicit Zoon project configuration and server-only import.
+3. The legacy application's generic Supabase clients may remain temporarily for legacy modules. Their existence is not permission to use them for Zoon Control Plane or Customer Runtime operations.
+4. The generic service-role export in `base.ts` and the separate `supabaseAdmin.ts` are particularly sensitive because they can bypass RLS. They require a call-site census before deprecation.
+5. `getLegacyTenantClient` is materially different: it uses the anon key and a verified user's JWT. Do not replace it with a service-role client or repurpose it for Zoon.
+6. Do not make broad renames or delete compatibility exports until call sites, route ownership, and tests prove safe migration.
+
+## Call-site census status
+
+A targeted review of the following likely consumers found no direct textual references to `supabaseAdmin` or `supabase/admin` in the inspected route/service files:
+
+- `src/app/api/admin/agents/route.ts`
+- `src/app/api/admin/database/connections/route.ts`
+- `src/app/api/admin/database/query/route.ts`
+- `src/services/supabase-business-domain-repository.ts`
+- `src/core/phase2/supabase-agent-registry.ts`
+- `src/core/phase2/supabase-binding-store.ts`
+
+This is not a repository-wide proof. The GitHub code-search endpoint returned no indexed matches, so imports may exist in files not yet inspected, through barrel exports, aliases, or indirect wrappers. Therefore no caller is declared unused and no helper is deleted.
+
+## Required next steps
+
+1. Complete repository-wide import/reference census for:
+   - `@/lib/supabase/admin`, relative imports of `supabase/admin`, and `getSupabaseAdmin`;
+   - `@/lib/supabaseAdmin` and relative imports;
+   - `supabaseAdmin`, `supabaseServiceRole`, and `prisma` exports from `src/lib/supabase` / `base`;
+   - direct `createClient` calls paired with generic service-role environment variables.
+2. Classify every caller as Zoon Control Plane, legacy platform feature, Business Domain, Customer Runtime, test, or dead code candidate.
+3. Move only verified Zoon callers to the explicit Zoon adapter; add route-level tests proving generic credentials cannot be selected.
+4. Keep legacy callers functioning during migration, but prevent new Zoon code from importing generic privileged clients.
+5. Once zero live Zoon call sites remain, deprecate the duplicate helpers and remove them only after test/build verification.
+
+## Gate decision
+
+B3-01A remains OPEN. The actual deployed database principal is still unproven, migration 007 membership state remains unreconciled, and the full client call-site census is incomplete. Do not begin organization/project database authorization migrations until those gates are resolved or a documented, approved exception is made.
+
+No source code was changed in this inventory commit.
