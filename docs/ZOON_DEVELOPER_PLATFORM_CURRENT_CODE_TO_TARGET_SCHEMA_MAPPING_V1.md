@@ -243,14 +243,14 @@ Do not combine platform certification tables into `developer` simply because the
 - Logical ERD: **defined and reconciled with the live identity schema**.
 - DEV-DB-01 FK/ownership validation: **completed read-only against live ZOON identity schema**.
 - DEV-DB-01 DDL design: **drafted** in `docs/ZOON_DEV_DB_01_ARTIFACT_IDENTITY_RELEASE_DDL_DESIGN_V1.md`; it is a review proposal, not a migration.
-- DEV-DB-01 RLS baseline: **inspected** — four identity membership/ownership tables have RLS enabled and no policies; backend runtime policy/role design is required before any API is connected.
-- DEV-DB-01 migration: **not created/applied**. The DDL proposal deliberately revokes access from browser roles and `service_role`, enables RLS without policies, and waits for the dedicated Developer runtime principal/actor-context design. Signing-key custody and immutable package storage are also open gates.
+- DEV-DB-01 RLS baseline: **inspected** — four identity membership/ownership tables have RLS enabled and no policies. The dedicated Developer runtime/RLS design is now documented separately; implementation and negative tests remain open.
+- DEV-DB-01 migration: **not created/applied**. The DDL proposal deliberately revokes access from browser roles and `service_role`, enables RLS without policies, and waits for implementation of the dedicated Developer runtime principal/actor-context boundary. Signing and package-storage design decisions are recorded separately; key registry, bucket/policies and credentials remain unimplemented.
 - Existing code modified: **none**.
 - CI/build/tests run for this documentation review: **none**.
 
 ## 10. Next execution slice
 
-Signing and package storage design decisions are now recorded in `docs/ZOON_RELEASE_SIGNING_AND_PACKAGE_STORAGE_POLICY_V1.md`. The remaining critical design blocker is the dedicated Developer runtime principal and membership-bound RLS actor context. Organization/project visibility is now included in the DEV-DB-01 proposal. Next, complete the runtime security boundary, then convert the reviewed DDL proposal into a versioned migration and negative tests. Do not apply it without explicit approval. Keep AUTH-02A SSR and credential-boundary work tracked separately.
+Signing and package storage design decisions are now recorded in `docs/ZOON_RELEASE_SIGNING_AND_PACKAGE_STORAGE_POLICY_V1.md`. The remaining critical design blocker is the dedicated Developer runtime principal and membership-bound RLS actor context. Organization/project visibility is now included in the DEV-DB-01 proposal. Next, implement and verify the runtime security boundary, then convert the reviewed DDL proposal into a versioned migration and negative tests. Do not apply it without explicit approval. Keep AUTH-02A SSR and credential-boundary work tracked separately.
 
 ### 10.1 Live identity schema evidence (read-only, 2026-12-08)
 
@@ -283,3 +283,8 @@ DEV-DB-01 now distinguishes ownership from visibility:
 - RLS context is transaction-local and server-derived; owner organization must match active organization, and project-private access must match active project.
 
 Design references: docs/ZOON_DEV_DB_01_ARTIFACT_IDENTITY_RELEASE_DDL_DESIGN_V1.md and docs/ZOON_DEVELOPER_RUNTIME_DB_ACCESS_AND_RLS_DESIGN_V1.md.
+
+
+### 10.4 Runtime access design
+
+The dedicated server-side access design is documented in docs/ZOON_DEVELOPER_RUNTIME_DB_ACCESS_AND_RLS_DESIGN_V1.md. It separates the Identity Reader and Developer Runtime roles/credentials, uses transaction-local verified actor and active organization/project context, and applies exact organization/project permissions through narrowly scoped RLS helper functions in the non-exposed internal schema. No roles, helper functions, policies, credentials or grants have been created yet.
