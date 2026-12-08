@@ -1,9 +1,11 @@
 // @ts-nocheck
-import { supabaseServiceRole, supabase } from '@/lib/supabase';
 import { generateEmbedding } from '../memory/embeddings';
 
 // استخدام الـ Service Role أولاً لضمان تخطي أي RLS وكتابة البيانات بأمان
-const db = supabaseServiceRole || supabase;
+// Direct shared/service-role memory access is intentionally disabled.
+// Memory retrieval must be scoped by owner, tenant, department, actor and purpose
+// through the canonical Memory Access Layer before it is re-enabled.
+const db: null = null;
 
 // [P0-Fix-1: NaN Guard] التحقق المشدد: يرفض المتجه الصفري (Dummy) الناتج عن فشل API
 // لأن حفظ embedding=zeros في DB يُسبب similarity=NaN في كل استعلام لاحق
@@ -57,7 +59,7 @@ export class SupabaseMemory {
   }): Promise<ToolItem> {
     throw new Error('ZOON_SMITH_MEMORY_WRITE_AUTHORITY_REQUIRED');
     try {
-      if (!db) throw new Error('Supabase client is not initialized.');
+      if (!db) throw new Error('ZOON_MEMORY_ACCESS_AUTHORITY_REQUIRED');
 
       // فحص عدم التكرار الدلالي (Deduplication Check)
       // إذا كانت هناك أداة مشابهة بنسبة > 95%، نقوم بإعادة استخدامها وتحديث إصدارها بدلاً من التكرار
