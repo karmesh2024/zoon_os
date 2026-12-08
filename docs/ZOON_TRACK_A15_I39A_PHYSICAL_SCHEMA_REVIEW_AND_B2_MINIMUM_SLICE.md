@@ -1386,4 +1386,4 @@ Controlling rules:
 
 The conceptual security recommendations in I39A remain useful where compatible: composite FKs, explicit lifecycle transitions, CAS/version checks, immutable audit evidence, transactional outbox, last-owner serialization, scope-specific role assignments, and negative cross-tenant tests. They are requirements to reconcile, not a license to reproduce the old table inventory.
 
-For current project state and migration order, this Section 26 is subordinate only to the newer live-state and execution baseline in docs/ZOON_DATABASE_BUILD_EXECUTION_BLUEPRINT_V1.md and docs/ZOON_IDENTITY_SCHEMA_RECONCILIATION_AND_NEXT_MIGRATION_PLAN.md. This rule prevents a future engineer or automation from executing obsolete B2.1 SQL against the already initialized ZOON database.
+For current project state and migration order, this Section 29 is subordinate only to the newer live-state and execution baseline in docs/ZOON_DATABASE_BUILD_EXECUTION_BLUEPRINT_V1.md and docs/ZOON_IDENTITY_SCHEMA_RECONCILIATION_AND_NEXT_MIGRATION_PLAN.md. This rule prevents a future engineer or automation from executing obsolete B2.1 SQL against the already initialized ZOON database.
