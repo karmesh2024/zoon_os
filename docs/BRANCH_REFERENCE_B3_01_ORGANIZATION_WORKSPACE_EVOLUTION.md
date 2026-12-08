@@ -62,6 +62,8 @@ No B3-02 work begins until B3-01 is closed end-to-end.
 
 - Branch created from reviewed remote commit `f6717eb1407eef23553271ed8ea88b03ec9ef18e`.
 - First UI behavior correction committed: onboarding skip no longer sets integration approval to true (`src/components/marketplace/DeveloperPortalDashboard.tsx`).
+- Local workspace repository correction committed: agent/workflow/skill/swarm writes now reject unknown project IDs instead of silently falling back to the first project; five focused regression cases were added.
+- Central A15 Task Register copied into this branch and reconciled with verified live state: independent Zoon project exists, identity foundation is deployed, runtime identity validation remains open.
 - The change preserves the existing approval state; navigation into the console does not create or imply customer consent.
 - No SQL has been applied and no Supabase data has been changed.
 - The repository currently has no dedicated component test for this handler; local Jest/typecheck/build have not been run in this remote-only session. This correction is not considered fully regression-verified until the relevant checks run in the user's local environment.
