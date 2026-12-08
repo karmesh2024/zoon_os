@@ -240,16 +240,17 @@ Do not combine platform certification tables into `developer` simply because the
 - Code-to-target review: **completed for the bounded files listed in Section 2**.
 - Canonical ownership decision: **confirmed** — developer owns artifact/release; ZOON owns certification/registry; customer owns installation/configuration/grants/data.
 - Reuse vs rebuild decisions: **recorded**.
-- Logical ERD: **defined for review; not yet final DDL**.
+- Logical ERD: **defined and reconciled with the live identity schema**.
 - DEV-DB-01 FK/ownership validation: **completed read-only against live ZOON identity schema**.
+- DEV-DB-01 DDL design: **drafted** in `docs/ZOON_DEV_DB_01_ARTIFACT_IDENTITY_RELEASE_DDL_DESIGN_V1.md`; it is a review proposal, not a migration.
 - DEV-DB-01 RLS baseline: **inspected** — four identity membership/ownership tables have RLS enabled and no policies; backend runtime policy/role design is required before any API is connected.
-- DEV-DB-01 SQL: **not created/applied**; remaining design work is final column/check/index/RLS definition and approval.
+- DEV-DB-01 migration: **not created/applied**. The DDL proposal deliberately revokes access from browser roles and `service_role`, enables RLS without policies, and waits for the dedicated Developer runtime principal/actor-context design. Signing-key custody and immutable package storage are also open gates.
 - Existing code modified: **none**.
 - CI/build/tests run for this documentation review: **none**.
 
 ## 10. Next execution slice
 
-Next, finalize DEV-DB-01 exact columns, constraints, indexes and organization/project RLS policy matrix using the confirmed composite FK pattern; prepare migration SQL and tests for review without applying it. In parallel, keep AUTH-02A SSR session work and credential-boundary work tracked separately; neither should be silently mixed into the Developer schema migration.
+Next, resolve the three explicit blockers in the DEV-DB-01 design (signing-key custody, private immutable package storage, dedicated Developer runtime principal/RLS actor context), then convert the reviewed DDL proposal into a versioned migration and its negative tests. Do not apply it without explicit approval. Keep AUTH-02A SSR and credential-boundary work tracked separately.
 
 ### 10.1 Live identity schema evidence (read-only, 2026-12-08)
 
@@ -257,7 +258,8 @@ Next, finalize DEV-DB-01 exact columns, constraints, indexes and organization/pr
 - `identity.projects`: primary key `id`; FK `organization_id → identity.organizations(id)`; unique `(id, organization_id)` and `(organization_id, slug)`.
 - `identity.organization_memberships`: unique `(id, organization_id)`.
 - `identity.project_memberships`: composite FK `(project_id, organization_id) → identity.projects(id, organization_id)` and `(membership_id, organization_id) → identity.organization_memberships(id, organization_id)`.
-- This supports the same-organization composite FK from `developer.artifacts(project_id, owner_organization_id)` to `identity.projects(id, organization_id)`.
+- This supports the same-organization composite FK from `developer.artifacts(origin_project_id, owner_organization_id)` to `identity.projects(id, organization_id)`.
 - RLS is enabled on `organizations`, `projects`, `organization_memberships` and `project_memberships`, but the live `pg_policies` inspection returned no policies for those four tables. This is default-deny behavior, not a ready-made membership authorization layer.
 - Therefore DEV-DB-01 must not assume browser `authenticated` can query identity membership tables. Keep identity schemas private and add narrowly scoped backend runtime access/policies only after the trusted actor resolver and DB role model are specified. A transaction-local actor context may support RLS defense-in-depth, but it is not a substitute for a trusted server-only database credential and server-derived subject.
 - The live database currently has zero organizations and zero projects; the schema is present, but no Developer organizations/projects have been provisioned. No data was inserted or modified during this inspection.
+- The DDL proposal adds `owner_organization_type` and a composite FK to `(identity.organizations.id, organization_type)` so only FREELANCER/DEVELOPER_COMPANY organizations can own developer artifacts, and changing an owning organization's type is restricted while artifacts exist.
