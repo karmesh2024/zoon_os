@@ -36,6 +36,8 @@ jobs:
           npm pkg set "dependencies.next=^16.5.1"
           npm pkg set "overrides.cross-spawn=7.1.1"
           npm pkg set "overrides.handlebars=4.7.10"
+          npm pkg set "overrides.tar=8.0.3"
+          npm pkg set "overrides.postcss-selector-parser=6.1.5"
           npm install --package-lock-only --ignore-scripts
           npm audit fix --package-lock-only || echo "::warning::npm audit fix left non-critical advisories; continue to test the patched lockfile."
 
@@ -48,6 +50,9 @@ jobs:
       - name: Type-check identity boundary
         run: npx tsc --noEmit --project tsconfig.identity.json
 
+      - name: Smoke-test E2B SDK import
+        run: node --input-type=module -e "import { Sandbox } from 'e2b'; if (typeof Sandbox.create !== 'function') throw new Error('E2B Sandbox.create unavailable'); console.log('E2B SDK import smoke test passed');"
+
       - name: Re-audit production dependencies
         id: production-audit
         continue-on-error: true
@@ -58,7 +63,7 @@ jobs:
       - name: Report post-remediation dependency state
         if: always()
         run: |
-          npm ls next cross-spawn handlebars e2b tar --all || true
+          npm ls next cross-spawn handlebars e2b tar postcss-selector-parser --all || true
           node - <<'NODE'
           const fs = require('node:fs');
           const file = 'reports/npm-audit-production-after.json';
@@ -71,8 +76,8 @@ jobs:
           const packages = Object.entries(report.vulnerabilities || {})
             .map(([name, v]) => ({ name, severity: v.severity, range: v.range, nodes: v.nodes, fixAvailable: v.fixAvailable }));
           console.log(JSON.stringify({ counts, highAndCriticalPackages: packages }, null, 2));
-          if ((counts.critical || 0) > 0) {
-            console.error('Critical production advisories remain; refusing to commit dependency updates.');
+          if ((counts.critical || 0) > 0 || (counts.high || 0) > 0) {
+            console.error('High or critical production advisories remain; refusing to commit dependency updates.');
             process.exit(1);
           }
           NODE
@@ -87,7 +92,7 @@ jobs:
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add package.json package-lock.json
-          git commit -m "fix(security): patch critical npm dependency advisories"
+          git commit -m "fix(security): clear high production dependency advisories"
           git fetch origin "${GITHUB_REF_NAME}"
           git rebase "origin/${GITHUB_REF_NAME}"
           git push origin "HEAD:${GITHUB_REF_NAME}"
