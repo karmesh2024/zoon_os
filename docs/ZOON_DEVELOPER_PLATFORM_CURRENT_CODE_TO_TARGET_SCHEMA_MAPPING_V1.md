@@ -250,7 +250,7 @@ Do not combine platform certification tables into `developer` simply because the
 
 ## 10. Next execution slice
 
-Signing and package storage design decisions are now recorded in `docs/ZOON_RELEASE_SIGNING_AND_PACKAGE_STORAGE_POLICY_V1.md`. The remaining critical design blocker is the dedicated Developer runtime principal and membership-bound RLS actor context. Next, complete that security boundary, then convert the reviewed DDL proposal into a versioned migration and negative tests. Do not apply it without explicit approval. Keep AUTH-02A SSR and credential-boundary work tracked separately.
+Signing and package storage design decisions are now recorded in `docs/ZOON_RELEASE_SIGNING_AND_PACKAGE_STORAGE_POLICY_V1.md`. The remaining critical design blocker is the dedicated Developer runtime principal and membership-bound RLS actor context. Organization/project visibility is now included in the DEV-DB-01 proposal. Next, complete the runtime security boundary, then convert the reviewed DDL proposal into a versioned migration and negative tests. Do not apply it without explicit approval. Keep AUTH-02A SSR and credential-boundary work tracked separately.
 
 ### 10.1 Live identity schema evidence (read-only, 2026-12-08)
 
@@ -271,3 +271,15 @@ Signing and package storage design decisions are now recorded in `docs/ZOON_RELE
 - Development signing uses a server-only environment-secret adapter; production can move to KMS/HSM through a provider-neutral interface.
 - Private release packages target a private bucket in the independent ZOON Supabase project, with content-addressed create-only uploads and mandatory digest verification.
 - No signing key or bucket has been created. No storage policies or credentials have been changed.
+
+
+### 10.3 Organization vs project visibility
+
+DEV-DB-01 now distinguishes ownership from visibility:
+- Artifact owner is always a Developer Organization.
+- visibility_scope=ORGANIZATION requires active organization membership and an exact organization-scoped permission.
+- visibility_scope=PROJECT requires an origin project in the same organization, active project membership and an exact project-scoped permission.
+- Project-private artifacts are not implicitly shared with other projects. A future explicit project-artifact binding is required for controlled reuse.
+- RLS context is transaction-local and server-derived; owner organization must match active organization, and project-private access must match active project.
+
+Design references: docs/ZOON_DEV_DB_01_ARTIFACT_IDENTITY_RELEASE_DDL_DESIGN_V1.md and docs/ZOON_DEVELOPER_RUNTIME_DB_ACCESS_AND_RLS_DESIGN_V1.md.
