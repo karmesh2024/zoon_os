@@ -36,10 +36,6 @@ const LEGACY_ALLOWLIST = {
   "src/core/phase2/agent-handle-resolver.ts": { "generic-supabase-import": 1 },
   "src/core/phase2/agent-runtime-adapter.ts": { "generic-supabase-import": 1 },
   "src/core/execution/state-manager.ts": { "direct-supabase-client": 1 },
-  "src/core/execution/capability-handlers.ts": {
-    "generic-supabase-import": 1,
-    "direct-supabase-client": 1
-  },
   "src/core/safety/queue-processor.ts": { "generic-supabase-import": 1 },
   "src/core/smith/SupabaseMemory.ts": { "generic-supabase-import": 1 }
 };
