@@ -326,3 +326,19 @@ Workflow `48040988197` succeeded:
 A second audit-only confirmation run `48041257202` also passed and found no package changes to commit. The remaining 18 moderate findings are development/tooling dependency debt and should be triaged separately; they do not currently appear in the production audit.
 
 No `--force) was used. The tar and selector-parser overrides were validated by lockfile installation, identity tests, type-check, E2B import smoke test, and a zero-vulnerability production audit. This does not replace a full E2B remote execution integration test.
+
+
+
+## 12.6 Persistence audit CI evidence — 2026-12-08
+
+- Workflow `48042114985` scanned commit `cdb1b27cd7635102de30d4dff1bf13d66643a9cd`.
+- AST census completed: 739 files, 907 findings, zero parse/read errors.
+- Census SHA-256: `7ea0687e27958e1fff83e02cf9a624f6195882cf2bf5c73ea5ad9f45a75df461`.
+- Standard boundary self-tests passed 11/11, but the guard failed on the unapproved generic Supabase import in `src/core/smith/SMITHAgent.ts`.
+- Six allowlisted legacy violations remain; strict guard correctly fails while these remain.
+- Production dependency audit: zero vulnerabilities. Full dependency audit: 18 moderate, zero high, zero critical.
+- Artifact ID `16159367495`; artifact expires 2026-12-22.
+
+**Execution decision:** do not add SMITHAgent to the allowlist. It uses the generic Supabase/service-role fallback for dynamic customer table reads, output storage uploads and native-tools writes. A scoped connector/storage boundary is required before restoring those capabilities. B0 remains OPEN.
+
+No Supabase schema, migration, role, grant, RLS policy, credential or production deployment was changed by this audit.
