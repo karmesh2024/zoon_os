@@ -75,7 +75,7 @@ The application performs authentication and scope resolution before opening a De
 8. Execute only fixed repository SQL inside that transaction.
 9. Commit/rollback; transaction-local settings disappear automatically.
 
-The context values are derived by server-side identity/membership resolvers. They must not be copied from untrusted request fields. If the active organization is ambiguous or membership changes during resolution, fail closed and require context refresh.
+The context values are derived by server-side identity/membership resolvers. They must not be copied from untrusted request fields. RLS helper predicates must require owner_organization_id to equal the transaction's active organization context. For PROJECT visibility, origin_project_id must equal the active project context. Organization-visible artifacts remain accessible to authorized organization members even when an active project is selected. If the active organization is ambiguous or membership changes during resolution, fail closed and require context refresh.
 
 ### Important limitation
 
@@ -137,11 +137,13 @@ Conceptual helper:
 internal.can_access_developer_artifact(actor_user_id, owner_org_id, origin_project_id, visibility_scope, permission_key) → boolean
 
 It checks:
-1. actor exists and is ACTIVE;
+1. transaction-local actor_user_id and active_organization_id are present and valid;
+2. the row owner organization equals active_organization_id;
+3. actor exists and is ACTIVE;
 2. owner organization exists, is ACTIVE, and is FREELANCER or DEVELOPER_COMPANY;
 3. active organization membership exists for actor and owner;
 4. an active organization role assignment grants the exact permission at the required scope;
-5. for PROJECT visibility, the origin project is ACTIVE, belongs to the same organization, actor has ACTIVE project membership, and the exact PROJECT-scoped permission is granted.
+5. for PROJECT visibility, active_project_id is present and equals origin_project_id; the origin project is ACTIVE, belongs to the same organization, actor has ACTIVE project membership, and the exact PROJECT-scoped permission is granted.
 
 The function is a narrow policy predicate, not a general authorization API. It must be reviewed for SECURITY DEFINER safety and cannot be added to an exposed schema.
 
