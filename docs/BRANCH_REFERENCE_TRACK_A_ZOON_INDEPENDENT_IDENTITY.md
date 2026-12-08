@@ -391,3 +391,16 @@ Validation runs `48042926675` (identity) and `48042926691` (persistence boundary
 - Full repository TypeScript reporting still shows 93 diagnostics; no global TS cleanup was attempted in this slice.
 - Production dependency audit: 0; full dependency audit: 18 moderate, 0 high/critical.
 - No live database schema, credentials or production resources changed.
+
+
+
+## 12.11 SMITH Memory and queue containment verified — 2026-12-08
+
+- `SupabaseMemory.ts`: generic Supabase/service-role access removed; unscoped shared-memory reads and aggregate metrics now fail closed/return empty values. Writes remain blocked.
+- `queue-processor.ts`: unreachable legacy Supabase auto-skill code removed; `processQueue` remains disabled pending workload identity, tenant scope and lease/fencing.
+- Added tests for memory isolation and queue fail-closed behavior. Jest ESM dependency is mocked in the memory test only.
+- Identity workflow `48043565293`: 13 suites / 49 tests PASS; focused identity type-check PASS.
+- Persistence workflow `48043449134`: 742 files / 903 census findings / zero parse errors; standard boundary guard PASS; strict guard now reports only three Phase 2 legacy imports.
+- Production npm audit: 0; complete dependency audit: 18 moderate, 0 high/critical.
+- Full-repository TypeScript baseline remains 93 diagnostics.
+- B0 remains OPEN. The three remaining strict-boundary files are `agent-handle-resolver.ts`, `agent-runtime-adapter.ts`, and `supabase-agent-registry.ts`.
