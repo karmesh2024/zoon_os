@@ -262,8 +262,9 @@ export const DeveloperPortalDashboard: React.FC<DeveloperPortalDashboardProps> =
    *   the developer chose to skip, NOT that governance was bypassed.
    */
   const handleSkipToConsole = () => {
+    // Entering the console is a navigation choice, not customer authorization.
+    // Preserve the independently established integration approval state.
     setJourneyStage('POST_ONBOARDING_CONSOLE');
-    setIsIntegrationApproved(true);
     setActiveTab('HOME');
   };
 
