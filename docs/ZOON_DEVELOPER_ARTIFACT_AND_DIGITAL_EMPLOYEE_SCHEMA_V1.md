@@ -76,7 +76,8 @@ Customer Organization ── Customer Tenant
 حقول مبدئية:
 - id UUID
 - owner_organization_id
-- origin_project_id (optional; provenance only, not ownership or authorization boundary)
+- origin_project_id (optional provenance for ORGANIZATION visibility; required for PROJECT visibility)
+- visibility_scope: ORGANIZATION / PROJECT
 - owner_organization_type (constrained to FREELANCER / DEVELOPER_COMPANY and tied to identity.organizations through composite FK)
 - artifact_kind: COMPONENT / CAPABILITY / DIGITAL_EMPLOYEE
 - slug
@@ -88,7 +89,7 @@ Customer Organization ── Customer Tenant
 لا يوجد حقل version في Artifact؛ الإصدارات تسجل حصرياً في artifact_releases.
 
 قيود:
-- composite FK يثبت أن origin_project_id تابع إلى owner_organization_id عند وجوده؛ المشروع يسجل مصدر/سياق الإنشاء فقط، ولا ينقل ملكية Artifact أو يمنح وصولاً. المشاركة بين مشاريع المؤسسة تحتاج Project Artifact Binding منفصلاً لاحقاً.
+- composite FK يثبت أن origin_project_id تابع إلى owner_organization_id عند وجوده. الملكية تظل للمؤسسة؛ visibility_scope يحدد هل الوصول مؤسسي أم محصور بالمشروع. PROJECT visibility يتطلب origin_project_id وعضوية مشروع نشطة وصلاحية PROJECT-scoped. ORGANIZATION visibility يتطلب عضوية المؤسسة وصلاحية ORGANIZATION-scoped. المشاركة بين مشاريع المؤسسة تحتاج Project Artifact Binding منفصلاً لاحقاً.
 - unique (owner_organization_id, artifact_kind, slug).
 - owner organization يجب أن تكون FREELANCER أو DEVELOPER_COMPANY، ويثبت ذلك FK مركب على (id, organization_type) وليس UI فقط.
 - لا يقبل CUSTOMER أو PLATFORM كمالك Developer Artifact عبر هذا المسار.
@@ -341,7 +342,7 @@ REQUESTED → ACCEPTED → CONFIGURING → ACTIVE → SUSPENDED / UPDATE_PENDING
 
 ## 14. تحديث تصميم DEV-DB-01
 
-التفاصيل الفيزيائية والـDDL المقترح والقيود والفهارس ومصفوفة الصلاحيات والاختبارات موثقة في `docs/ZOON_DEV_DB_01_ARTIFACT_IDENTITY_RELEASE_DDL_DESIGN_V1.md`. هذه الوثيقة هي المرجع التفصيلي لـDEV-DB-01، وت supersede الحقول الأولية العامة أعلاه عند أي تعارض.
+التفاصيل الفيزيائية والـDDL المقترح والقيود والفهارس ومصفوفة الصلاحيات والاختبارات موثقة في `docs/ZOON_DEV_DB_01_ARTIFACT_IDENTITY_RELEASE_DDL_DESIGN_V1.md`. تصميم الوصول الخادمي وRLS موثق في `docs/ZOON_DEVELOPER_RUNTIME_DB_ACCESS_AND_RLS_DESIGN_V1.md`. هذه الوثائق هي المرجع التفصيلي لـDEV-DB-01، وت supersede الحقول الأولية العامة أعلاه عند أي تعارض.
 
 ## 15. عدم التنفيذ
 
