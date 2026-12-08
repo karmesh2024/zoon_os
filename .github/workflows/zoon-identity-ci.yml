@@ -8,6 +8,7 @@ on:
       - "src/lib/auth/**"
       - "src/lib/supabase/**"
       - "src/core/execution/**"
+      - "src/core/smith/**"
       - "src/core/safety/**"
       - "src/proxy.ts"
       - "proxy.ts"
