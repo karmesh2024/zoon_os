@@ -99,6 +99,21 @@ export class LocalDeveloperRepository implements IDeveloperRepository {
     }
   }
 
+  /**
+   * Resolve only the explicitly requested project.
+   * A missing project must never silently redirect writes to the first project.
+   */
+  private requireProject(
+    workspace: DeveloperWorkspaceState,
+    projectId: string
+  ): DeveloperProject {
+    const project = workspace.projects.find((item) => item.project_id === projectId);
+    if (!project) {
+      throw new Error('DEVELOPER_PROJECT_NOT_FOUND');
+    }
+    return project;
+  }
+
   private ensureWorkspace(developerId: string): DeveloperWorkspaceState {
     let state = this.memoryCache.get(developerId);
     if (!state) {
@@ -162,10 +177,7 @@ export class LocalDeveloperRepository implements IDeveloperRepository {
 
   public async saveAgent(developerId: string, projectId: string, agent: AgentDraft): Promise<void> {
     const ws = this.ensureWorkspace(developerId);
-    let proj = ws.projects.find((p) => p.project_id === projectId);
-    if (!proj) {
-      proj = ws.projects[0];
-    }
+    const proj = this.requireProject(ws, projectId);
     const existingIdx = proj.agents.findIndex((a) => a.agent_id === agent.agent_id);
     if (existingIdx >= 0) {
       proj.agents[existingIdx] = agent;
@@ -177,8 +189,7 @@ export class LocalDeveloperRepository implements IDeveloperRepository {
 
   public async saveWorkflow(developerId: string, projectId: string, workflow: WorkflowDraft): Promise<void> {
     const ws = this.ensureWorkspace(developerId);
-    let proj = ws.projects.find((p) => p.project_id === projectId);
-    if (!proj) proj = ws.projects[0];
+    const proj = this.requireProject(ws, projectId);
 
     const existingIdx = proj.workflows.findIndex((w) => w.workflow_id === workflow.workflow_id);
     if (existingIdx >= 0) {
