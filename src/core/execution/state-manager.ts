@@ -4,13 +4,12 @@
  * مسؤول عن حفظ واسترجاع حالة السرب من قاعدة البيانات
  */
 
-import { createClient } from '@supabase/supabase-js';
 import { ZoonState, AgentType } from '../types/state';
 
-const supabase = createClient(
-  process.env.ZOON_SUPABASE_URL!,
-  process.env.ZOON_SUPABASE_SERVICE_ROLE_KEY!
-);
+// Legacy state persistence is intentionally disabled until a scoped,
+// server-derived ExecutionContext repository replaces this global service-role client.
+// Never restore direct service-role reads based only on caller-supplied session/user IDs.
+const supabase: null = null;
 
 export class StateManager {
   /**
@@ -45,6 +44,7 @@ export class StateManager {
    * استرجاع حالة سابقة بناءً على معرف الجلسة
    */
   static async loadState(sessionId: string): Promise<ZoonState | null> {
+    if (!supabase) return null;
     try {
       const { data, error } = await supabase
         .from('zoon_states')
@@ -64,6 +64,7 @@ export class StateManager {
    * استرجاع آخر جلسة نشطة للمستخدم لتقديم سياق مستمر
    */
   static async getLatestSession(userId: string): Promise<ZoonState | null> {
+    if (!supabase) return null;
     try {
       const { data, error } = await supabase
         .from('zoon_states')
