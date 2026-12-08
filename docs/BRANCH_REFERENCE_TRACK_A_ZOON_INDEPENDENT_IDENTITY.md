@@ -379,3 +379,15 @@ Commits:
 - `e1acc0b06f4241b2f3d64101fde6d4ff0ec27da3`: included the regression test in `npm run test:identity`.
 
 Validation runs `48042926675` (identity) and `48042926691` (persistence boundary) were queued/in progress at the time of this note. Do not claim the new regression passed until the run for exact commit `e1acc0b` completes.
+
+
+
+## 12.10 StateManager containment verified — 2026-12-08
+
+- Commit `e1acc0b06f4241b2f3d64101fde6d4ff0ec27da3` adds the regression test to the focused security suite.
+- Workflow `48042926675`: 11 suites / 44 tests PASS; focused identity TypeScript check PASS.
+- Workflow `48042926691`: census 740 files / 905 findings / zero parse errors; standard boundary guard PASS; strict guard still reports five allowlisted legacy imports.
+- Remaining allowlisted files: `agent-handle-resolver.ts`, `agent-runtime-adapter.ts`, `supabase-agent-registry.ts`, `queue-processor.ts`, `SupabaseMemory.ts`.
+- Full repository TypeScript reporting still shows 93 diagnostics; no global TS cleanup was attempted in this slice.
+- Production dependency audit: 0; full dependency audit: 18 moderate, 0 high/critical.
+- No live database schema, credentials or production resources changed.
