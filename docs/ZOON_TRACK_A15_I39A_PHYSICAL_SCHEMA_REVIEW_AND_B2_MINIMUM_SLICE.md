@@ -1289,3 +1289,25 @@ Do not create a generic `admin.*` wildcard. Avoid granting `execute`, `approve`,
 - **DOCUMENTED:** explicit scope separation, immutable role versions, permission catalogue, scope-safe role-permission links, separate organization/project assignments, default-deny authorization algorithm and emergency retirement behavior.
 - **OPEN:** final permission matrix, custom-role scope, platform operator schema, Business Domain tenant policy, exact DDL/indexes and security/concurrency tests.
 - **B0-04:** OPEN. **B1/B2:** BLOCKED. This is design documentation only; no SQL, database, migration, runtime code or test was changed/executed.
+
+
+## 12. Superseding correction — Customer Tenant owner vs Publisher/Integrator
+
+**Decision source:** docs/ZOON_TENANT_OWNERSHIP_AND_PROVIDER_RELATIONSHIP_DECISION_V1.md (2026-12-08).
+
+The earlier wording in Sections 9–10 that ties the Tenant owner and its provisioning project to the same organization must not be used for the publisher-to-customer product lifecycle. It conflates customer ownership with the developer/provider relationship.
+
+The corrected rule is:
+
+1. A customer Business Domain Tenant is owned by an organization whose organization_type is CUSTOMER.
+2. A Publisher or Integrator Project remains owned by its Developer Organization (FREELANCER or DEVELOPER_COMPANY).
+3. A provider project may be related to a customer tenant through a separate customer-owned provider relationship. The customer may have multiple publishers, integrators or support providers.
+4. The provider relationship does not create tenant membership, customer data access, connector access or business-action authority.
+5. Any support/deployment access requires a separate purpose-bound, resource-scoped, time-limited governance delegation approved by the customer.
+6. Customer acceptance, commercial entitlement, tenant membership, provider relationship, connector grant and support delegation remain independent records and decisions.
+
+For the current identity schema, identity.tenants.organization_id is interpreted as the owning Customer Organization for customer tenants. identity.tenant_memberships must bind customer members to the same owning organization. No tenant data was present at the time this correction was made, so no data migration is planned. Any future schema refinement must be delivered through a reviewed forward migration; do not change the live table ad hoc.
+
+The composite relationship proposed in the earlier text between Tenant owner organization and provisioning project is superseded. A future customer.tenant_provider_relationships model must carry both customer tenant/owner scope and provider project/provider organization scope, with composite foreign keys on each side. This is a relationship record, not an authorization grant.
+
+This correction supersedes only the conflicting Tenant-owner/provider-project statements in Sections 9–10. Other I39A identity boundary decisions remain in force unless separately superseded.
