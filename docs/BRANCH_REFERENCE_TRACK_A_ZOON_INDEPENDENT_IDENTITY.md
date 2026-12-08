@@ -404,3 +404,16 @@ Validation runs `48042926675` (identity) and `48042926691` (persistence boundary
 - Production npm audit: 0; complete dependency audit: 18 moderate, 0 high/critical.
 - Full-repository TypeScript baseline remains 93 diagnostics.
 - B0 remains OPEN. The three remaining strict-boundary files are `agent-handle-resolver.ts`, `agent-runtime-adapter.ts`, and `supabase-agent-registry.ts`.
+
+
+
+## 12.12 Strict database-boundary gate closed at source level — 2026-12-08
+
+- Removed generic Supabase fallback from all three Phase 2 runtime modules; default execution/registry now fail closed without explicit trusted client injection.
+- Added Phase 2 no-client regression tests.
+- Removed every legacy entry from `LEGACY_ALLOWLIST`; it is now empty.
+- Identity workflow `48043969627`: 14 suites / 51 tests PASS; focused identity TypeScript check PASS.
+- Persistence workflow `48044189514`: 743 files / 901 census findings / zero parse errors; standard and strict boundary guards both PASS with no allowlist exceptions.
+- Production npm audit: 0; complete dependency audit: 18 moderate, 0 high/critical.
+- Full-repository TypeScript baseline remains 93 diagnostics.
+- This closes the current static generic-Supabase import gate only. It does not prove that an explicitly injected Phase 2 client enforces tenant-level visibility. The trusted registry-client factory and cross-tenant integration tests remain open.
