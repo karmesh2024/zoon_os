@@ -274,3 +274,30 @@ At this documentation update, the workflow run is still executing; no dependency
 - First remediation run `48039576398` applied the targeted package/lockfile update commands, but `npm audit fix --package-lock-only` returned exit code 1 because non-critical advisories remained (47 total: 6 low, 29 moderate, 12 high; no critical were reported in that post-fix full-tree summary). The workflow stopped before `npm ci`, tests, or commit; therefore no package changes were committed.
 - The workflow was corrected to continue after npm reports residual advisories, then validate the exact lockfile and require zero critical production advisories before committing.
 - Retry run `48039925685` is currently in progress. No successful dependency remediation is claimed yet.
+
+
+
+### 12.12 Verified critical dependency remediation — 2026-12-08
+
+Workflow `48040314105` completed successfully and pushed commit `0b5d7127a3384fc608e762222fe0a41c8ce4c639` to this isolated branch using fetch + rebase + fast-forward push.
+
+Verified locked versions:
+- Next.js: `16.5.1` (package range `^16.5.1`).
+- `cross-spawn`: `7.1.1` via npm override.
+- `handlebars`: `4.7.10` via npm override.
+- `e2b`: `2.67.1`.
+- `tar`: `7.5.24`.
+- `ts-jest`: `29.4.15`.
+
+Validation:
+- `npm ci`: passed.
+- Identity and tenant-boundary suite: 8 suites / 37 tests passed.
+- `tsconfig.identity.json`: passed.
+- Production dependency audit: 4 advisories remain — 2 high, 2 moderate, 0 critical.
+  - High: `e2b`, `tar`.
+  - Moderate: `@tailwindcss/typography`, `postcss-selector-parser`.
+- Full dependency tree: 23 advisories — 3 high, 20 moderate, 0 critical.
+
+The remaining `e2b`/`tar` high findings need a compatibility review before an override or major upgrade. The typography/parser remediation currently recommends a breaking downgrade to `@tailwindcss/typography@0.5.4`; do not apply that downgrade blindly. Evaluate a compatible `postcss-selector-parser` override or a tested plugin upgrade.
+
+Critical production advisories are cleared in this tested lockfile. The remaining high/moderate findings are tracked; no `npm audit fix --force` was used. No database migration or production deployment was performed.
