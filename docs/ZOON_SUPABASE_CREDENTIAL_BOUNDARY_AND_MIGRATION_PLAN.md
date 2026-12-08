@@ -145,6 +145,21 @@ This phase requires explicit operator approval and must be coordinated with the 
 
 ## 8. CRED-01A — Memory subsystem ownership trace (2026-12-08)
 
+### 8.5 Clarification from project owner — legacy tables are development scaffolding
+
+The project owner clarified on 2026-12-08 that **there are no users registered in the old system**; the old system's divisions and tables were created for setup and development. This changes the data-migration assumption:
+
+- Treat the inspected legacy memory structures as development scaffolding/prototypes unless later evidence demonstrates otherwise.
+- Do not describe them as populated customer memory, established user records, or production tenant data.
+- Do not plan a user-data migration from the old system on the basis of table existence.
+- The default path for ZOON is a clean implementation against its independent database, reusing only reviewed concepts/contracts and any code proven fit for purpose.
+- Still inspect DDL, functions, views, indexes, grants, and tests when reusing a design; a prototype schema can contain useful ideas but is not an authority boundary.
+- The cache-key defect remains a code-level correctness issue if this retrieval implementation is retained or adapted. It is not evidence that an actual user's data was exposed.
+- Keep the current fail-closed write guards in place until trusted identity, tenant scope, repository ownership, and the new schema are implemented.
+
+**Revised disposition:** no legacy memory data migration is currently planned. CRED-01A is a code/schema archaeology task, not a customer-data migration task. Table ownership is to be designed explicitly in the new ZOON architecture rather than inferred from legacy names or environment variables.
+
+
 **Result:** The currently inspected memory subsystem is legacy-schema-bound and must not be pointed at the new independent ZOON database yet. Its data ownership is unresolved at the individual table level. The current environment's `ZOON_SUPABASE_URL` resolves to Remony, so these direct clients presently target Remony when that environment is used; this does not prove that the underlying records are Remony-owned or that they may be migrated.
 
 ### 8.1 Direct client and table evidence
