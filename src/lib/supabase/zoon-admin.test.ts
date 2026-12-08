@@ -1,9 +1,12 @@
 jest.mock("server-only", () => ({}));
 
-const mockCreateClient = jest.fn(() => ({ mocked: true }));
+const mockCreateClient = jest.fn(
+  (_url: string, _key: string, _options: unknown) => ({ mocked: true })
+);
 
 jest.mock("@supabase/supabase-js", () => ({
-  createClient: (...args: unknown[]) => mockCreateClient(...args),
+  createClient: (url: string, key: string, options: unknown) =>
+    mockCreateClient(url, key, options),
 }));
 
 import {
