@@ -94,3 +94,20 @@ This is not proof that the legacy table is unsafe by itself, but it is not yet r
 - The connection route returns sanitized connection records and a boolean credential-presence indicator; it does not intentionally return the secret value. Its POST/DELETE operations still require a separate security review of scope authorization, secret-store failure compensation, and deletion consistency.
 
 B3-01A remains OPEN. This follow-up narrows the known consumer and authority boundaries; it does not close the full call-site census or runtime-principal proof.
+
+
+## Platform permission catalogue check
+
+The current migration seed was inspected. It defines platform permissions for users, organizations, security, audit, settings, billing, support, and role governance. It does **not** currently define a dedicated permission for managing saved database connections.
+
+The existing `requirePlatformPermission(request, permissionKey)` guard is suitable in principle: it resolves canonical platform identity and requires an exact `PLATFORM`-scope permission, without accepting legacy admin records or organization/project roles. However, no existing seeded permission should be repurposed casually:
+
+- `platform.settings.manage` is broader than database-connection administration.
+- `platform.security.manage` is security governance, not necessarily authority to store arbitrary connection credentials.
+- `platform.roles.manage` is unrelated.
+
+**Recommended contract (not yet implemented or seeded):** introduce a dedicated `platform.database_connections.manage` permission, assign it only to explicitly approved platform roles, and protect GET/POST/DELETE with that exact permission. If read and write access need separate controls later, split into `platform.database_connections.read` and `platform.database_connections.manage`; for the current sensitive credential-management surface, default deny until the role matrix is approved.
+
+Before implementation, confirm whether the connection catalog is strictly platform-operator-only or whether future organization-scoped connections are intended. If organization-scoped access is required, it must be a separate organization permission and policy path, not an implicit extension of the platform permission.
+
+This is a recommendation only. No migration file, permission seed, role assignment, database change, or API change was made.
