@@ -991,3 +991,16 @@ D76 is now the governing cross-front priority and dependency plan. It consolidat
 - The identity repository reads ZOON_IDENTITY_DATABASE_URL, but repository/deployment evidence does not establish that a dedicated LOGIN principal or deployment secret is provisioned. The existing runtime DB design document explicitly marks credentials/roles as not implemented; B3-01A remains blocked.
 - No Remony data was read or changed. Only read-only SELECT queries were run against the independent Zoon database; no migration, DDL, DML, GRANT, REVOKE, test, typecheck, lint or build was executed in this review.
 - B3-01A, B3-01G, B0-06 and B0 overall remain OPEN. Targeted documentation is not implementation closure.
+
+
+## 13. Top-down Mother Core-first execution order — 2026-12-09
+
+**Controlling sequence:** Mother Core / Platform Control Plane → Organization & Workspace Administration → Developer Platform → Business Domain → Connect → Execution & Governance → Memory/Knowledge, SMITH/Sandbox, Billing, Operations/Observability and Desktop. Each stage is a vertical slice closed across database/security, backend/API, UI, tests and evidence before the next stage begins.
+
+- **DOCUMENTED:** `docs/ZOON_TRACK_A16_MOTHER_CORE_TOP_DOWN_AUTHORITY_AND_UI_GAP_AUDIT_2026-12-09.md` records current Mother Core evidence, the value assessment of legacy assets, the stage boundary and acceptance criteria.
+- **MC-01 P0 OPEN/BLOCKING:** Complete platform operator identity and authority: prove actual runtime DB principal; reconcile migration 006/007 and live grants; validate least-privilege subject-bound RLS; freeze operator lifecycle, platform permissions, MFA/step-up, dual control and audit/outbox; implement authorized platform APIs and connect the Mother Core Console.
+- **MC-02 P0 BLOCKED by MC-01:** Migrate Mother Core operational read panels to separately authorized APIs with explicit loading/empty/unavailable/partial/freshness states.
+- **MC-03 P0 BLOCKED by MC-01/02:** Implement controlled Mother Core mutations as independent command families with idempotency, commit-time authorization, durable audit/outbox and dual control where required.
+- **B3 organization/workspace stage:** remains in scope and retains its existing findings and work. Proceed after the platform operator authority foundation is accepted; complete organization ownership/membership, project membership, APIs, Developer Workspace UI and isolation tests as one vertical slice.
+- **Legacy asset disposition:** preserve and evaluate concepts, contracts, schemas and service intent; adapt or redesign where needed. Do not bulk-copy old tables or promote experimental Remony identities/data. Keep fail-closed guards until each replacement slice passes acceptance.
+- **Evidence boundary:** A16 is a source/schema assessment, not runtime implementation. No SQL/DDL/DML/GRANT/REVOKE/migration, provider configuration, Remony operation, test, typecheck, lint, build, merge or deployment was performed.
