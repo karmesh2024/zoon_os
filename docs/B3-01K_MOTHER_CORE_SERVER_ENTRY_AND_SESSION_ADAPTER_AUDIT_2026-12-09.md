@@ -31,6 +31,7 @@ No database changes, secret access, service-role reads, Remony access, or produc
 - `src/lib/supabase/client.ts`
 - `src/services/mother-core/mc-supabase-client.ts`
 - `src/services/mother-core/mc-developer-service.ts`
+- `src/services/mother-core/mc-mutation-boundary.ts`
 - `src/app/api/platform/diagnostics/identity-database/route.ts`
 - `package.json`
 - Repository tree at commit `54c814014a18da52a14caa263722b8d1b243e670`
@@ -82,13 +83,15 @@ The audited `package.json` declares `@supabase/supabase-js` but does not declare
 
 The Zoon-specific `getZoonPublicSupabaseConfig()` and the existing `getCurrentUserId` verifier are the approved starting point for the guarded page.
 
-### 5. Mother Core browser data client is not an authority boundary
+### 5. Mother Core browser data client is not an authority boundary — and legacy service calls are currently contained
 
-`mc-supabase-client.ts` creates a browser-safe client with Zoon public URL and anon key. That is preferable to exposing a service-role key, but it does not establish platform authority. `mc-developer-service.ts` uses this client to read and mutate developer registry tables and currently contains client-importable service logic.
+`mc-supabase-client.ts` creates a browser-safe client with Zoon public URL and anon key. That is preferable to exposing a service-role key, but it does not establish platform authority.
+
+An important positive finding from `mc-mutation-boundary.ts`: both `assertMotherCoreServerRead()` and `assertMotherCoreServerMutation()` unconditionally throw `MOTHER_CORE_SERVER_AUTHORITY_REQUIRED`. The Mother Core services call these guards before reaching their Supabase operations. Therefore, those legacy service calls are currently contained and do not constitute a functioning server-backed registry. Do not remove these guards until their replacement APIs and authorization tests are accepted.
 
 The current Mother Core UI also contains hardcoded demonstration artifacts and customer-like evidence. These must remain visibly quarantined as demo fixtures and must never be presented as canonical platform operator or customer records.
 
-**Decision:** do not connect the operator registry to `getMCClient()`. The operator registry must use its own server-only repository/API and the dedicated, separately constrained database read path described in B3-01J.
+**Decision:** do not connect the operator registry to `getMCClient()`. The operator registry must use its own server-only repository/API and the dedicated, separately constrained database read path described in B3-01J and B3-01L.
 
 ### 6. Root middleware/proxy and sign-in lifecycle are not established by this audit
 
@@ -104,7 +107,7 @@ Before implementing the page gate, identify the actual sign-in component, its Zo
 4. Convert `/mother-core` to a Server Component. Await Next.js request headers, enforce the approved entry permission, and only then render the client console.
 5. Remove the direct `MotherCoreConsole` import/render from the root client page; make its tab navigate to the guarded route.
 6. Add tests for unauthenticated, authenticated-but-noncanonical, canonical-without-permission, authorized Platform Owner, expired/invalid token, and identity DB unavailable.
-7. Separately complete the B3-01J database design for the read-only operator registry. Do not use the subject-bound reader to enumerate other users and do not use `service_role`.
+7. Separately complete the B3-01J/B3-01L database design for the read-only operator registry. Do not use the subject-bound reader to enumerate other users and do not use `service_role`.
 8. Only after the page boundary and API/database read boundary are verified should the UI panel be connected to `GET /api/platform/operators`.
 
 ## Acceptance criteria
