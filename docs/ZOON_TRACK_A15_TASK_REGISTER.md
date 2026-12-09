@@ -1012,3 +1012,12 @@ D76 is now the governing cross-front priority and dependency plan. It consolidat
 
 - **LIVE DB VERIFIED — first Platform Owner bootstrap complete:** read-only checks against the independent Zoon project confirm one Auth user, one Auth identity, one `identity.users` row (ACTIVE), one active non-expired/non-revoked `PLATFORM_OWNER` assignment, one protected bootstrap event, and a matching Auth ↔ canonical identity ↔ bootstrap chain. Platform Owner currently resolves to 11 PLATFORM permissions. Do not recreate/re-bootstrap this account. Evidence: `docs/MC-01A_INDEPENDENT_FIRST_PLATFORM_OWNER_LIVE_VERIFICATION_2026-12-09.md`.
 - **MC-01A split status:** A1 identity schema + first-owner bootstrap = VERIFIED. A2 actual deployed application LOGIN principal, dedicated runtime credential presence, effective group membership/grants, RLS through the application connection, and migration 006/007 grantor reconciliation = OPEN/BLOCKING. The NOLOGIN/NOBYPASSRLS `zoon_identity_reader` group exists; this does not prove which principal the app uses.
+
+
+### MC-01A follow-up — authentication test and deployment evidence review (2026-12-09)
+
+- **DOCUMENTED:** `docs/MC-01A_RUNTIME_PRINCIPAL_EVIDENCE_SNAPSHOT_2026-12-09.md` records the latest read-only live role-membership, migration-ledger and `pg_stat_activity` snapshot. The application runtime principal remains unidentified; the observed `postgres → zoon_identity_reader` membership still has `admin_option=true`.
+- **DOCUMENTED:** `docs/MC-01A_AUTH_TEST_AND_DEPLOYMENT_EVIDENCE_GAP_2026-12-09.md` records the source/test review. Auth and permission unit tests cover important mocked control-flow cases, but do not prove deployed connection configuration, actual PostgreSQL principal, live grants or RLS behavior.
+- **No provider-specific runtime inventory was established from the inspected repository configuration.** This does not prove that no deployment exists; deployment secrets may be managed outside Git.
+- **A2 remains OPEN/BLOCKING.** Required next evidence: identify the actual Next.js hosting environment; confirm presence-only of `ZOON_IDENTITY_DATABASE_URL`; execute a safe diagnostic through the real application connection; validate effective grants and subject-bound RLS for two Auth subjects; reconcile migration source, ledger and grantor before any separately approved corrective SQL.
+- No public diagnostic endpoint, secret inspection, database/provider mutation, Remony/Neon access, tests/build/typecheck/lint, merge or deployment was performed in this follow-up.
