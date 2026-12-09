@@ -1032,3 +1032,6 @@ D76 is now the governing cross-front priority and dependency plan. It consolidat
 - **DOCUMENTED:** `docs/MC-01A_LOCAL_RUNTIME_IDENTITY_DIAGNOSTIC_2026-12-09.md` records usage and acceptance criteria.
 - **A2 remains OPEN/BLOCKING pending local execution evidence:** run the local app, sign in as the independent Platform Owner, request the diagnostic route, and provide only the returned `diagnostics` object. Do not share cookies, tokens, env files or connection strings.
 - Cross-subject live RLS and migration 006/007 grantor reconciliation remain open. No database mutation, secret inspection, test execution, merge or deployment occurred.
+
+
+- **Diagnostic interpretation clarification:** `hasAnyColumnSelectAccess` is only a coarse check that at least one SELECT-able column exists per listed table. It does not prove the exact column allowlist or absence of table-level SELECT. A separate live privilege-catalog audit remains required before A2 closure.
