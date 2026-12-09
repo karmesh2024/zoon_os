@@ -1056,3 +1056,15 @@ D76 is now the governing cross-front priority and dependency plan. It consolidat
 - **Further design requirements before mutations:** immutable operator audit, transactional outbox, command idempotency, step-up evidence, dual control, role-permission change versioning, and explicit expiry vs revocation semantics.
 - **Implementation order:** read-only operator roster after MC-01A/A2; assignment/role history read surfaces after audit contracts; mutation commands only after their security and transactional requirements are implemented and tested.
 - **Status:** source review DOCUMENTED; no schema migration, API, UI, database query, test/build/typecheck/lint, merge or deployment performed. MC-01A/A2 remains OPEN/BLOCKING.
+
+
+### MC-01E — Platform security audit, transaction and outbox inventory (2026-12-09)
+
+- **DOCUMENTED:** `docs/MC-01E_PLATFORM_SECURITY_AUDIT_OUTBOX_SOURCE_INVENTORY_2026-12-09.md` inventories the scoped source assets for audit logging, field evidence, transaction wrapping, execution security contracts and the checked-in migration list.
+- **Reuse selectively:** event vocabulary/severity, trace and binding correlation, evidence/read-back intent, the explicit warning that a TypeScript brand is not runtime authority, provider-neutral secret-provider direction, and the separation of commercial vs security state.
+- **Do not reuse as platform audit:** legacy `auditLogger`, `logger-safe`, `ZoonAuditService`, and `FieldAuditLedgerStore` are respectively process-memory/placeholder, browser-local/best-effort, generic Supabase/best-effort, or mixed memory/local-file/Supabase with swallowed persistence errors. Field audit also carries raw prompt and historical metadata identity claims.
+- **Confirmed source behavior:** `withTransaction` does not own a DB transaction; it wraps callbacks, swallows audit-start failures, logs outside the protected operation, retries without durable idempotency, and its Promise.race timeout does not cancel the underlying operation. Do not use it for privileged operator commands.
+- **No complete platform operator append-only audit, transactional outbox, idempotent command, provider-verified step-up/MFA, dual-control, or session-termination implementation was established in the inspected source/migration scope. This is an evidence gap, not proof about external provider settings.**
+- **Target decision:** keep the modular monolith; implement a PostgreSQL transactional outbox and server-authored append-only platform audit written atomically with each privileged state change. Keep diagnostics, customer operational evidence and platform security audit as distinct data classes.
+- **Next gates:** MC-01A/A2 local runtime principal/RLS evidence first; then finalize schema/privacy/retention and role-permission versioning; implement audit/outbox/idempotency/step-up/dual-control in an isolated test database; only then activate operator mutations and their UI.
+- **Status:** source/design inventory DOCUMENTED; no schema/API/UI change or DB mutation, tests/build/typecheck/lint, merge or deployment. MC-01A/A2 remains OPEN/BLOCKING.
