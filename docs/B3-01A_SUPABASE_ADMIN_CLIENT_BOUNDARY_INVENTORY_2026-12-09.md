@@ -57,3 +57,40 @@ This is not a repository-wide proof. The GitHub code-search endpoint returned no
 B3-01A remains OPEN. The actual deployed database principal is still unproven, migration 007 membership state remains unreconciled, and the full client call-site census is incomplete. Do not begin organization/project database authorization migrations until those gates are resolved or a documented, approved exception is made.
 
 No source code was changed in this inventory commit.
+
+## Follow-up: confirmed Zoon admin-client consumers
+
+A focused source trace confirmed two direct consumers of the preferred Zoon adapter:
+
+- `src/lib/auth/get-current-user.ts`: `getCurrentAdminId()` uses `getSupabaseAdmin()` to query the legacy `admins` table after Zoon Auth has verified the subject.
+- `src/app/api/admin/database/connections/route.ts`: GET/POST/DELETE use `getSupabaseAdmin()` to manage `zoon_database_connections`.
+
+The database-connections route is therefore a real Zoon Control Plane consumer, not a legacy Remony consumer. Its privileged adapter selection is correct; its authorization model remains transitional.
+
+### Newly confirmed authorization gap
+
+`src/lib/database/require-database-admin.ts` first calls `getCurrentUserId()`, then `getCurrentAdminId()`. The latter checks an active row in the legacy-shaped `admins` table. This creates a split authority:
+
+- Authentication subject: Zoon Supabase Auth.
+- Database-administration authorization: legacy `admins` record.
+- New platform authority model: identity schema platform roles/assignments/permissions.
+
+This is not proof that the legacy table is unsafe by itself, but it is not yet reconciled with the canonical platform-role model. Do not simply replace the check with `requirePlatformPermission` without defining the exact permission key, migration/backfill of existing administrators, bootstrap/emergency access, and route-level denial tests.
+
+### Required migration sequence
+
+1. Keep the current database-admin route fail-closed while documenting it as transitional.
+2. Define a narrowly scoped platform permission for database-connection administration; do not grant it through organization/project roles.
+3. Reconcile the legacy `admins` records to canonical platform-role assignments under an approved migration and preserve a controlled break-glass path.
+4. Add tests for unauthenticated, authenticated non-operator, authorized operator, disabled/revoked operator, and generic/legacy cookie rejection.
+5. Only then replace the legacy `admins` lookup and remove its dependency from this route.
+
+### Additional evidence and limits
+
+- The preferred Zoon admin adapter has unit tests that reject generic service-role fallback and pair the Zoon URL with the Zoon service-role key.
+- The generic `base.ts` tests assert that a Zoon service-role key is not paired with the generic project URL.
+- Test source was inspected; tests were not executed in this session.
+- The old `src/lib/supabase/admin.ts` helper and `src/lib/supabaseAdmin.ts` remain unresolved: no repository-wide proof of zero consumers has been established.
+- The connection route returns sanitized connection records and a boolean credential-presence indicator; it does not intentionally return the secret value. Its POST/DELETE operations still require a separate security review of scope authorization, secret-store failure compensation, and deletion consistency.
+
+B3-01A remains OPEN. This follow-up narrows the known consumer and authority boundaries; it does not close the full call-site census or runtime-principal proof.
