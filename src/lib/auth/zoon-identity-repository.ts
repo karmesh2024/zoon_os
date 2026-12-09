@@ -240,7 +240,7 @@ export interface ZoonIdentityDatabaseRuntimeDiagnostics {
   currentRoleBypassRls: boolean;
   hasReaderMembership: boolean;
   readerMembershipAdminOption: boolean;
-  columnSelectAccess: Record<string, boolean>;
+  hasAnyColumnSelectAccess: Record<string, boolean>;
 }
 
 /**
@@ -302,6 +302,6 @@ export async function getZoonIdentityDatabaseRuntimeDiagnostics(): Promise<ZoonI
     currentRoleBypassRls: row.current_role_bypass_rls,
     hasReaderMembership: row.has_reader_membership,
     readerMembershipAdminOption: row.reader_membership_admin_option,
-    columnSelectAccess: row.column_select_access,
+    hasAnyColumnSelectAccess: row.column_select_access,
   };
 }
