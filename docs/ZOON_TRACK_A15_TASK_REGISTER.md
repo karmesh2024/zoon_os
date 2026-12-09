@@ -966,3 +966,27 @@ D76 is now the governing cross-front priority and dependency plan. It consolidat
 - **DOCUMENTED:** I39A Section 23 records role/permission catalogue, immutable version semantics, scope-safe links, separate assignment tables and default-deny authorization.
 - **OPEN:** final API permission matrix, custom roles, platform operator and Business Domain policy boundaries, exact DDL, adversarial/concurrency tests and formal approval.
 - **B0-04:** OPEN. **B1/B2:** BLOCKED. No SQL, migration, database, runtime or test execution was performed.
+
+
+## 12. Independent-Zoon baseline and legacy Remony/test-state disposition — 2026-12-09
+
+**Controlling decision:** Independent Zoon and its approved target architecture are authoritative. The pre-separation Remony environment is historical source material only. The user confirmed that all prior users were experimental/test users, not real customers. No legacy user, organization, tenant, developer/project ID, role, approval, connector grant or sample record may be promoted into independent Zoon authority or customer history merely because it existed in the old environment.
+
+| ID | Priority | Status | Task and acceptance evidence | Why / dependency |
+|---|---|---|---|---|
+| B3-01G | P0 | DOCUMENTED / implementation OPEN | Complete repository-wide legacy Remony dependency census and source-data classification; prove no old identity/authority is imported; any proposed import requires provenance, dry-run and separate owner approval | Independent-state baseline; depends B0-03, B0-06, B0-08 and B3-01A |
+| MEM-04 | P0 | OPEN | Complete branch-wide caller/import census for memory context, graph, memory service, memory manager, scoped client and tool registry; verify no active route/worker bypasses containment | Targeted review found direct privileged reads and incomplete scope; see B3-01A legacy memory review |
+| MEM-05 | P0 | OPEN | Read-only inspect live definitions for search_similar_memories, traverse_kg_multihop, match_search_memories and kg_unified_view; verify owner, SECURITY DEFINER, fixed search_path, EXECUTE grants, RLS and subject/tenant binding | Repository SQL did not establish these runtime definitions |
+| MEM-06 | P0 | OPEN | Design and test canonical Memory Access Layer with subject, organization, project, tenant, memory domain, agent/room, purpose and policy scope | Required before memory retrieval/write reactivation |
+| TOOL-04 | P0 | OPEN | Separate global/system tool catalogue from organization/project-owned tools; enforce scoped repository reads and capability grants | Service-role catalogue queries lack complete org/project scope |
+| LEG-04 | P0 | OPEN | Classify historical SQL/sample datasets; convert only explicitly approved material into isolated synthetic fixtures; no production migration | Prevents experimental sample data being misrepresented as customer records |
+
+### Evidence and limits
+
+- docs/B3-01G_LEGACY_REMONY_TEST_STATE_DISPOSITION_2026-12-09.md records the independent-state baseline and default no-migration rule.
+- docs/B3-01A_LEGACY_MEMORY_TOOL_AND_SAMPLE_DATA_REVIEW_2026-12-09.md records targeted memory/tool/RLS/sample-data findings.
+- docs/migration_real_customer_tables.sql contains hard-coded DELETE statements followed by seeded INSERT rows for tenant-despitalia-01; its repository presence does not prove real-customer provenance. Do not execute it or migrate its tenant/rows.
+- src/core/phase2/supabase-bd-schema.sql contains tenant RLS predicates that trust JWT user_metadata.tenant_id; this is historical design input, not the independent-Zoon authority model.
+- universalAgent currently fails closed at its entrypoint, but its legacy body/imports are not thereby approved for reactivation.
+- No Remony data was read or changed; no SQL, migration, DDL, DML, GRANT, REVOKE, test, typecheck, lint or build was executed in this review.
+- B3-01A, B3-01G, B0-06 and B0 overall remain OPEN. Targeted documentation is not implementation closure.
