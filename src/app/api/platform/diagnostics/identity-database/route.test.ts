@@ -63,7 +63,7 @@ describe("GET /api/platform/diagnostics/identity-database", () => {
       currentRoleBypassRls: false,
       hasReaderMembership: true,
       readerMembershipAdminOption: false,
-      columnSelectAccess: {
+      hasAnyColumnSelectAccess: {
         "identity.auth_identities": true,
         "identity.users": true,
         "identity.platform_role_assignments": true,
