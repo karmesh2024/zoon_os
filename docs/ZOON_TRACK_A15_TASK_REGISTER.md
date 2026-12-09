@@ -1021,3 +1021,14 @@ D76 is now the governing cross-front priority and dependency plan. It consolidat
 - **No provider-specific runtime inventory was established from the inspected repository configuration.** This does not prove that no deployment exists; deployment secrets may be managed outside Git.
 - **A2 remains OPEN/BLOCKING.** Required next evidence: identify the actual Next.js hosting environment; confirm presence-only of `ZOON_IDENTITY_DATABASE_URL`; execute a safe diagnostic through the real application connection; validate effective grants and subject-bound RLS for two Auth subjects; reconcile migration source, ledger and grantor before any separately approved corrective SQL.
 - No public diagnostic endpoint, secret inspection, database/provider mutation, Remony/Neon access, tests/build/typecheck/lint, merge or deployment was performed in this follow-up.
+
+
+### MC-01A follow-up — local runtime identity diagnostic (2026-12-09)
+
+- **USER CLARIFICATION:** Zoon is hosted locally and `ZOON_IDENTITY_DATABASE_URL` has been configured. Its value was not requested or inspected.
+- **IMPLEMENTED IN SOURCE:** `getZoonIdentityDatabaseRuntimeDiagnostics()` in `src/lib/auth/zoon-identity-repository.ts` reads non-secret role and effective column-access metadata through the exact pool used by the canonical identity resolver.
+- **IMPLEMENTED IN SOURCE:** `GET /api/platform/diagnostics/identity-database` is gated by exact `platform.security.manage` authority and returns no connection string, host, database name, credentials, Auth subject or row data.
+- **TEST SOURCE ADDED:** `src/app/api/platform/diagnostics/identity-database/route.test.ts` covers permission denial before DB access, authorized response and fail-closed DB error. Tests have not been executed in this remote-only session.
+- **DOCUMENTED:** `docs/MC-01A_LOCAL_RUNTIME_IDENTITY_DIAGNOSTIC_2026-12-09.md` records usage and acceptance criteria.
+- **A2 remains OPEN/BLOCKING pending local execution evidence:** run the local app, sign in as the independent Platform Owner, request the diagnostic route, and provide only the returned `diagnostics` object. Do not share cookies, tokens, env files or connection strings.
+- Cross-subject live RLS and migration 006/007 grantor reconciliation remain open. No database mutation, secret inspection, test execution, merge or deployment occurred.
