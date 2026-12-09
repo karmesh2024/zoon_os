@@ -99,3 +99,30 @@ No deletion is authorized until all direct and indirect callers are classified. 
 - No merge to main or deployment occurred.
 
 **Conclusion:** The Zoon-specific identity and admin adapters are useful foundations, but the database-connection subsystem still contains legacy production naming, implicit defaults, transitional admin authorization, and resolver-side mutation. These must be corrected before the subsystem can be considered part of the independent Zoon Control Plane.
+
+
+## 6. UI and secret-provider follow-up
+
+Additional inspected files:
+- `src/components/zoon-os/admin/DatabaseConnectorsTab.tsx`
+- `src/components/zoon-os/admin/DatabaseCatalogModal.tsx`
+- `src/lib/database/connection-secret-provider.ts`
+
+New findings:
+- The connector UI initializes `selectedConnectionId` to `supabase_primary`.
+- Its default form name is “Supabase Production ERP Database (الرئيسية)”.
+- It contains a preset action that explicitly selects `supabase_primary` and triggers catalog loading.
+- The catalog modal also defaults its `connectionId` prop to `supabase_primary`.
+- Therefore the legacy production alias is not merely a server fallback; it is embedded in the visible user workflow and initial UI state.
+- The connection secret provider is explicitly development-only: it rejects production, requires `ZOON_SECRET_PROVIDER=local-development` and a 32-byte base64 key, and stores encrypted ciphertext in Zoon tables through the Zoon admin client. This is a useful low-cost development adapter, not a production key-management solution.
+
+Additional decisions:
+- Remove the production ERP label and preset from the Zoon UI rather than merely renaming it.
+- Make the connection selector start with no selected connection (or a clearly designated Zoon-owned internal connection once one is approved); do not silently load a database on mount.
+- Keep Neon selectable only in an explicitly marked test context, and ensure it cannot be saved or represented as a customer production connection by accident.
+- Retain the local AES-256-GCM provider only for development/test. Before production connection-secret storage, implement a provider backed by an approved external key-management boundary or customer-held key design, with key rotation/recovery and backup/restore procedures.
+- Do not claim the local provider is secure for production merely because ciphertext is stored in Postgres.
+
+## 7. Updated evidence limits
+
+The UI and secret-provider findings are source-level only. No browser UI was launched, no API was called, no local test/build was run, and no secret or database connection was accessed.
