@@ -24,7 +24,7 @@ It obtains the existing identity pool via `getIdentityPool()`—the exact pool u
 - whether the active role can LOGIN and whether it has BYPASSRLS;
 - whether the active role is a member of `zoon_identity_reader`;
 - whether its direct membership has `admin_option`;
-- whether it has any SELECT column access on each of the six identity resolver tables.
+- whether it has any SELECT column access on each of the six identity resolver tables. This is a coarse presence check, not proof that access is limited to the exact migration allowlist.
 
 It never returns the connection string, host, database name, password, Auth subject, or row data.
 
@@ -66,7 +66,7 @@ The desired runtime posture is:
 - `currentRoleBypassRls = false`;
 - `hasReaderMembership = true`;
 - `readerMembershipAdminOption = false`;
-- `columnSelectAccess` is true for the six intended identity tables and does not imply table-wide SELECT or access to unrelated tables.
+- `hasAnyColumnSelectAccess` is true for the six intended identity tables. This field does not prove the exact column allowlist or exclude table-level SELECT; a separate catalog-level privilege inventory is still required.
 
 If the observed principal is `postgres`, the runtime is not least-privilege even if the endpoint succeeds. If reader membership is absent or the intended columns are unavailable, the permission resolver should fail closed; do not repair with broad grants.
 
