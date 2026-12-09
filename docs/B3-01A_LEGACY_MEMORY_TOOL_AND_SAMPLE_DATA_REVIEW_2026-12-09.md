@@ -129,3 +129,16 @@ No SQL from this file was executed in this review.
 - No credential or environment value was read.
 - No runtime tests, typecheck, lint or build were run; the local repository is not mounted in this session.
 - The caller/import census and RPC definition review are incomplete. Do not mark B3-01A or B3-01G complete based on this record.
+
+
+## 9. Read-only verification against the independent Zoon database
+
+Project checked: independent Zoon project ref jhnubdncxzvgiuoteawd. Only read-only SELECT statements were executed.
+
+- No function named search_similar_memories, traverse_kg_multihop or match_search_memories was found in the database catalog.
+- No relation/view named kg_unified_view was found.
+- No table/view was found for the legacy runtime families queried: agent_memory, search_memories, memory_entities, memory_graph_edges, zoon_knowledge_graph, native_tools, agent_tools, ai_skill_functions, zoon_agents, business_domains, business_objects, business_owner_acceptances, procurement_suppliers, procurement_purchase_orders or inventory_items.
+- This is consistent with the independent Zoon database being an identity foundation at this stage, not a migrated Remony runtime database. It does not prove that the same objects are absent from Remony, and no Remony query was performed.
+- Consequently, the legacy memory/tool modules are not ready to run against the independent Zoon database. Do not create these old tables/RPCs wholesale to satisfy legacy imports. First approve their domain model, tenant ownership, data lifecycle and canonical repository contracts under the target architecture.
+
+No schema, data, role, grant, migration, credential or configuration was changed by these checks.
