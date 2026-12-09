@@ -230,3 +230,78 @@ export function getZoonIdentityRepository(): ZoonIdentityRepository {
     },
   });
 }
+
+
+export interface ZoonIdentityDatabaseRuntimeDiagnostics {
+  currentUser: string;
+  sessionUser: string;
+  applicationName: string;
+  currentRoleCanLogin: boolean;
+  currentRoleBypassRls: boolean;
+  hasReaderMembership: boolean;
+  readerMembershipAdminOption: boolean;
+  columnSelectAccess: Record<string, boolean>;
+}
+
+/**
+ * Returns non-secret connection/privilege metadata from the exact pool used
+ * by the canonical identity repository. Never returns the connection string,
+ * host, database name, credentials, or Auth subject.
+ *
+ * Call only after an authenticated platform operator passes the
+ * platform.security.manage permission check.
+ */
+export async function getZoonIdentityDatabaseRuntimeDiagnostics(): Promise<ZoonIdentityDatabaseRuntimeDiagnostics> {
+  const pool = getIdentityPool();
+  const result = await pool.query<{
+    current_user_name: string;
+    session_user_name: string;
+    application_name: string;
+    current_role_can_login: boolean;
+    current_role_bypass_rls: boolean;
+    has_reader_membership: boolean;
+    reader_membership_admin_option: boolean;
+    column_select_access: Record<string, boolean>;
+  }>(`
+    select
+      current_user::text as current_user_name,
+      session_user::text as session_user_name,
+      current_setting('application_name', true) as application_name,
+      coalesce((
+        select r.rolcanlogin from pg_roles r where r.rolname = current_user
+      ), false) as current_role_can_login,
+      coalesce((
+        select r.rolbypassrls from pg_roles r where r.rolname = current_user
+      ), false) as current_role_bypass_rls,
+      pg_has_role(current_user, 'zoon_identity_reader', 'MEMBER')
+        as has_reader_membership,
+      coalesce((
+        select bool_or(m.admin_option)
+        from pg_auth_members m
+        where m.member = current_user::regrole
+          and m.roleid = 'zoon_identity_reader'::regrole
+      ), false) as reader_membership_admin_option,
+      jsonb_build_object(
+        'identity.auth_identities', has_any_column_privilege(current_user, 'identity.auth_identities', 'SELECT'),
+        'identity.users', has_any_column_privilege(current_user, 'identity.users', 'SELECT'),
+        'identity.platform_role_assignments', has_any_column_privilege(current_user, 'identity.platform_role_assignments', 'SELECT'),
+        'identity.platform_roles', has_any_column_privilege(current_user, 'identity.platform_roles', 'SELECT'),
+        'identity.platform_role_permissions', has_any_column_privilege(current_user, 'identity.platform_role_permissions', 'SELECT'),
+        'identity.permission_catalog', has_any_column_privilege(current_user, 'identity.permission_catalog', 'SELECT')
+      ) as column_select_access
+  `);
+
+  const row = result.rows[0];
+  if (!row) throw new Error("ZOON_IDENTITY_RUNTIME_DIAGNOSTICS_EMPTY");
+
+  return {
+    currentUser: row.current_user_name,
+    sessionUser: row.session_user_name,
+    applicationName: row.application_name || "",
+    currentRoleCanLogin: row.current_role_can_login,
+    currentRoleBypassRls: row.current_role_bypass_rls,
+    hasReaderMembership: row.has_reader_membership,
+    readerMembershipAdminOption: row.reader_membership_admin_option,
+    columnSelectAccess: row.column_select_access,
+  };
+}
