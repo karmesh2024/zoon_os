@@ -988,5 +988,6 @@ D76 is now the governing cross-front priority and dependency plan. It consolidat
 - docs/migration_real_customer_tables.sql contains hard-coded DELETE statements followed by seeded INSERT rows for tenant-despitalia-01; its repository presence does not prove real-customer provenance. Do not execute it or migrate its tenant/rows.
 - src/core/phase2/supabase-bd-schema.sql contains tenant RLS predicates that trust JWT user_metadata.tenant_id; this is historical design input, not the independent-Zoon authority model.
 - universalAgent currently fails closed at its entrypoint, but its legacy body/imports are not thereby approved for reactivation.
+- The identity repository reads ZOON_IDENTITY_DATABASE_URL, but repository/deployment evidence does not establish that a dedicated LOGIN principal or deployment secret is provisioned. The existing runtime DB design document explicitly marks credentials/roles as not implemented; B3-01A remains blocked.
 - No Remony data was read or changed. Only read-only SELECT queries were run against the independent Zoon database; no migration, DDL, DML, GRANT, REVOKE, test, typecheck, lint or build was executed in this review.
 - B3-01A, B3-01G, B0-06 and B0 overall remain OPEN. Targeted documentation is not implementation closure.
