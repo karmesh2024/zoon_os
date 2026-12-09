@@ -123,7 +123,7 @@ No SQL from this file was executed in this review.
 
 ## 8. Limits and non-actions
 
-- No SQL was run against any database.
+- Only read-only SELECT queries were run against the independent Zoon database, as recorded in Section 9; no mutating SQL was executed.
 - No migration, DDL, DML, GRANT or REVOKE was executed.
 - No Remony or independent-Zoon data was copied, modified or deleted.
 - No credential or environment value was read.
