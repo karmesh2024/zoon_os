@@ -1035,3 +1035,14 @@ D76 is now the governing cross-front priority and dependency plan. It consolidat
 
 
 - **Diagnostic interpretation clarification:** `hasAnyColumnSelectAccess` is only a coarse check that at least one SELECT-able column exists per listed table. It does not prove the exact column allowlist or absence of table-level SELECT. A separate live privilege-catalog audit remains required before A2 closure.
+
+
+### MC-01C — Mother Core Identity UI source trace (2026-12-09)
+
+- **DOCUMENTED:** `docs/MC-01C_MOTHER_CORE_IDENTITY_UI_SOURCE_TRACE_2026-12-09.md` records the direct source trace of `src/app/mother-core/page.tsx` and `src/domains/mother-core/MotherCoreConsole.tsx`.
+- **Finding:** the current Identity panel mixes Developer & Company registry with a hard-coded "Constitutional Roles" list that spans developer, customer, connector-approval, and platform-operator concepts. It is not a canonical Platform Operators screen.
+- **Finding:** static demo data is rendered in device/audit areas and signed-artifact data silently falls back to demo artifacts when the service returns an empty list. These fixtures may be retained for explicit demo/test use only; they are not live customer or platform records.
+- **Finding:** the Mother Core page is a client page that directly renders the console; the inspected page itself has no server-side platform permission gate. This is a source observation only and does not rule out external access controls.
+- **Decision:** retain the console shell and useful information architecture; split Platform Operators, Platform Roles & Permissions, Platform Security & Audit, Developer Organizations, and Customer Organizations/Tenants into their correct authority domains. Do not create a parallel admins/operator schema.
+- **Next implementation after MC-01A/A2 closure:** read-only `GET /api/platform/operators` guarded by exact `platform.users.read`, backed by existing independent-Zoon identity tables, then connect only the Platform Operators panel with truthful loading/empty/forbidden/unavailable states. No demo fallback.
+- **Status:** source review DOCUMENTED; API/UI replacement NOT IMPLEMENTED; MC-01A/A2 remains OPEN/BLOCKING. No schema/API/UI mutation, tests, local build, database operation, merge or deployment occurred.
