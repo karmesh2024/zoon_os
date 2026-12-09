@@ -154,3 +154,28 @@ No application code, database schema, credentials, UI route, package manifest, o
 ## 7. Immediate next task
 
 Complete the interactive authentication call-site census and session lifecycle design, then implement the Zoon-only cookie-backed session path. Do not build a login form or protected dashboard that cannot be reached through a verified, refreshable Zoon session.
+
+
+## 8. Initial platform sign-in policy — no public registration
+
+The first independent Mother Core release is an owner-operated control plane, not a public self-service signup product.
+
+- The already-created independent Zoon Platform Owner signs in to the existing Zoon Auth account. Do not create a replacement owner or another Auth user.
+- The first release exposes **sign-in only**. Public sign-up, anonymous access, open operator registration, and automatic conversion of a signed-in Auth user into a platform operator are prohibited.
+- New platform operators are created later only through a dedicated, authenticated, permission-checked invitation/provisioning workflow initiated by an authorized Platform Owner/operator. Invitation acceptance must bind the verified Zoon Auth subject to the intended canonical identity; it must never trust a browser-supplied user ID or role.
+- Password recovery, MFA enrollment/recovery, session revocation, and break-glass recovery must each have explicit secure flows. Do not silently enable weaker fallback authentication if one is not implemented.
+- A valid Zoon Auth session alone is not sufficient to enter Mother Core. The canonical identity must be active and hold the exact platform entry permission.
+- A valid session without platform authority must receive a denied state, not be provisioned, redirected into a legacy admin page, or shown organization/customer workspaces.
+- Until the cookie-backed session adapter is implemented and tested, do not ship a login form that stores tokens in localStorage or a client-only session state.
+
+## 9. Confirmed dependency and package-lock facts at the current branch HEAD
+
+A direct read of the current branch's `package.json` and `package-lock.json` confirms:
+
+- `next` resolves to **16.5.1** in the lockfile.
+- `@supabase/supabase-js` resolves to **2.108.2**.
+- `@supabase/ssr` is absent from both the declared direct dependencies and the lockfile package entries.
+- The existing generic `src/lib/supabase/client.ts` and `server.ts` nevertheless import `@supabase/ssr`, and use generic `NEXT_PUBLIC_SUPABASE_URL` / `NEXT_PUBLIC_SUPABASE_ANON_KEY`. They are not suitable as the independent Zoon session adapter.
+- The installed framework target is Next.js 16.5.1; the package manifest's `eslint-config-next` is pinned by range `16.2.9`. Aligning lint tooling should be considered separately and must not be bundled into the authentication dependency change without checking compatibility.
+
+The package-manager and lockfile operation remains a local execution task. Do not add imports or hand-edit package manifests/lockfiles through the remote GitHub editor. No login UI, cookie adapter, dependency change, or test run is claimed by this audit update.
