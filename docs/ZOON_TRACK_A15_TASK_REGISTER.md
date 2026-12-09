@@ -1046,3 +1046,13 @@ D76 is now the governing cross-front priority and dependency plan. It consolidat
 - **Decision:** retain the console shell and useful information architecture; split Platform Operators, Platform Roles & Permissions, Platform Security & Audit, Developer Organizations, and Customer Organizations/Tenants into their correct authority domains. Do not create a parallel admins/operator schema.
 - **Next implementation after MC-01A/A2 closure:** read-only `GET /api/platform/operators` guarded by exact `platform.users.read`, backed by existing independent-Zoon identity tables, then connect only the Platform Operators panel with truthful loading/empty/forbidden/unavailable states. No demo fallback.
 - **Status:** source review DOCUMENTED; API/UI replacement NOT IMPLEMENTED; MC-01A/A2 remains OPEN/BLOCKING. No schema/API/UI mutation, tests, local build, database operation, merge or deployment occurred.
+
+
+### MC-01D — Platform role-assignment lifecycle schema review (2026-12-09)
+
+- **DOCUMENTED:** `docs/MC-01D_PLATFORM_ROLE_ASSIGNMENT_LIFECYCLE_SCHEMA_REVIEW_2026-12-09.md` reviews the independent identity migration source for platform role and permission lifecycle requirements.
+- **Retain:** distinct platform vs organization role tables, exact PLATFORM permission scope, verified Auth-subject resolution, active-user/expiry/revocation checks, and the dedicated subject-bound NOLOGIN/NOBYPASSRLS reader-group design.
+- **Confirmed source-level gap:** `uq_active_platform_role_assignment` is unique on `(user_id, role_id)` where `revoked_at IS NULL`; it does not account for `expires_at`. An expired but unrevoked row can therefore block a later grant of the same role. Do not bypass this by silently deleting or rewriting history; decide an explicit current-assignment/history lifecycle first.
+- **Further design requirements before mutations:** immutable operator audit, transactional outbox, command idempotency, step-up evidence, dual control, role-permission change versioning, and explicit expiry vs revocation semantics.
+- **Implementation order:** read-only operator roster after MC-01A/A2; assignment/role history read surfaces after audit contracts; mutation commands only after their security and transactional requirements are implemented and tested.
+- **Status:** source review DOCUMENTED; no schema migration, API, UI, database query, test/build/typecheck/lint, merge or deployment performed. MC-01A/A2 remains OPEN/BLOCKING.
