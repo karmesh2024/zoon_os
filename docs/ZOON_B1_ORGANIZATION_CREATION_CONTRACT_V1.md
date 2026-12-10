@@ -1,0 +1,124 @@
+# ZOON B1 — Developer Organization Creation Contract V1
+
+**Status:** DOCUMENTED / implementation blocked on dedicated writer, audit, idempotency and RLS prerequisites  
+**Branch:** `feature/b1-developer-organization-foundation-2026-12-10`  
+**Scope:** Atomic creation of a FREELANCER or DEVELOPER_COMPANY organization  
+**Database policy:** This contract does not authorize remote schema, grants, policies, data, migrations, or deployment changes.
+
+## 1. Endpoint
+
+- Method: `POST`
+- Path: `/api/platform/organizations`
+- Required exact PLATFORM permission: `platform.organizations.manage`
+- Caller identity and actor canonical user ID are derived server-side from verified Zoon Auth and the canonical identity repository.
+- The request may nominate an initial owner by canonical Zoon user ID; this is a target subject, not the acting principal or proof of authority.
+- Only `FREELANCER` and `DEVELOPER_COMPANY` are accepted in this first slice. `CUSTOMER` and `PLATFORM` are rejected.
+- No invitation flow, project creation, customer tenant creation, or cross-domain provisioning is included.
+
+## 2. Request contract
+
+Required:
+- `name`: trimmed non-empty organization display name, length bounded server-side.
+- `organizationType`: exactly `FREELANCER` or `DEVELOPER_COMPANY`.
+- `initialOwnerUserId`: canonical `identity.users.id` UUID for an existing ACTIVE Zoon user.
+- `idempotencyKey`: opaque request deduplication key with strict length/character bounds.
+
+Optional:
+- `slug`: if omitted, derive a normalized base from the name and append a collision-resistant suffix. If supplied, normalize and validate it; never trust it as a tenant boundary or authorization value.
+
+Forbidden as authority:
+- Actor/user ID, platform role, permission, organization ID, membership ID, owner ID derived from cookies/headers, tenant/project IDs, audit actor, or database role.
+
+## 3. Atomic transaction invariants
+
+One transaction must create all of the following or none of them:
+
+1. Organization row with allowed type, ACTIVE status, server-derived creator canonical user ID and globally unique slug.
+2. One ACTIVE organization membership for the selected initial owner, with joined timestamp.
+3. One primary active ownership row for that owner.
+4. The system role templates required for the organization type.
+5. One active owner-role assignment for the initial owner.
+6. One immutable audit event recording actor, target owner, organization, operation, outcome and correlation/idempotency reference.
+7. One idempotency receipt containing a hash of the normalized request and the committed result reference.
+
+Any failure, including audit insertion or idempotency receipt persistence, rolls back every business write. Do not split audit into a later best-effort write.
+
+## 4. Owner and role rules
+
+- The actor is the authenticated platform operator's canonical user ID; it is never taken from the request.
+- The selected initial owner must resolve to exactly one ACTIVE canonical `identity.users` row.
+- A profile row is not required for ownership or membership.
+- A new organization must have exactly one active primary ownership, matching one active membership and one active owner role assignment at COMMIT.
+- Organization role templates are scoped to the new organization; do not reuse role IDs across organizations.
+- Freelancer organization: `FREELANCER_OWNER`.
+- Developer company: `DEVELOPER_OWNER`, `DEVELOPER_ADMIN`, `DEVELOPER_ENGINEER`, `DEVELOPER_PUBLISHER`, `DEVELOPER_AUDITOR`.
+- `PROJECT_ADMIN` and invitations are deferred.
+- No automatic customer membership, tenant, project, connector, entitlement or billing records are created.
+
+## 5. Idempotency
+
+- The idempotency key is scoped to the authenticated actor and operation.
+- Compute a stable hash from the normalized semantic request; do not hash arbitrary JSON serialization.
+- Same actor + operation + key + same request hash returns the original committed result without creating duplicates.
+- Same actor + operation + key + different request hash returns `409 IDEMPOTENCY_KEY_REUSED`.
+- Concurrent requests using the same key must serialize through a unique constraint/transaction-safe insert-or-lock strategy.
+- An idempotency receipt is committed in the same transaction as the organization and audit event.
+- Never treat an idempotency key as authentication or authorization.
+
+## 6. Database and privilege boundary
+
+- Use a dedicated server-only writer LOGIN principal inheriting only a purpose-built NOLOGIN writer role, provisioned out-of-band.
+- Do not use `service_role`, `postgres`, `zoon_identity_reader`, the directory reader, or the public Supabase client as the organization writer.
+- Keep the existing identity repository read-only.
+- The writer may perform only the exact INSERT/SELECT operations required by this transaction; no broad schema ownership, blanket table privileges, TRUNCATE, role administration, or RLS bypass.
+- Set the verified Auth subject transaction-locally; derive actor canonical ID through server-verified identity, not caller data.
+- RLS policies must be narrowly reviewed and tested for this transaction. Default to ordinary invoker behavior. Do not add SECURITY DEFINER as a shortcut.
+- Audit is append-only. The writer receives INSERT only for the required audit operation; UPDATE/DELETE/TRUNCATE are not granted.
+- The transaction must be implemented against fixed SQL/repository methods, not a generic caller-controlled SQL executor.
+
+## 7. Current schema facts and unresolved prerequisites
+
+The reviewed identity foundation includes:
+- `identity.organizations` with globally unique `slug`, allowed organization type/status checks and `created_by` canonical-user FK.
+- `identity.organization_memberships` with lifecycle status and partial uniqueness for current memberships.
+- `identity.organization_ownerships` with a partial unique index for one active primary owner per organization.
+- `identity.organization_roles` with organization-scoped role keys.
+- `identity.membership_role_assignments` with same-organization composite foreign keys and active assignment uniqueness.
+- `identity.permission_catalog` and platform role/permission assignments.
+
+The reviewed database state did not establish the required dedicated writer LOGIN/group role, narrow writer grants, complete RLS policy path, governance audit table, or internal idempotency receipt table. The current ownership uniqueness index alone does not enforce the complete owner-membership-role invariant. A deferred constraint trigger or equivalent transaction-end enforcement remains a design prerequisite.
+
+Therefore no organization-creation route may write to the database until these prerequisites have been designed, tested against a disposable PostgreSQL instance, reviewed, and separately approved for any remote operation.
+
+## 8. HTTP failure behavior
+
+- `401 AUTH_REQUIRED`: no verified Zoon identity.
+- `403 PLATFORM_PERMISSION_REQUIRED`: caller lacks exact platform permission.
+- `403 INITIAL_OWNER_NOT_ACTIVE`: target owner does not resolve to one ACTIVE canonical user.
+- `400 INVALID_ORGANIZATION_REQUEST`: malformed or unsupported request.
+- `409 SLUG_CONFLICT`: explicit slug conflicts after bounded retry/normalization handling.
+- `409 IDEMPOTENCY_KEY_REUSED`: same key reused with a different semantic request.
+- `503 PLATFORM_AUTHORITY_UNAVAILABLE`: canonical identity or writer authority unavailable.
+- `503 ORGANIZATION_CREATION_UNAVAILABLE`: writer/audit/idempotency/RLS prerequisite unavailable.
+- Never disclose SQL, constraint names, connection strings, credentials, Auth UUIDs or internal stack traces.
+
+## 9. Acceptance criteria
+
+1. Positive create for each allowed organization type.
+2. Reject CUSTOMER, PLATFORM and unknown organization types.
+3. Reject missing/inactive/ambiguous initial owner.
+4. Actor cannot be spoofed through request fields or headers.
+5. Organization, owner membership, primary ownership, owner role assignment, role templates, audit and idempotency receipt commit atomically.
+6. Forced failure at every write stage proves complete rollback.
+7. Concurrent same-key requests produce exactly one organization.
+8. Same key/different request returns 409.
+9. Unique slug collision is handled without duplicate or partial state.
+10. Deferred owner invariant is verified at transaction commit.
+11. Negative RLS/grant tests prove cross-organization and unauthorized writes fail.
+12. Audit is append-only and cannot be changed by the writer.
+13. Local API/UI/tests demonstrate persisted success and explicit error states.
+14. Exact test and DB evidence is recorded before marking B1 complete.
+
+## 10. Explicit non-goals
+
+This contract does not authorize applying migrations, grants, RLS policies, triggers, schema changes, data writes, deployment, creating credentials, using the legacy Remony project, or opening customer/Business Domain workflows.
