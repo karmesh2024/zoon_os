@@ -24,6 +24,10 @@ on:
     branches:
       - main
     paths:
+      - "src/app/api/platform/organizations/route.ts"
+      - "src/app/api/platform/organizations/route.test.ts"
+      - "src/app/api/platform/users/directory/route.ts"
+      - "src/app/api/platform/users/directory/route.test.ts"
       - "src/lib/platform/organization-creation-input.ts"
       - "src/lib/platform/organization-creation-input.test.ts"
       - "src/lib/auth/require-platform-permission.ts"
