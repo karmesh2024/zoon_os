@@ -79,8 +79,10 @@ The directory is not complete until all of the following are evidenced:
 - Combined exact-permission authorization helper is implemented in `src/lib/auth/require-platform-permission.ts`.
 - Its test suite includes all-of permission success, missing-permission denial, and empty-list rejection.
 - Existing canonical identity repository remains read-only and unchanged.
-- No directory endpoint or directory database repository is enabled by this contract.
-- Blocking dependency: review and provision the dedicated read-only directory database principal and its RLS policy path without changing the live database until the user gives explicit approval for each operation.
+- `GET /api/platform/users/directory` is implemented as an authorization-first, fail-closed API boundary. It requires both exact PLATFORM permissions and returns `503 PLATFORM_USER_DIRECTORY_UNAVAILABLE` after successful authorization because no directory query is configured.
+- Route tests cover missing either permission, passing both permissions to the guard, and the unavailable response. GitHub Actions run `48674861908` passed these route tests, the organization route tests, parser/permission tests, ESLint, and the identity-boundary TypeScript check.
+- Read-only inspection of the live Zoon project confirmed the two required platform permission keys exist. It did not find `zoon_org_directory_reader` or a dedicated LOGIN principal. No directory database repository is enabled.
+- Blocking dependency: design and separately approve the dedicated read-only directory principal, exact column grants and RLS policy path. The live database was queried with SELECT statements only; no schema, grant, policy, data, migration, or deployment changes were made.
 
 ## 8. Non-goals
 
