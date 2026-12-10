@@ -6,7 +6,12 @@ import { resolveCurrentPlatformPrincipal } from "@/lib/auth/resolve-current-plat
 import type { CanonicalPlatformPrincipal } from "@/lib/auth/zoon-identity-repository";
 
 export type PlatformPermissionAuthorization =
-  | { ok: true; principal: CanonicalPlatformPrincipal }
+  | {
+      ok: true;
+      principal: CanonicalPlatformPrincipal;
+      /** Server-only verified Auth subject for transaction-local RLS context. */
+      verifiedAuthUserId: string;
+    }
   | {
       ok: false;
       status: 401 | 403 | 503;
