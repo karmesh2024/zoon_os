@@ -13,22 +13,32 @@ import { GET } from "@/app/api/platform/users/directory/route";
 describe("GET /api/platform/users/directory", () => {
   beforeEach(() => jest.clearAllMocks());
 
-  it("returns authorization failures without querying a directory", async () => {
-    mockRequirePlatformPermissions.mockResolvedValue({
-      ok: false,
-      status: 403,
-      code: "PLATFORM_PERMISSION_REQUIRED",
-    });
-    const request = new NextRequest(
+  function createRequest() {
+    return new NextRequest(
       "http://localhost:3000/api/platform/users/directory"
     );
+  }
+
+  it.each([
+    ["missing platform.organizations.manage", "PLATFORM_PERMISSION_REQUIRED"],
+    ["missing platform.users.read", "PLATFORM_PERMISSION_REQUIRED"],
+    ["missing authenticated session", "AUTH_REQUIRED"],
+    ["canonical identity unavailable", "PLATFORM_AUTHORITY_UNAVAILABLE"],
+  ])("returns %s without accessing directory data", async (_case, code) => {
+    const status =
+      code === "AUTH_REQUIRED" ? 401 : code === "PLATFORM_AUTHORITY_UNAVAILABLE" ? 503 : 403;
+    mockRequirePlatformPermissions.mockResolvedValue({
+      ok: false,
+      status,
+      code,
+    });
+    const request = createRequest();
 
     const response = await GET(request);
 
-    expect(response.status).toBe(403);
-    expect(await response.json()).toMatchObject({
-      code: "PLATFORM_PERMISSION_REQUIRED",
-    });
+    expect(response.status).toBe(status);
+    expect(await response.json()).toEqual({ error: code, code });
+    expect(mockRequirePlatformPermissions).toHaveBeenCalledTimes(1);
     expect(mockRequirePlatformPermissions).toHaveBeenCalledWith(request, [
       "platform.organizations.manage",
       "platform.users.read",
@@ -40,15 +50,15 @@ describe("GET /api/platform/users/directory", () => {
       ok: true,
       principal: { userId: "canonical-user", permissions: [] },
     });
-    const request = new NextRequest(
-      "http://localhost:3000/api/platform/users/directory"
-    );
+    const request = createRequest();
 
     const response = await GET(request);
 
     expect(response.status).toBe(503);
-    expect(await response.json()).toMatchObject({
+    expect(await response.json()).toEqual({
+      error: "PLATFORM_USER_DIRECTORY_UNAVAILABLE",
       code: "PLATFORM_USER_DIRECTORY_UNAVAILABLE",
     });
+    expect(mockRequirePlatformPermissions).toHaveBeenCalledTimes(1);
   });
 });
