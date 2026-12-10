@@ -38,7 +38,7 @@ These facts are design inputs, not permission to mutate the live database.
 
 The API must resolve the caller from verified Zoon Auth, resolve the canonical active Zoon principal, then require:
 - `platform.organizations.manage` for create organization;
-- `platform.organizations.manage` for the restricted owner directory endpoint in this first slice.
+- both `platform.organizations.manage` and `platform.users.read` for the restricted owner directory endpoint in this first slice.
 
 The database transaction must independently bind the verified Auth subject transaction-locally and verify the same exact platform authority. Never trust actor IDs, role names, scope, or permissions supplied by the browser.
 
@@ -97,8 +97,7 @@ Organization role catalog:
 - `DEVELOPER_AUDITOR`
 
 Role seeding by organization type:
-- `FREELANCER`: create `FREELANCER_OWNER` only; this is a single-person organization tier.
-- `DEVELOPER_COMPANY`: create the five `DEVELOPER_*` roles.
+- Both supported organization types receive the complete six-role catalog. Assign `FREELANCER_OWNER` as the initial owner role for `FREELANCER`, and `DEVELOPER_OWNER` for `DEVELOPER_COMPANY`. The five `DEVELOPER_*` roles remain available in a freelancer organization too, so the freelancer tier is not hard-coded as permanently single-person.
 
 Initial permission matrix (least privilege, using only the four approved keys):
 
