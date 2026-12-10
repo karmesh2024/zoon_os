@@ -17,7 +17,7 @@ jest.mock("@/lib/logger-safe", () => ({
 }));
 
 import { NextRequest } from "next/server";
-import { requirePlatformPermission } from "@/lib/auth/require-platform-permission";
+import {\n  requirePlatformPermission,\n  requirePlatformPermissions,\n} from "@/lib/auth/require-platform-permission";
 
 describe("requirePlatformPermission", () => {
   const request = new NextRequest("http://localhost:3000/api/platform/test");
@@ -118,6 +118,55 @@ describe("requirePlatformPermission", () => {
       code: "PLATFORM_AUTHORITY_UNAVAILABLE",
     });
     expect(mockLoggerError).toHaveBeenCalledTimes(1);
+  });
+
+  it("requires every requested platform permission from the same principal", async () => {
+    const principal = {
+      userId: "da8c38a6-cd00-4c50-bb9f-7036351ab0f0",
+      platformRoles: ["PLATFORM_OWNER"],
+      permissions: [
+        { key: "platform.organizations.manage", scope: "PLATFORM" as const },
+        { key: "platform.users.read", scope: "PLATFORM" as const },
+      ],
+    };
+    mockResolveCurrentPlatformPrincipal.mockResolvedValue(principal);
+
+    await expect(
+      requirePlatformPermissions(request, [
+        "platform.organizations.manage",
+        "platform.users.read",
+      ])
+    ).resolves.toEqual({ ok: true, principal });
+
+    expect(mockResolveCurrentPlatformPrincipal).toHaveBeenCalledTimes(1);
+  });
+
+  it("denies a combined permission requirement when even one permission is missing", async () => {
+    mockResolveCurrentPlatformPrincipal.mockResolvedValue({
+      userId: "da8c38a6-cd00-4c50-bb9f-7036351ab0f0",
+      platformRoles: ["PLATFORM_ADMIN"],
+      permissions: [
+        { key: "platform.organizations.manage", scope: "PLATFORM" },
+      ],
+    });
+
+    await expect(
+      requirePlatformPermissions(request, [
+        "platform.organizations.manage",
+        "platform.users.read",
+      ])
+    ).resolves.toEqual({
+      ok: false,
+      status: 403,
+      code: "PLATFORM_PERMISSION_REQUIRED",
+    });
+  });
+
+  it("rejects an empty combined permission requirement before checking identity", async () => {
+    await expect(
+      requirePlatformPermissions(request, [])
+    ).rejects.toThrow("ZOON_PLATFORM_PERMISSION_KEY_INVALID");
+    expect(mockResolveCurrentPlatformPrincipal).not.toHaveBeenCalled();
   });
 
   it("rejects malformed permission keys before checking identity", async () => {
