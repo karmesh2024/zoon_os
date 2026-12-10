@@ -17,7 +17,10 @@ jest.mock("@/lib/logger-safe", () => ({
 }));
 
 import { NextRequest } from "next/server";
-import {\n  requirePlatformPermission,\n  requirePlatformPermissions,\n} from "@/lib/auth/require-platform-permission";
+import {
+  requirePlatformPermission,
+  requirePlatformPermissions,
+} from "@/lib/auth/require-platform-permission";
 
 describe("requirePlatformPermission", () => {
   const request = new NextRequest("http://localhost:3000/api/platform/test");
