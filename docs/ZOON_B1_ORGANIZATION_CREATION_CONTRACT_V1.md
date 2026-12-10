@@ -87,7 +87,7 @@ The following code-only slice has been added; it does not perform database acces
 
 The parser derives only a base slug. The future writer must add a collision-resistant suffix or retry strategy inside the transaction and enforce the database unique constraint. A successful parse is not evidence that the target owner exists or is ACTIVE; that must be checked by the writer within the transaction.
 
-**Evidence status:** files committed to the isolated branch. The workflow run has not yet been observed and no local test execution is claimed. Keep this code slice IN_PROGRESS until CI reports green.
+**Evidence status:** the parser, authorization helper, both API route boundaries and their tests are committed to the isolated branch. GitHub Actions run `48674861908` completed successfully and executed the parser, permission-helper, organization-route and directory-route Jest suites. It also passed ESLint for the UI and API files and the identity-boundary TypeScript check. No local test execution is claimed.
 
 ## 6B. Mother Core preview UI and CI evidence
 
@@ -103,7 +103,21 @@ GitHub Actions run `48668989348` for commit `673f322105f9654a707a50400d1f367cfeb
 - ESLint for the new Mother Core organization preview page/component.
 - The existing identity-boundary TypeScript check.
 
-This is green evidence for the request-validation and preview-UI slice only. It is not a database integration test, organization-creation proof, or deployment.
+This is green evidence for the request-validation, preview-UI and API-boundary slices only. It is not a database integration test, organization-creation proof, or deployment.
+
+
+## 6C. Implemented API boundaries and live prerequisite inspection
+
+- `POST /api/platform/organizations` now enforces `platform.organizations.manage` before parsing the body, rejects malformed/unsupported input, and returns `503 ORGANIZATION_CREATION_UNAVAILABLE` for otherwise valid input. It intentionally has no database writer and performs no write.
+- `GET /api/platform/users/directory` now requires both `platform.organizations.manage` and `platform.users.read` through the combined all-of permission guard. It returns `503 PLATFORM_USER_DIRECTORY_UNAVAILABLE` after authorization because the dedicated directory reader is not configured.
+- Route tests cover authorization-first behavior, malformed JSON/input, the fail-closed valid organization request, the two-permission directory requirement, and unavailable directory behavior.
+- GitHub Actions run `48674861908` (run #5) completed successfully. Its steps for locked dependency installation, all four Jest test files (parser, permission helper, organization route, directory route), ESLint for preview UI and API files, and `tsconfig.identity.json` typecheck all succeeded.
+- A subsequent workflow-only commit `91daaf283b49636f9390358886949c6fddef1628` adds the API route/test paths to the `pull_request` path filter as well as the existing push filter. A CI run for this workflow-only commit had not yet appeared at the time of this record.
+- Read-only inspection of the live independent Zoon database confirmed `platform.organizations.manage` and `platform.users.read` exist in `identity.permission_catalog`. It did not find `platform.organizations.members.manage` or the proposed `developer.*` organization permissions.
+- The same inspection did not find the dedicated `zoon_org_writer` or `zoon_org_directory_reader` roles/LOGIN principals, nor the expected `governance.audit_events` and `internal.idempotency_receipts` tables.
+- These were SELECT-only inspections. No remote DDL, grants, policies, data writes, migrations, or deployments were performed.
+
+**Current gate:** API request and authorization boundaries are implemented and CI-verified; organization creation and directory retrieval remain unavailable until their dedicated database principals, least-privilege grants/RLS paths, audit and idempotency persistence, and transaction invariants are designed and tested. Do not weaken the fail-closed responses to make the preview appear functional.
 
 ## 7. Current schema facts and unresolved prerequisites
 
