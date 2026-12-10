@@ -1077,3 +1077,12 @@ D76 is now the governing cross-front priority and dependency plan. It consolidat
 - **Important design constraint:** the new directory role needs its own narrow support-table RLS policies. Existing policies targeted only at `zoon_identity_reader` do not authorize the new role. The support-policy dependency graph must be tested for recursion before any remote operation.
 - **Implementation remains BLOCKED:** no disposable PostgreSQL test environment was available in this session; no remote DDL, grants, policies, roles, data writes, migrations or deployment were performed. Do not enable the API or remove its 503 fail-closed behavior until the tests pass and each remote operation is explicitly approved.
 - **Next:** prepare an isolated PostgreSQL 17 test harness from this design, validate role/grant/RLS behavior and query pagination, then present the exact remote change set for review and explicit approval.
+
+
+### B1 follow-up — Disposable PostgreSQL 17 RLS harness added (2026-12-11)
+
+- **IMPLEMENTED IN SOURCE:** `tests/database/b1-platform-user-directory-rls.postgres17.sql` creates an isolated synthetic schema, least-privilege directory capability/login roles, support-table policies, target-table policies, and test fixtures.
+- **CI UPDATED:** the B1 workflow provisions a disposable PostgreSQL 17 service and executes the SQL harness before the existing Jest, ESLint, and TypeScript checks. The SQL harness path is included in both push and pull-request path filters.
+- **Coverage authored:** exact two-permission PLATFORM authorization; missing either permission; wrong scope; revoked/expired assignments; empty subject; ACTIVE-only listing; nullable profile; column-level denial; no DML privileges; no RLS bypass; protected joins under the restricted login role.
+- **Verification status:** code and workflow are committed, but no successful run evidence has yet been retrieved for this commit. Do not mark the RLS test gate passed until the GitHub Actions run is inspected. The synthetic fixture must still be compared against exact live DDL and policy semantics.
+- **No live database changes:** the SQL file is CI-only and must not be applied to Supabase. No remote roles, grants, policies, schema, or data were changed.
