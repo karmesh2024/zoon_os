@@ -156,3 +156,21 @@ This design does not authorize:
 - using `service_role`, `postgres`, or a SECURITY DEFINER bypass.
 
 Every remote operation requires separate, explicit approval before execution.
+
+## 9. Disposable PostgreSQL 17 harness
+
+A CI-only integration fixture now exists at `tests/database/b1-platform-user-directory-rls.postgres17.sql`. The B1 GitHub Actions workflow provisions an ephemeral PostgreSQL 17 service, applies this fixture to that disposable database, and then runs the API/parser tests, lint, and identity-boundary typecheck.
+
+The fixture creates synthetic schemas, roles, authorization rows, and RLS policies; it exercises:
+- both exact PLATFORM permissions required;
+- either permission missing;
+- same permission keys in ORGANIZATION scope;
+- revoked and expired assignments;
+- empty subject;
+- ACTIVE-only user visibility;
+- missing profile with nullable display name;
+- forbidden profile-column access;
+- no directory write privileges and no RLS bypass;
+- policy recursion by executing the actual protected joins under the restricted login role.
+
+The fixture is intentionally synthetic and is not a byte-for-byte copy of the live schema. It is an integration proof of the policy dependency model and role boundary, not evidence that the live Supabase database has been changed or is ready. The first successful CI run must be inspected before this design gate can be considered passed. A separate comparison against the exact live DDL/policy inventory remains required.
