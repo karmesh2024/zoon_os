@@ -23,6 +23,11 @@ import {
 } from "@/lib/auth/require-platform-permission";
 
 describe("requirePlatformPermission", () => {
+  const verifiedAuthUserId = "4c47968d-8a55-4a75-81db-6e460da724d4";
+  const asResolved = <T,>(principal: T) => ({
+    principal,
+    verifiedAuthUserId,
+  });
   const request = new NextRequest("http://localhost:3000/api/platform/test");
 
   beforeEach(() => {
@@ -50,21 +55,21 @@ describe("requirePlatformPermission", () => {
         { key: "platform.settings.manage", scope: "PLATFORM" as const },
       ],
     };
-    mockResolveCurrentPlatformPrincipal.mockResolvedValue(principal);
+    mockResolveCurrentPlatformPrincipal.mockResolvedValue(asResolved(principal));
 
     await expect(
       requirePlatformPermission(request, "platform.settings.manage")
-    ).resolves.toEqual({ ok: true, principal });
+    ).resolves.toEqual({ ok: true, principal, verifiedAuthUserId });
   });
 
   it("returns 403 when the requested permission is absent", async () => {
-    mockResolveCurrentPlatformPrincipal.mockResolvedValue({
+    mockResolveCurrentPlatformPrincipal.mockResolvedValue(asResolved({
       userId: "da8c38a6-cd00-4c50-bb9f-7036351ab0f0",
       platformRoles: ["PLATFORM_AUDITOR"],
       permissions: [
         { key: "platform.audit.read", scope: "PLATFORM" },
       ],
-    });
+    }));
 
     await expect(
       requirePlatformPermission(request, "platform.settings.manage")
@@ -139,7 +144,7 @@ describe("requirePlatformPermission", () => {
         "platform.organizations.manage",
         "platform.users.read",
       ])
-    ).resolves.toEqual({ ok: true, principal });
+    ).resolves.toEqual({ ok: true, principal, verifiedAuthUserId });
 
     expect(mockResolveCurrentPlatformPrincipal).toHaveBeenCalledTimes(1);
   });
