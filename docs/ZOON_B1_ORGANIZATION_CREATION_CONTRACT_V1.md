@@ -76,6 +76,19 @@ Any failure, including audit insertion or idempotency receipt persistence, rolls
 - Audit is append-only. The writer receives INSERT only for the required audit operation; UPDATE/DELETE/TRUNCATE are not granted.
 - The transaction must be implemented against fixed SQL/repository methods, not a generic caller-controlled SQL executor.
 
+## 6A. Implemented code-only request boundary
+
+The following code-only slice has been added; it does not perform database access or authorize a write:
+
+- `src/lib/platform/organization-creation-input.ts` validates the request as an untrusted object, rejects unknown fields (including caller-supplied actor authority), accepts only FREELANCER/DEVELOPER_COMPANY, normalizes the name and owner UUID, validates the idempotency key, and normalizes or derives a base slug.
+- The parser produces a deterministic SHA-256 hash of the normalized semantic request. The idempotency key itself is intentionally excluded from that hash so the same semantic payload can be compared when a key is reused.
+- `src/lib/platform/organization-creation-input.test.ts` covers valid organization types, unsupported types, unknown authority fields, malformed owner IDs, weak keys, malformed slugs, semantic hash stability/change, and invalid bodies.
+- `.github/workflows/zoon-b1-organization-contract-ci.yml` adds a branch-scoped test and identity-boundary typecheck workflow.
+
+The parser derives only a base slug. The future writer must add a collision-resistant suffix or retry strategy inside the transaction and enforce the database unique constraint. A successful parse is not evidence that the target owner exists or is ACTIVE; that must be checked by the writer within the transaction.
+
+**Evidence status:** files committed to the isolated branch. The workflow run has not yet been observed and no local test execution is claimed. Keep this code slice IN_PROGRESS until CI reports green.
+
 ## 7. Current schema facts and unresolved prerequisites
 
 The reviewed identity foundation includes:
