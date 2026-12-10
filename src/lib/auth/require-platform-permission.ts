@@ -18,7 +18,7 @@ export type PlatformPermissionAuthorization =
     };
 
 const PLATFORM_PERMISSION_KEY_PATTERN =
-  /^platform\\.[a-z0-9]+(?:[._-][a-z0-9]+)*$/;
+  /^platform\.[a-z0-9]+(?:[._-][a-z0-9]+)*$/;
 
 /**
  * Enforces every exact platform-scoped permission in one canonical-principal
