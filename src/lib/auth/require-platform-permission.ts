@@ -17,20 +17,26 @@ export type PlatformPermissionAuthorization =
         | "PLATFORM_AUTHORITY_UNAVAILABLE";
     };
 
+const PLATFORM_PERMISSION_KEY_PATTERN =
+  /^platform\\.[a-z0-9]+(?:[._-][a-z0-9]+)*$/;
+
 /**
- * Enforces one exact platform-scoped permission.
- *
- * This guard deliberately does not infer platform authority from legacy admin
- * records, organization roles, project membership, request headers, or role names.
- * Database/configuration failures return 503 and never degrade to an allow.
+ * Enforces every exact platform-scoped permission in one canonical-principal
+ * resolution. This is useful for endpoints whose access requires a combination
+ * of permissions; possession of only one permission never grants access.
  */
-export async function requirePlatformPermission(
+export async function requirePlatformPermissions(
   request: NextRequest,
-  permissionKey: string
+  permissionKeys: readonly string[]
 ): Promise<PlatformPermissionAuthorization> {
   if (
-    typeof permissionKey !== "string" ||
-    !/^platform\.[a-z0-9]+(?:[._-][a-z0-9]+)*$/.test(permissionKey)
+    !Array.isArray(permissionKeys) ||
+    permissionKeys.length === 0 ||
+    permissionKeys.some(
+      (key) =>
+        typeof key !== "string" ||
+        !PLATFORM_PERMISSION_KEY_PATTERN.test(key)
+    )
   ) {
     throw new Error("ZOON_PLATFORM_PERMISSION_KEY_INVALID");
   }
@@ -42,10 +48,14 @@ export async function requirePlatformPermission(
       return { ok: false, status: 401, code: "AUTH_REQUIRED" };
     }
 
-    const allowed = principal.permissions.some(
-      (permission) =>
-        permission.scope === "PLATFORM" &&
-        permission.key === permissionKey
+    const grantedPermissions = new Set(
+      principal.permissions
+        .filter((permission) => permission.scope === "PLATFORM")
+        .map((permission) => permission.key)
+    );
+
+    const allowed = permissionKeys.every((key) =>
+      grantedPermissions.has(key)
     );
 
     if (!allowed) {
@@ -69,9 +79,9 @@ export async function requirePlatformPermission(
       };
     }
 
-    apiLogger.error("[requirePlatformPermission] Canonical platform authority unavailable", {
+    apiLogger.error("[requirePlatformPermissions] Canonical platform authority unavailable", {
       errorName: error instanceof Error ? error.name : "UNKNOWN",
-      permissionKey,
+      permissionKeys,
     });
 
     return {
@@ -80,4 +90,12 @@ export async function requirePlatformPermission(
       code: "PLATFORM_AUTHORITY_UNAVAILABLE",
     };
   }
+}
+
+/** Enforces one exact platform-scoped permission. */
+export function requirePlatformPermission(
+  request: NextRequest,
+  permissionKey: string
+): Promise<PlatformPermissionAuthorization> {
+  return requirePlatformPermissions(request, [permissionKey]);
 }
