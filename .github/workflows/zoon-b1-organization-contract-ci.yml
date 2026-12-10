@@ -1,0 +1,60 @@
+name: ZOON B1 Organization Contract Validation
+
+on:
+  push:
+    branches:
+      - feature/b1-developer-organization-foundation-2026-12-10
+    paths:
+      - "src/lib/platform/organization-creation-input.ts"
+      - "src/lib/platform/organization-creation-input.test.ts"
+      - "src/lib/auth/require-platform-permission.ts"
+      - "src/lib/auth/require-platform-permission.test.ts"
+      - ".github/workflows/zoon-b1-organization-contract-ci.yml"
+      - "package.json"
+      - "package-lock.json"
+      - "jest.config.js"
+      - "tsconfig.identity.json"
+  pull_request:
+    branches:
+      - main
+    paths:
+      - "src/lib/platform/organization-creation-input.ts"
+      - "src/lib/platform/organization-creation-input.test.ts"
+      - "src/lib/auth/require-platform-permission.ts"
+      - "src/lib/auth/require-platform-permission.test.ts"
+      - ".github/workflows/zoon-b1-organization-contract-ci.yml"
+      - "package.json"
+      - "package-lock.json"
+      - "jest.config.js"
+      - "tsconfig.identity.json"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: zoon-b1-organization-contract-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  organization-contract:
+    name: B1 input and platform authorization tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install locked dependencies
+        run: npm ci
+
+      - name: Test organization input contract and platform permission guard
+        run: npx jest --runInBand src/lib/platform/organization-creation-input.test.ts src/lib/auth/require-platform-permission.test.ts
+
+      - name: Type-check identity boundary
+        run: npx tsc --noEmit --pretty false --project tsconfig.identity.json
