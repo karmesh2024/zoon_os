@@ -51,7 +51,21 @@ jobs:
   organization-contract:
     name: B1 request validation, authorization and UI lint
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 20
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: zoon_b1_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d zoon_b1_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -64,6 +78,17 @@ jobs:
 
       - name: Install locked dependencies
         run: npm ci
+
+      - name: Install PostgreSQL client
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes postgresql-client
+
+      - name: Test directory RLS on disposable PostgreSQL 17
+        env:
+          ZOON_TEST_DATABASE_URL: postgresql://postgres:postgres@localhost:5432/zoon_b1_test
+        run: |
+          psql "$ZOON_TEST_DATABASE_URL" --set ON_ERROR_STOP=1 --file tests/database/b1-platform-user-directory-rls.postgres17.sql
 
       - name: Test organization input contract and platform permission guard
         run: npx jest --runInBand src/lib/platform/organization-creation-input.test.ts src/lib/auth/require-platform-permission.test.ts src/app/api/platform/organizations/route.test.ts src/app/api/platform/users/directory/route.test.ts
