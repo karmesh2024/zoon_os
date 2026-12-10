@@ -89,6 +89,22 @@ The parser derives only a base slug. The future writer must add a collision-resi
 
 **Evidence status:** files committed to the isolated branch. The workflow run has not yet been observed and no local test execution is claimed. Keep this code slice IN_PROGRESS until CI reports green.
 
+## 6B. Mother Core preview UI and CI evidence
+
+A first visible UI slice is now available at `/mother-core/organizations`:
+
+- `src/app/mother-core/organizations/page.tsx`
+- `src/domains/mother-core/OrganizationCreationPreview.tsx`
+
+The page presents the organization name, allowed organization type, canonical owner UUID, optional slug and idempotency key. It validates and previews the normalized request in the browser. It is explicitly labeled as a preview and does not call an API or write database data. It does not prove that the owner exists or is active, that the caller has permission, or that a slug is available.
+
+GitHub Actions run `48668989348` for commit `673f322105f9654a707a50400d1f367cfebdc6a7` completed successfully. The run passed:
+- Jest tests for the organization input parser and combined platform permission guard.
+- ESLint for the new Mother Core organization preview page/component.
+- The existing identity-boundary TypeScript check.
+
+This is green evidence for the request-validation and preview-UI slice only. It is not a database integration test, organization-creation proof, or deployment.
+
 ## 7. Current schema facts and unresolved prerequisites
 
 The reviewed identity foundation includes:
