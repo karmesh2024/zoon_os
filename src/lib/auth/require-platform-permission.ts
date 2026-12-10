@@ -42,12 +42,13 @@ export async function requirePlatformPermissions(
   }
 
   try {
-    const principal = await resolveCurrentPlatformPrincipal(request);
+    const resolved = await resolveCurrentPlatformPrincipal(request);
 
-    if (!principal) {
+    if (!resolved) {
       return { ok: false, status: 401, code: "AUTH_REQUIRED" };
     }
 
+    const { principal } = resolved;
     const grantedPermissions = new Set(
       principal.permissions
         .filter((permission) => permission.scope === "PLATFORM")
@@ -66,7 +67,11 @@ export async function requirePlatformPermissions(
       };
     }
 
-    return { ok: true, principal };
+    return {
+      ok: true,
+      principal,
+      verifiedAuthUserId: resolved.verifiedAuthUserId,
+    };
   } catch (error) {
     if (
       error instanceof Error &&
