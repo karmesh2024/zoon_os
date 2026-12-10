@@ -87,3 +87,11 @@ The directory is not complete until all of the following are evidenced:
 ## 8. Non-goals
 
 This contract does not authorize organization creation, membership/ownership/role writes, audit schema creation, idempotency storage, database migrations, grants, policies, deployments, or changes to the legacy Remony project.
+
+## 9. Database design follow-up
+
+The detailed least-privilege database design is recorded in [ZOON B1 Platform User Directory Database Design V1](./ZOON_B1_PLATFORM_USER_DIRECTORY_DATABASE_DESIGN_V1.md).
+
+The design separates the directory reader from `zoon_identity_reader`, uses API authorization plus an independent RLS permission predicate, limits table access to the allowlisted projection and minimum actor-authorization columns, and requires disposable PostgreSQL 17 tests for policy recursion, privilege boundaries, permission scope, pagination, and revocation behavior.
+
+**Status remains blocked / not approved for execution.** The design is documentation only. No database roles, LOGIN principals, grants, policies, migrations, or remote data were changed. Each remote operation still requires explicit user approval.
