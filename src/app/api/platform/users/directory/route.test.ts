@@ -49,6 +49,7 @@ describe("GET /api/platform/users/directory", () => {
     mockRequirePlatformPermissions.mockResolvedValue({
       ok: true,
       principal: { userId: "canonical-user", permissions: [] },
+      verifiedAuthUserId: "4c47968d-8a55-4a75-81db-6e460da724d4",
     });
     const request = createRequest();
 
