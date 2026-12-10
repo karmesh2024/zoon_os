@@ -174,3 +174,12 @@ The fixture creates synthetic schemas, roles, authorization rows, and RLS polici
 - policy recursion by executing the actual protected joins under the restricted login role.
 
 The fixture is intentionally synthetic and is not a byte-for-byte copy of the live schema. It is an integration proof of the policy dependency model and role boundary, not evidence that the live Supabase database has been changed or is ready. The first successful CI run must be inspected before this design gate can be considered passed. A separate comparison against the exact live DDL/policy inventory remains required.
+
+
+## 10. Verified Auth subject propagation prerequisite
+
+A source review found that the original platform-permission helper returned the canonical platform principal but discarded the verified Supabase Auth subject after resolving it. The directory RLS transaction requires that verified subject for `request.jwt.claim.sub` / `auth.uid()`; the canonical `identity.users.id` is a different identifier and must not be substituted.
+
+**Source correction committed:** `resolveCurrentPlatformPrincipal` now returns a server-only wrapper containing the canonical principal and the verified Auth subject. `requirePlatformPermissions` carries that subject only in its internal success result. The subject must be used solely to establish transaction-local RLS context and must never be serialized, logged, displayed, or accepted from request input.
+
+Focused tests were updated to assert that the subject originates from the Zoon Auth verifier and survives the permission boundary. This closes the context-propagation gap in source; it does not activate a directory DB query or prove live RLS behavior.
