@@ -7,12 +7,10 @@ on:
     paths:
       - "src/lib/platform/organization-creation-input.ts"
       - "src/lib/platform/organization-creation-input.test.ts"
-      - "src/domains/mother-core/OrganizationCreationPreview.tsx"
-      - "src/app/mother-core/organizations/page.tsx"
-      - "src/domains/mother-core/OrganizationCreationPreview.tsx"
-      - "src/app/mother-core/organizations/page.tsx"
       - "src/lib/auth/require-platform-permission.ts"
       - "src/lib/auth/require-platform-permission.test.ts"
+      - "src/domains/mother-core/OrganizationCreationPreview.tsx"
+      - "src/app/mother-core/organizations/page.tsx"
       - ".github/workflows/zoon-b1-organization-contract-ci.yml"
       - "package.json"
       - "package-lock.json"
@@ -26,6 +24,8 @@ on:
       - "src/lib/platform/organization-creation-input.test.ts"
       - "src/lib/auth/require-platform-permission.ts"
       - "src/lib/auth/require-platform-permission.test.ts"
+      - "src/domains/mother-core/OrganizationCreationPreview.tsx"
+      - "src/app/mother-core/organizations/page.tsx"
       - ".github/workflows/zoon-b1-organization-contract-ci.yml"
       - "package.json"
       - "package-lock.json"
@@ -41,7 +41,7 @@ concurrency:
 
 jobs:
   organization-contract:
-    name: B1 input and platform authorization tests
+    name: B1 request validation, authorization and UI lint
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -60,5 +60,8 @@ jobs:
       - name: Test organization input contract and platform permission guard
         run: npx jest --runInBand src/lib/platform/organization-creation-input.test.ts src/lib/auth/require-platform-permission.test.ts
 
-      - name: Lint B1 organization preview UI\n        run: npx eslint src/domains/mother-core/OrganizationCreationPreview.tsx src/app/mother-core/organizations/page.tsx\n\n      - name: Type-check identity boundary
+      - name: Lint B1 organization preview UI
+        run: npx eslint src/domains/mother-core/OrganizationCreationPreview.tsx src/app/mother-core/organizations/page.tsx
+
+      - name: Type-check identity boundary
         run: npx tsc --noEmit --pretty false --project tsconfig.identity.json
