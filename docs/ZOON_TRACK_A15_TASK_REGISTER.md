@@ -1086,3 +1086,12 @@ D76 is now the governing cross-front priority and dependency plan. It consolidat
 - **Coverage authored:** exact two-permission PLATFORM authorization; missing either permission; wrong scope; revoked/expired assignments; empty subject; ACTIVE-only listing; nullable profile; column-level denial; no DML privileges; no RLS bypass; protected joins under the restricted login role.
 - **Verification status:** code and workflow are committed, but no successful run evidence has yet been retrieved for this commit. Do not mark the RLS test gate passed until the GitHub Actions run is inspected. The synthetic fixture must still be compared against exact live DDL and policy semantics.
 - **No live database changes:** the SQL file is CI-only and must not be applied to Supabase. No remote roles, grants, policies, schema, or data were changed.
+
+
+### B1 security prerequisite — verified Auth subject propagation (2026-12-11)
+
+- **SOURCE GAP FOUND:** the platform authorization path previously discarded the verified Zoon Auth subject after resolving the canonical platform principal. A future directory RLS transaction cannot safely derive `auth.uid()` from the canonical `identity.users.id`; these identifiers are distinct.
+- **CORRECTED IN SOURCE:** `resolveCurrentPlatformPrincipal` now returns a server-only wrapper containing both the canonical principal and the verifier-returned Auth subject. `requirePlatformPermissions` preserves the verified subject in its internal success result for transaction-local RLS context.
+- **TESTS UPDATED:** resolver and permission-helper tests assert the verifier-originated subject is preserved; the directory route test models this internal context while confirming its response remains only the fail-closed error object.
+- **Security constraint:** never serialize, log, display, or accept this Auth subject from request data. It is only for setting transaction-local RLS context.
+- **Status:** source correction and focused test changes committed; CI execution evidence is pending. Directory query remains disabled and returns 503.
