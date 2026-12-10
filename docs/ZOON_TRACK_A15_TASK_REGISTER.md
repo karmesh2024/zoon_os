@@ -1068,3 +1068,12 @@ D76 is now the governing cross-front priority and dependency plan. It consolidat
 - **Target decision:** keep the modular monolith; implement a PostgreSQL transactional outbox and server-authored append-only platform audit written atomically with each privileged state change. Keep diagnostics, customer operational evidence and platform security audit as distinct data classes.
 - **Next gates:** MC-01A/A2 local runtime principal/RLS evidence first; then finalize schema/privacy/retention and role-permission versioning; implement audit/outbox/idempotency/step-up/dual-control in an isolated test database; only then activate operator mutations and their UI.
 - **Status:** source/design inventory DOCUMENTED; no schema/API/UI change or DB mutation, tests/build/typecheck/lint, merge or deployment. MC-01A/A2 remains OPEN/BLOCKING.
+
+
+### B1 follow-up — Platform user directory database design (2026-12-11)
+
+- **DOCUMENTED:** `docs/ZOON_B1_PLATFORM_USER_DIRECTORY_DATABASE_DESIGN_V1.md` defines a separate NOLOGIN directory capability role plus an out-of-band LOGIN principal; exact column-level SELECT allowlists; narrow RLS policies for the actor authorization graph; dual API/RLS permission checks; bounded UUID keyset pagination; and disposable PostgreSQL 17 acceptance tests.
+- **Confirmed by SELECT-only live inspection:** the existing `zoon_identity_reader` policies expose only the current subject's own canonical user/auth mapping and permission graph; no `user_profiles` SELECT policy was returned. The directory role does not exist. The two exact PLATFORM permissions needed by the endpoint do exist.
+- **Important design constraint:** the new directory role needs its own narrow support-table RLS policies. Existing policies targeted only at `zoon_identity_reader` do not authorize the new role. The support-policy dependency graph must be tested for recursion before any remote operation.
+- **Implementation remains BLOCKED:** no disposable PostgreSQL test environment was available in this session; no remote DDL, grants, policies, roles, data writes, migrations or deployment were performed. Do not enable the API or remove its 503 fail-closed behavior until the tests pass and each remote operation is explicitly approved.
+- **Next:** prepare an isolated PostgreSQL 17 test harness from this design, validate role/grant/RLS behavior and query pagination, then present the exact remote change set for review and explicit approval.
