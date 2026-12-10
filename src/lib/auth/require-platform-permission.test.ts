@@ -46,7 +46,7 @@ describe("requirePlatformPermission", () => {
     });
   });
 
-  it("allows only the exact requested PLATFORM permission", async () => {
+  it("allows only the exact requested PLATFORM permission and retains verified subject server-side", async () => {
     const principal = {
       userId: "da8c38a6-cd00-4c50-bb9f-7036351ab0f0",
       platformRoles: ["PLATFORM_OWNER"],
@@ -66,9 +66,7 @@ describe("requirePlatformPermission", () => {
     mockResolveCurrentPlatformPrincipal.mockResolvedValue(asResolved({
       userId: "da8c38a6-cd00-4c50-bb9f-7036351ab0f0",
       platformRoles: ["PLATFORM_AUDITOR"],
-      permissions: [
-        { key: "platform.audit.read", scope: "PLATFORM" },
-      ],
+      permissions: [{ key: "platform.audit.read", scope: "PLATFORM" }],
     }));
 
     await expect(
@@ -81,13 +79,11 @@ describe("requirePlatformPermission", () => {
   });
 
   it("does not accept a matching key from a non-platform scope", async () => {
-    mockResolveCurrentPlatformPrincipal.mockResolvedValue({
+    mockResolveCurrentPlatformPrincipal.mockResolvedValue(asResolved({
       userId: "da8c38a6-cd00-4c50-bb9f-7036351ab0f0",
       platformRoles: ["PLATFORM_AUDITOR"],
-      permissions: [
-        { key: "platform.audit.read", scope: "ORGANIZATION" },
-      ],
-    });
+      permissions: [{ key: "platform.audit.read", scope: "ORGANIZATION" }],
+    }));
 
     await expect(
       requirePlatformPermission(request, "platform.audit.read")
@@ -137,7 +133,7 @@ describe("requirePlatformPermission", () => {
         { key: "platform.users.read", scope: "PLATFORM" as const },
       ],
     };
-    mockResolveCurrentPlatformPrincipal.mockResolvedValue(principal);
+    mockResolveCurrentPlatformPrincipal.mockResolvedValue(asResolved(principal));
 
     await expect(
       requirePlatformPermissions(request, [
@@ -150,13 +146,13 @@ describe("requirePlatformPermission", () => {
   });
 
   it("denies a combined permission requirement when even one permission is missing", async () => {
-    mockResolveCurrentPlatformPrincipal.mockResolvedValue({
+    mockResolveCurrentPlatformPrincipal.mockResolvedValue(asResolved({
       userId: "da8c38a6-cd00-4c50-bb9f-7036351ab0f0",
       platformRoles: ["PLATFORM_ADMIN"],
       permissions: [
         { key: "platform.organizations.manage", scope: "PLATFORM" },
       ],
-    });
+    }));
 
     await expect(
       requirePlatformPermissions(request, [
