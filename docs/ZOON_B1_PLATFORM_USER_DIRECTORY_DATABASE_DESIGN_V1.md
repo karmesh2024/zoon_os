@@ -1,0 +1,158 @@
+# ZOON B1 — Platform User Directory Database Design V1
+
+**Status:** DESIGN PROPOSAL / NOT APPROVED FOR DATABASE EXECUTION  
+**Branch:** `feature/b1-developer-organization-foundation-2026-12-10`  
+**Scope:** Read-only directory projection for Mother Core  
+**Database:** Independent Zoon Supabase project only  
+**Execution policy:** This document is not a migration. No DDL, grants, RLS policies, role creation, data writes, or deployment are authorized by it.
+
+## 1. Decision
+
+Keep the existing `zoon_identity_reader` dedicated to canonical-principal resolution. Do not broaden it into a directory reader. Introduce a separate no-login capability role `zoon_org_directory_reader` and a separate LOGIN principal provisioned out-of-band. The application connection string for that principal must be server-only and distinct from `ZOON_IDENTITY_DATABASE_URL`.
+
+The directory must have two independent authorization gates:
+
+1. API gate: resolve the verified Zoon Auth subject to the canonical platform principal and require both exact PLATFORM permissions:
+   - `platform.organizations.manage`
+   - `platform.users.read`
+2. Database gate: transaction-local `request.jwt.claim.sub` is set only from the verified Auth subject; RLS on the directory and authorization-evidence tables independently confirms that the same subject currently has both permissions.
+
+A client-supplied ID, query parameter, request header, or body field must never set the database subject.
+
+## 2. Confirmed live schema facts (SELECT-only inspection)
+
+The following facts were read from the independent Zoon database; they are not assumptions:
+
+- `identity.users` columns include `id uuid`, `status text`, timestamps. Its status check permits ACTIVE, SUSPENDED, DEACTIVATED, PENDING_DELETION.
+- `identity.user_profiles` has `user_id uuid` as its primary key/FK to users, nullable `display_name text`, and sensitive/unneeded columns including `avatar_storage_path`, `locale`, and `time_zone`.
+- `identity.auth_identities` maps `auth_user_id uuid` to canonical `user_id uuid`; `auth_user_id` is nullable and unique when present.
+- `identity.platform_role_assignments` has `user_id`, `role_id`, `revoked_at`, and `expires_at`.
+- `identity.platform_role_permissions` has `role_id`, `permission_id`, and `permission_scope`.
+- `identity.permission_catalog` has `id`, `permission_key`, and `scope`.
+- RLS is enabled (not FORCE RLS) on users, user_profiles, auth_identities, platform_role_assignments, platform_role_permissions, and permission_catalog.
+- Existing SELECT policies on auth_identities, platform_role_assignments, platform_role_permissions, and permission_catalog target `zoon_identity_reader`; the users policy also targets that role and limits rows to the current Auth subject's own canonical user. No policy was returned for user_profiles.
+- Existing permission catalog contains `platform.organizations.manage` and `platform.users.read`.
+- The proposed directory reader role and login principal were not found in the inspected role inventory.
+
+These observations came from SELECT-only catalog queries. No database state was changed.
+
+## 3. Role and grant design
+
+### Capability role
+
+Create `zoon_org_directory_reader` as NOLOGIN, NOSUPERUSER, NOCREATEDB, NOCREATEROLE, NOREPLICATION, NOBYPASSRLS. It must not own schemas/tables and must not have membership with ADMIN OPTION in any privileged role.
+
+Provision a separate LOGIN principal out-of-band, for example `zoon_org_directory_reader_login`, with no direct broad privileges. Grant membership in the capability role without ADMIN OPTION. Keep its credential only in a server-side secret store/environment; never expose it to browser bundles or logs.
+
+### Schema access
+
+Grant USAGE on schema `identity` only. Do not grant CREATE.
+
+### Directory projection privileges
+
+Grant SELECT only on these columns:
+
+- `identity.users(id, status)`
+- `identity.user_profiles(user_id, display_name)`
+
+Do not grant access to `avatar_storage_path`, locale/time zone, auth identity data, emails, provider subjects, tokens, or session data through the directory query.
+
+### RLS authorization-evidence privileges
+
+The target-table RLS predicates must be able to inspect only the minimum authorization graph for the current actor. Grant SELECT only on these columns:
+
+- `identity.auth_identities(auth_user_id, user_id)`
+- `identity.platform_role_assignments(user_id, role_id, revoked_at, expires_at)`
+- `identity.platform_role_permissions(role_id, permission_id, permission_scope)`
+- `identity.permission_catalog(id, permission_key, scope)`
+
+The new role needs its own narrow SELECT policies on these support tables. Existing policies for `zoon_identity_reader` do not automatically authorize the new directory role. The support policies must expose only the current actor's authorization graph through `auth.uid()`, not all operators' or users' assignments.
+
+Do not grant SELECT on `identity.platform_roles` unless implementation proves it is required; the permission check can be based on role assignment and role-permission edges without returning role names.
+
+No INSERT, UPDATE, DELETE, TRUNCATE, REFERENCES, TRIGGER, ownership, role-admin, or RLS-bypass capability is required.
+
+## 4. RLS policy behavior
+
+The exact policy SQL must be authored and tested against PostgreSQL 17 before any remote change. Required logical behavior:
+
+- On `identity.auth_identities`: the directory role can see only the mapping row whose `auth_user_id = auth.uid()`.
+- On `identity.platform_role_assignments`: only active, unrevoked, unexpired assignments belonging to the canonical user mapped from `auth.uid()`.
+- On `identity.platform_role_permissions`: only permission edges attached to those current actor assignments, with PLATFORM scope.
+- On `identity.permission_catalog`: only catalog rows reachable from the actor's current PLATFORM role permissions.
+- On `identity.users`: preserve the existing self-read policy and add a separate policy for the directory role that permits ACTIVE directory rows only when the current actor's authorization graph contains BOTH required permission keys in PLATFORM scope.
+- On `identity.user_profiles`: add a SELECT policy for the directory role that uses the same two-permission predicate. A profile row may be absent; the LEFT JOIN must return `display_name: null`.
+
+The two-permission predicate must count distinct exact permission keys and must not accept organization/project/tenant scopes. Revoked or expired role assignments must not authorize access.
+
+### Recursion review
+
+The support-table policy dependency graph must be tested explicitly. The intended direction is:
+
+`auth_identities -> platform_role_assignments -> platform_role_permissions -> permission_catalog`
+
+The target policies on `users` and `user_profiles` may inspect this graph, but support policies must not query `users` or the target tables. This avoids a cycle back into the directory target policies. If PostgreSQL reports infinite recursion or the graph cannot be proven acyclic, stop and document the exact cycle; do not switch to broad SECURITY DEFINER as a workaround.
+
+RLS policies are permissive by default and combine with OR. Before deployment, inspect all existing policies and verify that no pre-existing policy accidentally grants the directory role a broader path.
+
+## 5. Query contract
+
+Use a single parameterized SELECT inside a transaction:
+
+- set `request.jwt.claim.sub` with transaction-local `set_config(..., true)` using only the verified Zoon Auth subject;
+- query ACTIVE canonical users only;
+- LEFT JOIN `user_profiles` by `user_profiles.user_id = users.id`;
+- return only `users.id AS user_id`, `users.status`, `user_profiles.display_name`;
+- keyset paginate by UUID with `id > cursor`, `ORDER BY id ASC`, and a hard maximum page size of 50 (fetch 51 internally to detect next page);
+- validate cursor as a UUID; do not accept arbitrary SQL/order/filter expressions;
+- do not return email, Auth UUID, provider subject, avatar path, locale, time zone, or authorization graph data.
+
+The API's existing canonical principal check remains authoritative for request authorization; the database RLS check is a second independent guard, not a replacement.
+
+## 6. Required disposable PostgreSQL tests before any remote approval
+
+Run on PostgreSQL 17 in a disposable environment with roles, grants, RLS, and representative fixtures:
+
+1. Authorized actor with both exact PLATFORM permissions can list ACTIVE users.
+2. Actor with only `platform.organizations.manage` is denied.
+3. Actor with only `platform.users.read` is denied.
+4. Same permission keys in non-PLATFORM scopes do not authorize.
+5. Revoked or expired platform role assignments do not authorize.
+6. Unauthenticated/empty/invalid subject returns no directory rows.
+7. A forged client user ID/header has no effect; only verified subject transaction claim is used.
+8. User profile absent returns null display name.
+9. Profile storage path and all non-allowlisted columns cannot be selected by the directory role.
+10. Directory role cannot INSERT, UPDATE, DELETE, TRUNCATE, create objects, assume privileged roles, or bypass RLS.
+11. Existing self-read behavior for `zoon_identity_reader` is unchanged.
+12. RLS policy evaluation has no infinite recursion.
+13. Cursor pagination is stable, bounded, and does not duplicate/skip rows across pages under the chosen consistency model.
+14. Concurrent role revocation is handled safely; the query must evaluate current committed authorization state in the same statement/transaction.
+15. Database unavailable or RLS denied produces a controlled 503 with safe logging only.
+
+No implementation is considered complete until tests run and the exact role/policy/grant inventory is captured as evidence.
+
+## 7. API and UI integration gate
+
+Only after database design tests pass and each remote operation receives explicit user approval:
+
+- add a server-only directory repository using a dedicated `ZOON_DIRECTORY_DATABASE_URL` pool;
+- never reuse the identity reader pool or service-role client;
+- enforce transaction-local verified Auth subject and parameterized query;
+- implement bounded cursor pagination and response schema validation;
+- update the route to call the repository only after both platform permissions pass;
+- add integration tests for projection allowlist, 503, RLS denial, missing profile, pagination, and forged headers;
+- replace preview-only owner UUID entry with a searchable directory selector only when the endpoint is truly available;
+- render explicit loading, empty, error, and unavailable states; never fall back to demo/localStorage records.
+
+## 8. Explicit non-authorization
+
+This design does not authorize:
+
+- creating roles or login principals;
+- changing remote grants or RLS policies;
+- creating migrations or applying SQL;
+- inserting/updating users or profiles;
+- enabling directory access on the live database;
+- using `service_role`, `postgres`, or a SECURITY DEFINER bypass.
+
+Every remote operation requires separate, explicit approval before execution.
