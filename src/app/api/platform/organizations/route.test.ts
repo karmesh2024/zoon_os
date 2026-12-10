@@ -34,6 +34,11 @@ describe("POST /api/platform/organizations", () => {
     expect(await response.json()).toMatchObject({
       code: "PLATFORM_PERMISSION_REQUIRED",
     });
+    expect(mockRequirePlatformPermission).toHaveBeenCalledTimes(1);
+    expect(mockRequirePlatformPermission).toHaveBeenCalledWith(
+      request,
+      "platform.organizations.manage"
+    );
   });
 
   it("rejects malformed JSON after authorization", async () => {
