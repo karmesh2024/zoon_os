@@ -11,6 +11,7 @@ on:
       - "src/app/api/platform/users/directory/route.test.ts"
       - "src/lib/platform/organization-creation-input.ts"
       - "src/lib/platform/organization-creation-input.test.ts"
+      - "tests/database/b1-platform-user-directory-rls.postgres17.sql"
       - "src/lib/auth/require-platform-permission.ts"
       - "src/lib/auth/require-platform-permission.test.ts"
       - "src/domains/mother-core/OrganizationCreationPreview.tsx"
