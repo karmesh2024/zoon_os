@@ -52,7 +52,10 @@ describe("resolveCurrentPlatformPrincipal", () => {
 
     await expect(
       resolveCurrentPlatformPrincipal(request)
-    ).resolves.toEqual(principal);
+    ).resolves.toEqual({
+      principal,
+      verifiedAuthUserId: "4c47968d-8a55-4a75-81db-6e460da724d4",
+    });
 
     expect(mockGetCurrentUserId).toHaveBeenCalledWith(request);
     expect(mockResolvePlatformPrincipal).toHaveBeenCalledWith(
