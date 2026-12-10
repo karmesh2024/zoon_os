@@ -1095,3 +1095,7 @@ D76 is now the governing cross-front priority and dependency plan. It consolidat
 - **TESTS UPDATED:** resolver and permission-helper tests assert the verifier-originated subject is preserved; the directory route test models this internal context while confirming its response remains only the fail-closed error object.
 - **Security constraint:** never serialize, log, display, or accept this Auth subject from request data. It is only for setting transaction-local RLS context.
 - **Status:** source correction and focused test changes committed; CI execution evidence is pending. Directory query remains disabled and returns 503.
+
+
+- **CI trigger correction:** push and pull-request path filters now include the PostgreSQL 17 SQL fixture plus both current-principal resolver source and tests, ensuring changes to the RLS subject propagation path trigger the validation workflow.
+- **Latest workflow commit:** `bd41f148173cb35a4d9444dcc8d57da4f79c2485`. The GitHub Actions run for this commit was not yet returned by the available run lookup; therefore no pass/fail claim is made.
