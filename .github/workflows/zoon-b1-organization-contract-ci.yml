@@ -5,6 +5,10 @@ on:
     branches:
       - feature/b1-developer-organization-foundation-2026-12-10
     paths:
+      - "src/app/api/platform/organizations/route.ts"
+      - "src/app/api/platform/organizations/route.test.ts"
+      - "src/app/api/platform/users/directory/route.ts"
+      - "src/app/api/platform/users/directory/route.test.ts"
       - "src/lib/platform/organization-creation-input.ts"
       - "src/lib/platform/organization-creation-input.test.ts"
       - "src/lib/auth/require-platform-permission.ts"
@@ -58,7 +62,7 @@ jobs:
         run: npm ci
 
       - name: Test organization input contract and platform permission guard
-        run: npx jest --runInBand src/lib/platform/organization-creation-input.test.ts src/lib/auth/require-platform-permission.test.ts
+        run: npx jest --runInBand src/lib/platform/organization-creation-input.test.ts src/lib/auth/require-platform-permission.test.ts src/app/api/platform/organizations/route.test.ts src/app/api/platform/users/directory/route.test.ts
 
       - name: Lint B1 organization preview UI
         run: npx eslint src/domains/mother-core/OrganizationCreationPreview.tsx src/app/mother-core/organizations/page.tsx
