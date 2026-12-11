@@ -1169,3 +1169,28 @@ D76 is now the governing cross-front priority and dependency plan. It consolidat
 - Added `tests/database/b1-organization-idempotency-concurrency.postgres17.sh`, which launches two independent psql sessions concurrently and asserts both return the same organization ID and exactly one organization row exists.
 - Added the concurrency script to the workflow and its path filters. **Run #27** (transaction fixture after dollar-quote correction and advisory lock) is in progress: https://github.com/karmesh2024/zoon_os/actions/runs/48680349928. **Run #28** (includes the two-session concurrency test and workflow integration) is pending: https://github.com/karmesh2024/zoon_os/actions/runs/48680402931.
 - The concurrency proof remains pending until run #28's shell step passes. No production writer code has been enabled; this remains a disposable test model.
+
+
+## Execution priority reset — delivery-first (2026-12-11)
+
+User direction: prioritize fast delivery of the phase's database tables and usable interfaces while maintaining the approved ZOON v2.0 architecture. Confidence in the architecture and schema path is required; exhaustive testing must not precede or delay the deliverable.
+
+### Operating rule
+- Stop expanding the disposable PostgreSQL test harness as the primary workstream. Keep only focused tests that catch critical transaction, identity, authorization and tenant-boundary regressions.
+- Prioritize, in order: (1) finish the B1 database change-set against the exact read-only inspected schema; (2) implement the dedicated server-side writer and directory reader boundaries; (3) connect Mother Core organization and user-directory screens to the APIs; (4) run focused tests and fix issues; (5) close B1 only after database, API, authorization and UI are all operational.
+- Do not spend cycles refining test fixtures beyond what is needed to validate the delivered implementation.
+- Reuse the existing identity organization, membership, ownership, role, role-permission and assignment tables. Do not recreate them.
+- The latest verbose read-only schema inspection confirms membership terminal states are `LEFT` and `REVOKED` (not `ENDED`), and confirms `membership_role_assignments` has `assigned_at` and `revoked_at` but no `expires_at`. Use the actual live schema as source of truth.
+- The role matrix remains proposed least-privilege: owner/admin get four read/manage permissions; engineer gets artifacts.read only; publisher/auditor get artifacts.read + releases.read. No publish, execute, deploy, signing, or approval authority is implied.
+- Existing organization and identity tables remain empty for organizations; do not create synthetic real organizations or bootstrap another Platform Owner.
+- The remote Supabase project remains read-only until the user gives explicit approval for a specific database operation. Preparing a migration file in GitHub is not the same as applying it.
+- Current APIs intentionally return 503 after authorization and validation. Replace that placeholder only when the dedicated writer/reader and database prerequisites are ready; do not represent the preview form as a completed organization workflow.
+
+### Immediate implementation sequence
+1. Prepare a single reviewed B1 database migration set for the missing permission catalog entries, append-only audit events, idempotency receipts, deferred owner-graph invariant, and narrowly scoped writer/directory roles and grants. Reuse existing tables and constraints.
+2. Implement server-only transaction repository with verified Auth subject context, canonical active actor/owner lookup, idempotency serialization, collision-safe slug handling, role matrix seeding, owner graph, audit and receipt in one transaction.
+3. Implement directory reader returning only canonical user ID, status and display name, with both platform permissions enforced.
+4. Connect the Mother Core screen to user directory and create-organization APIs; show actionable validation and server errors; show success only after committed transaction.
+5. Run focused CI and perform read-only live verification. Remote apply remains a separate explicitly approved operation.
+
+No remote database changes were performed by this strategy update.
