@@ -21,6 +21,47 @@ insert into identity.platform_role_assignments(user_id,role_id,reason)
 select '00000000-0000-4000-8000-000000000001', id, 'Disposable PostgreSQL 17 migration test'
 from identity.platform_roles where role_key='PLATFORM_OWNER';
 
+insert into identity.user_profiles(user_id,display_name) values
+ ('00000000-0000-4000-8000-000000000001','Platform Owner'),
+ ('00000000-0000-4000-8000-000000000002','Organization Owner');
+
+-- The directory principal is a separate read-only capability with two-permission RLS.
+do $b1$
+begin
+ if not has_column_privilege('zoon_org_directory_reader','identity.users','id','SELECT')
+    or not has_column_privilege('zoon_org_directory_reader','identity.users','status','SELECT')
+    or not has_column_privilege('zoon_org_directory_reader','identity.user_profiles','display_name','SELECT')
+    or has_table_privilege('zoon_org_directory_reader','identity.users','INSERT')
+    or has_column_privilege('zoon_org_directory_reader','identity.auth_identities','provider_email','SELECT') then
+  raise exception 'DIRECTORY_READER_GRANTS_INVALID';
+ end if;
+end $b1$;
+
+begin;
+set local role zoon_org_directory_reader;
+select set_config('request.jwt.claim.sub','10000000-0000-4000-8000-000000000001',true);
+do $b1$
+begin
+ if (select count(*) from identity.users) <> 2 then
+  raise exception 'AUTHORIZED_DIRECTORY_DID_NOT_READ_ACTIVE_USERS';
+ end if;
+ if (select count(*) from identity.user_profiles) <> 2 then
+  raise exception 'AUTHORIZED_DIRECTORY_DID_NOT_READ_ACTIVE_PROFILES';
+ end if;
+end $b1$;
+select set_config('request.jwt.claim.sub','10000000-0000-4000-8000-000000000002',true);
+do $b1$
+begin
+ if (select count(*) from identity.users) <> 0 then
+  raise exception 'UNAUTHORIZED_DIRECTORY_READ_USERS';
+ end if;
+ if (select count(*) from identity.user_profiles) <> 0 then
+  raise exception 'UNAUTHORIZED_DIRECTORY_READ_PROFILES';
+ end if;
+end $b1$;
+rollback;
+
+
 -- The application writer role can execute only the narrow function, not write tables directly.
 do $b1$
 declare v_signature text := 'internal.create_developer_organization(text,text,uuid,text,text,text,text)';
