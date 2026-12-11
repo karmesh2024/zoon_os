@@ -98,3 +98,19 @@ Acceptance evidence:
 ## Explicit change boundary
 
 Remote migration application is a separate operation from source preparation and disposable testing. Before applying, state the exact project and exact pending migration names, then obtain explicit user approval. No remote schema, data, grants, roles, policies, or deployment changes are implied by this runbook.
+
+
+## Runtime principals provisioned (2026-12-11)
+
+The independent Zoon project now has two separate LOGIN principals, provisioned after explicit user approval:
+
+- zoon_org_writer_login — member only of zoon_org_writer.
+- zoon_org_directory_login — member only of zoon_org_directory_reader.
+
+Read-only verification confirmed both can log in, inherit only the intended capability role, and have no superuser, createdb, createrole, replication, or BYPASSRLS attributes.
+
+Passwords were deliberately not written to migrations, source control, or this runbook. They remain to be set by the project owner using a secure local password-entry workflow. Do not put plaintext passwords into GitHub, chat, shell command history, or migration files.
+
+After setting the passwords, configure the two server-only URLs in the local Next.js runtime. Prefer the Supabase Session Pooler connection details shown in the project's Connect panel (region eu-central-1), with the role-specific username and TLS enabled. Keep the two URLs separate and do not use NEXT_PUBLIC_ variables.
+
+The provisioning DDL was executed as the tracked database change provision_b1_runtime_login_principals; it contains no password material.
