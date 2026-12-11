@@ -9,6 +9,7 @@ on:
       - "src/app/api/platform/organizations/route.test.ts"
       - "src/app/api/platform/users/directory/route.ts"
       - "src/app/api/platform/users/directory/route.test.ts"
+      - "src/lib/platform/platform-user-directory-repository.ts"
       - "src/lib/platform/organization-creation-input.ts"
       - "src/lib/platform/organization-creation-input.test.ts"
       - "tests/database/b1-platform-user-directory-rls.postgres17.sql"
