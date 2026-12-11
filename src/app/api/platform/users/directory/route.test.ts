@@ -82,7 +82,8 @@ describe("GET /api/platform/users/directory", () => {
     const response = await GET(createRequest(`?cursor=${cursor}`));
 
     expect(response.status).toBe(200);
-    expect(await response.json()).toEqual({
+    const payload = await response.json();
+    expect(payload).toEqual({
       users: [{
         user_id: "7c47968d-8a55-4a75-81db-6e460da724d4",
         status: "ACTIVE",
@@ -94,10 +95,7 @@ describe("GET /api/platform/users/directory", () => {
       verifiedAuthUserId,
       cursor
     );
-    const body = JSON.stringify(await (async () => ({
-      verifiedAuthUserId,
-      response: await response.clone().json(),
-    }))());
+    const body = JSON.stringify({ verifiedAuthUserId, response: payload });
     expect(body).not.toContain("email");
     expect(body).not.toContain("auth_user_id");
   });
