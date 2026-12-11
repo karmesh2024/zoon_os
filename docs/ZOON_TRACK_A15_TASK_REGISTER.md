@@ -1139,3 +1139,12 @@ D76 is now the governing cross-front priority and dependency plan. It consolidat
 - Defines exact ORGANIZATION-scope grants for six roles using only the four B1 permission keys already named in the approved design: organization.manage, members.manage, artifacts.read, releases.read.
 - Owner/freelancer owner/admin receive those four; engineer receives artifacts.read only; publisher and auditor receive artifacts.read + releases.read. Publisher remains unable to publish; engineer remains unable to write/execute. No PLATFORM permission or wildcard is granted.
 - **Status:** design baseline committed, not yet user-approved and not seeded. The four developer.* catalog keys are absent from the live catalog query. Do not implement writer grants or modify remote DB until explicit approval and PostgreSQL 17 tests for the exact matrix.
+
+
+### B1 writer contract — live column shape reconciled (2026-12-11)
+
+- Added exact read-only column findings to `docs/ZOON_B1_ORGANIZATION_CREATION_CONTRACT_V1.md` (commit `b3ce3ce0b49123127648daede1fd57f5ceb7c565`).
+- Important correction: `identity.membership_role_assignments` has no `expires_at` column in the live inspected shape. Writer SQL must use only observed columns. The active assignment is represented by `revoked_at IS NULL` plus active membership status/date fields.
+- Canonical owner resolution must map verified Auth UUID through `identity.auth_identities.auth_user_id` to `identity.users.id`, requiring exactly one mapping and ACTIVE user. NULL or ambiguous mappings fail closed.
+- Existing organization tables/constraints are reused. This inspection is SELECT-only and does not authorize remote DDL/DML.
+- Next engineering gate: implement a disposable PostgreSQL 17 organization-creation transaction fixture using the exact live column and constraint shape; cover rollback at every insert stage, idempotency races, slug collisions, and deferred owner/member/role consistency before drafting remote SQL.
