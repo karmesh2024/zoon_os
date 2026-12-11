@@ -40,6 +40,13 @@ begin
  end if;
 end $;
 
+-- B1 must not block future CUSTOMER/PLATFORM organization lifecycles.
+do $
+begin
+ insert into identity.organizations(slug,name,organization_type,status)
+ values('future-customer-test','Future Customer Test','CUSTOMER','ACTIVE');
+end $;
+
 -- Real freelancer organization creation through the migration's SECURITY DEFINER function.
 do $$
 declare v_result jsonb;
