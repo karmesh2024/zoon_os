@@ -194,3 +194,31 @@ The next design artifact must enumerate, for each of FREELANCER_OWNER, DEVELOPER
 ## 13. B1 role permission matrix reference
 
 The six organization roles and their least-privilege ORGANIZATION-scoped grants are specified in [ZOON_B1_DEVELOPER_ROLE_PERMISSION_MATRIX_V1.md](./ZOON_B1_DEVELOPER_ROLE_PERMISSION_MATRIX_V1.md). The matrix is a proposed baseline, not an applied grant. It intentionally keeps publisher and engineer read-only because the current permission vocabulary does not contain approved publish, write or execute permissions. The writer remains blocked until the matrix is reviewed, the missing catalog keys are added through an approved/tested database change set, and the positive/negative authorization tests pass.
+
+
+## 14. Read-only live column-shape verification for the writer (2026-12-11)
+
+A SELECT-only information_schema.columns inspection was performed against the independent Zoon project. This section records observed column names/types and highlights implementation constraints; it is not a migration instruction.
+
+### Existing identity table columns relevant to B1
+
+- `identity.organizations`: `id uuid`, `slug text`, `name text`, `organization_type text`, `status text`, nullable `created_by uuid`, `created_at timestamptz`, `updated_at timestamptz`.
+- `identity.organization_roles`: `id uuid`, `organization_id uuid`, `role_key text`, `name text`, nullable `description text`, `is_system boolean`, `created_at timestamptz`.
+- `identity.organization_memberships`: `id uuid`, `organization_id uuid`, `user_id uuid`, `status text`, nullable `joined_at timestamptz`, nullable `ended_at timestamptz`, `created_at timestamptz`.
+- `identity.organization_ownerships`: `id uuid`, `organization_id uuid`, `user_id uuid`, `is_primary boolean`, `started_at timestamptz`, nullable `ended_at timestamptz`, `created_at timestamptz`.
+- `identity.membership_role_assignments`: `id uuid`, `membership_id uuid`, `organization_id uuid`, `role_id uuid`, nullable `assigned_by uuid`, `assigned_at timestamptz`, nullable `revoked_at timestamptz`. The table does **not** expose an `expires_at` column in this inspection; do not write one in the organization membership role assignment path.
+- `identity.role_permissions`: `organization_id uuid`, `role_id uuid`, `permission_id uuid`, `permission_scope text`, `created_at timestamptz`.
+- `identity.users`: `id uuid`, `status text`, `created_at timestamptz`, `updated_at timestamptz`.
+- `identity.auth_identities`: `user_id uuid`, nullable unique `auth_user_id uuid`, provider metadata and timestamps. The canonical owner lookup must require exactly one suitable mapping to the verified Zoon Auth user; NULL or ambiguous mappings must fail closed.
+- `identity.permission_catalog`: `id uuid`, `permission_key text`, `scope text`, nullable `description text`, `created_at timestamptz`.
+
+### Writer implementation consequences
+
+1. Resolve the initial owner only by joining `auth_identities.auth_user_id` to `users.id` and require `users.status = 'ACTIVE'`. Reject missing, NULL, suspended or ambiguous identity mapping. Never accept a canonical owner ID as proof of authentication by itself.
+2. Insert owner membership with `status='ACTIVE'`, set `joined_at`, and keep `ended_at` NULL. Insert the primary ownership with `is_primary=true`, `started_at=now()`, `ended_at=NULL`.
+3. Insert the owner role assignment using only the observed `membership_id`, `organization_id`, `role_id`, `assigned_by`, `assigned_at`, `revoked_at` columns. No invented expiry column.
+4. Seed `role_permissions` using all four observed columns plus timestamp, and only the exact matrix in the linked role-matrix document after approval.
+5. Continue to reuse existing partial unique indexes and composite same-organization foreign keys. Do not recreate them.
+6. This column inspection does not provide the complete check/FK/trigger definitions for every table. The writer SQL must still be tested against the exact disposable PostgreSQL schema before a remote change proposal is submitted.
+
+No database state was changed by this inspection.
