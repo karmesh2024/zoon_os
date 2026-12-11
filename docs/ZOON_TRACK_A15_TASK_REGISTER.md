@@ -1290,3 +1290,17 @@ No remote database changes were performed by this strategy update.
 
 - **CI #66 passed:** directory pagination/retry UI, the complete migration 001–008 disposable chain, directory RLS, transaction/concurrency, request contracts, lint and TypeScript all passed. Evidence: https://github.com/karmesh2024/zoon_os/actions/runs/48869947299.
 - **Latest role-key presentation commit:** the organization form now shows the canonical role keys alongside Arabic role labels. CI #69 is running against this final UI-only refinement.
+
+### B1 remote migrations applied — runtime principal provisioning remains (2026-12-11)
+
+- **Explicit requested rollout completed:** applied only the two pending B1 migrations to the independent Zoon Supabase project `jhnubdncxzvgiuoteawd`: `007_b1_atomic_organization_creation` and `008_b1_platform_user_directory_reader`. Existing 001–006 and the temporary-reader cleanup were not replayed.
+- Supabase migration history now records both 007 and 008 after the existing baseline.
+- Read-only post-apply verification confirms:
+  - `zoon_org_writer`, `zoon_org_directory_reader`, and `zoon_identity_reader` are NOLOGIN and do not bypass RLS.
+  - Writer can execute only the organization transaction function; it has no direct INSERT grants on organization/role/audit tables.
+  - Directory role can read only the approved user/status/display-name columns; it cannot read avatar paths or auth email; both directory RLS policies are enabled.
+  - Neither privileged function is executable by anon, authenticated, or service_role.
+  - No organization, audit event, or idempotency receipt was created during migration application (all three counts remain zero).
+- **Not yet live from the application:** the two dedicated LOGIN principals have not been created and the server-only `ZOON_ORG_WRITER_DATABASE_URL` / `ZOON_ORG_DIRECTORY_DATABASE_URL` variables have not been configured. Therefore the form and directory still fail closed until runtime provisioning is complete.
+- **CI #66 passed** for the complete migration chain and current UI; CI #69 is running the final role-key presentation refinement.
+- **Next:** provision two separate LOGIN principals out-of-band, configure only server-side connection URLs in the actual web runtime, deploy/preview this branch, then test the directory and create/read back one real organization from the UI. B1 remains OPEN until that end-to-end proof exists.
