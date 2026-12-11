@@ -17,6 +17,7 @@ export function PlatformUserDirectory() {
   const [users, setUsers] = useState<DirectoryUser[]>([]);
   const [nextCursor, setNextCursor] = useState<string | null>(null);
   const [cursor, setCursor] = useState<string | null>(null);
+  const [previousCursors, setPreviousCursors] = useState<Array<string | null>>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
@@ -117,8 +118,11 @@ export function PlatformUserDirectory() {
             </div>
           )}
           <footer className="flex items-center justify-between border-t border-slate-800 px-4 py-3">
-            <button type="button" onClick={() => void loadPage(null)} disabled={loading || cursor === null} className="rounded-md px-3 py-2 text-xs text-slate-300 hover:bg-slate-800 disabled:opacity-30">الصفحة الأولى</button>
-            <button type="button" onClick={() => nextCursor && void loadPage(nextCursor)} disabled={loading || !nextCursor} className="rounded-md bg-indigo-600 px-3 py-2 text-xs font-bold text-white hover:bg-indigo-500 disabled:opacity-30">المستخدمون التاليون</button>
+            <div className="flex gap-2">
+              <button type="button" onClick={() => { setPreviousCursors([]); void loadPage(null); }} disabled={loading || cursor === null} className="rounded-md px-3 py-2 text-xs text-slate-300 hover:bg-slate-800 disabled:opacity-30">الصفحة الأولى</button>
+              <button type="button" onClick={() => { const previous = previousCursors[previousCursors.length - 1]; if (previousCursors.length > 0) { setPreviousCursors((items) => items.slice(0, -1)); void loadPage(previous ?? null); } }} disabled={loading || previousCursors.length === 0} className="rounded-md px-3 py-2 text-xs text-slate-300 hover:bg-slate-800 disabled:opacity-30">السابق</button>
+            </div>
+            <button type="button" onClick={() => { if (nextCursor) { setPreviousCursors((items) => [...items, cursor]); void loadPage(nextCursor); } }} disabled={loading || !nextCursor} className="rounded-md bg-indigo-600 px-3 py-2 text-xs font-bold text-white hover:bg-indigo-500 disabled:opacity-30">التالي</button>
           </footer>
         </section>
       </div>
