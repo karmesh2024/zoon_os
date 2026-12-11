@@ -308,16 +308,16 @@ export function OrganizationCreationPreview() {
                     <p className="text-sm font-bold text-slate-200">الأدوار التي سيُنشئها النظام</p>
                     {organizationType === 'FREELANCER' ? (
                       <div className="mt-2">
-                        <p className="text-sm">مالك مستقل (FREELANCER_OWNER)</p>
+                        <p className="text-sm">مالك مستقل <code className="text-xs text-indigo-300">FREELANCER_OWNER</code></p>
                         <p className="mt-1 text-xs leading-6 text-slate-500">إدارة المؤسسة والعضويات وقراءة الأصول والإصدارات.</p>
                       </div>
                     ) : (
                       <ul className="mt-2 space-y-2 text-sm">
-                        <li><span className="font-semibold">مالك المطورين</span><p className="text-xs text-slate-500">إدارة المؤسسة والعضويات وقراءة الأصول والإصدارات.</p></li>
-                        <li><span className="font-semibold">مدير المطورين</span><p className="text-xs text-slate-500">إدارة المؤسسة والعضويات وقراءة الأصول والإصدارات، دون نقل الملكية.</p></li>
-                        <li><span className="font-semibold">مهندس</span><p className="text-xs text-slate-500">قراءة الأصول فقط.</p></li>
-                        <li><span className="font-semibold">ناشر</span><p className="text-xs text-slate-500">قراءة الأصول والإصدارات فقط.</p></li>
-                        <li><span className="font-semibold">مدقق</span><p className="text-xs text-slate-500">قراءة الأصول وأدلة الإصدارات فقط.</p></li>
+                        <li><span className="font-semibold">مالك المطورين <code className="text-xs text-indigo-300">DEVELOPER_OWNER</code></span><p className="text-xs text-slate-500">إدارة المؤسسة والعضويات وقراءة الأصول والإصدارات.</p></li>
+                        <li><span className="font-semibold">مدير المطورين <code className="text-xs text-indigo-300">DEVELOPER_ADMIN</code></span><p className="text-xs text-slate-500">إدارة المؤسسة والعضويات وقراءة الأصول والإصدارات، دون نقل الملكية.</p></li>
+                        <li><span className="font-semibold">مهندس <code className="text-xs text-indigo-300">DEVELOPER_ENGINEER</code></span><p className="text-xs text-slate-500">قراءة الأصول فقط.</p></li>
+                        <li><span className="font-semibold">ناشر <code className="text-xs text-indigo-300">DEVELOPER_PUBLISHER</code></span><p className="text-xs text-slate-500">قراءة الأصول والإصدارات فقط.</p></li>
+                        <li><span className="font-semibold">مدقق <code className="text-xs text-indigo-300">DEVELOPER_AUDITOR</code></span><p className="text-xs text-slate-500">قراءة الأصول وأدلة الإصدارات فقط.</p></li>
                       </ul>
                     )}
                     <p className="mt-3 border-t border-slate-800 pt-2 text-xs leading-6 text-slate-500">لا يمنح أي دور هنا صلاحية النشر أو التوقيع أو التنفيذ أو النشر التشغيلي (Deploy) أو الموافقة.</p>
