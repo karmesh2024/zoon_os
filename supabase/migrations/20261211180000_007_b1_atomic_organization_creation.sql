@@ -73,6 +73,7 @@ create index ix_governance_audit_events_actor_time
   on governance.audit_events(actor_user_id, occurred_at desc);
 
 alter table governance.audit_events enable row level security;
+revoke all on governance.audit_events from public, anon, authenticated, service_role;
 
 create table internal.idempotency_receipts (
   id uuid primary key default gen_random_uuid(),
@@ -88,6 +89,7 @@ create table internal.idempotency_receipts (
 );
 
 alter table internal.idempotency_receipts enable row level security;
+revoke all on internal.idempotency_receipts from public, anon, authenticated, service_role;
 
 create or replace function governance.reject_audit_event_mutation()
 returns trigger
@@ -143,7 +145,7 @@ begin
     return null;
   end if;
 
-  select count(*), min(ow.user_id)
+  select count(*), (array_agg(ow.user_id))[1]
     into v_owner_count, v_owner_id
   from identity.organization_ownerships ow
   where ow.organization_id = v_org_id
