@@ -17,7 +17,8 @@ on:
       - "tests/database/b1-platform-user-directory-rls.postgres17.sql"
       - "tests/database/b1-organization-creation-transaction.postgres17.sql"
       - "tests/database/b1-organization-idempotency-concurrency.postgres17.sh"
-      - "supabase/migrations/20261211180000_007_b1_atomic_organization_creation.sql"
+      - "tests/database/b1-organization-creation-migration.postgres17.sql"
+      - "tests/database/b1-organization-creation-migration.postgres17.sh"
       - "supabase/migrations/20261211180000_007_b1_atomic_organization_creation.sql"
       - "src/lib/auth/require-platform-permission.ts"
       - "src/lib/auth/require-platform-permission.test.ts"
@@ -46,6 +47,8 @@ on:
       - "tests/database/b1-platform-user-directory-rls.postgres17.sql"
       - "tests/database/b1-organization-creation-transaction.postgres17.sql"
       - "tests/database/b1-organization-idempotency-concurrency.postgres17.sh"
+      - "tests/database/b1-organization-creation-migration.postgres17.sql"
+      - "tests/database/b1-organization-creation-migration.postgres17.sh"
       - "supabase/migrations/20261211180000_007_b1_atomic_organization_creation.sql"
       - "src/lib/auth/require-platform-permission.ts"
       - "src/lib/auth/require-platform-permission.test.ts"
@@ -119,6 +122,11 @@ jobs:
         env:
           ZOON_TEST_DATABASE_URL: postgresql://postgres:postgres@localhost:5432/zoon_b1_test
         run: bash tests/database/b1-organization-idempotency-concurrency.postgres17.sh
+
+      - name: Test actual B1 migration chain on disposable PostgreSQL 17
+        env:
+          ZOON_TEST_DATABASE_URL: postgresql://postgres:postgres@localhost:5432/zoon_b1_test
+        run: bash tests/database/b1-organization-creation-migration.postgres17.sh
 
       - name: Test organization input contract and platform permission guard
         run: npx jest --runInBand src/lib/platform/organization-creation-input.test.ts src/lib/auth/require-platform-permission.test.ts src/app/api/platform/organizations/route.test.ts src/app/api/platform/users/directory/route.test.ts
