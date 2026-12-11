@@ -213,6 +213,8 @@ begin
    where ai.auth_user_id=p_owner_auth and u.status='ACTIVE';
   if v_owner is null then raise exception 'INITIAL_OWNER_NOT_ACTIVE'; end if;
   if p_type not in ('FREELANCER','DEVELOPER_COMPANY') then raise exception 'INVALID_ORGANIZATION_TYPE'; end if;
+  -- Serialize identical actor/operation/key requests before checking the receipt.
+  perform pg_advisory_xact_lock(hashtextextended(v_actor::text || ':platform.organizations.create:' || p_key, 0));
 
   select organization_id,request_hash into v_org,v_existing_hash
     from internal.idempotency_receipts
