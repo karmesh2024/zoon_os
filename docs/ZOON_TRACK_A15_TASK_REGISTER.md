@@ -1227,3 +1227,6 @@ No remote database changes were performed by this strategy update.
 - Commits: workflow \`4fc27c0623fc4578ed333df8f712f8f218945253\`; directory UI \`cd6ce09abe01b32af5f5283048dfdf26fcbac343\`.
 - Workflow run #39 for the workflow commit is pending and has not exposed a job yet. Do not claim CI success until the run completes.
 - These are source/UI/CI changes only. No remote Supabase database operation was performed.
+
+
+- **Fixture/schema alignment correction:** changed the disposable organization transaction harness membership terminal-state check from the obsolete ENDED value to the live-schema values LEFT and REVOKED. This keeps the synthetic test contract aligned with the read-only live-schema inspection; it does not change the live database. Commit: 2c55b003a3451462f88c81aecd0093b28e6ba6a8. A workflow run for this commit has not yet been confirmed.
