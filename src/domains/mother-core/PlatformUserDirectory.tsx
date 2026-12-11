@@ -21,9 +21,12 @@ export function PlatformUserDirectory() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
-  const loadPage = useCallback(async (pageCursor: string | null) => {
-    setLoading(true);
-    setError(null);
+  const loadPage = useCallback(async (pageCursor: string | null, initial = false) => {
+    // Initial loading is already true; avoid synchronous state updates from the mount effect.
+    if (!initial) {
+      setLoading(true);
+      setError(null);
+    }
     try {
       const query = pageCursor ? `?cursor=${encodeURIComponent(pageCursor)}` : '';
       const response = await fetch(`/api/platform/users/directory${query}`, {
@@ -61,7 +64,7 @@ export function PlatformUserDirectory() {
   }, []);
 
   useEffect(() => {
-    void loadPage(null);
+    void loadPage(null, true);
   }, [loadPage]);
 
   return (
