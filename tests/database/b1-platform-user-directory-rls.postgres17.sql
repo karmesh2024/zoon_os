@@ -170,7 +170,15 @@ using (
 create policy directory_authorized_profiles on identity.user_profiles
 for select to zoon_org_directory_reader
 using (
+  -- Profiles are visible only when their owning user is ACTIVE. This
+  -- references the users policy in one direction only; users never query profiles.
   exists (
+    select 1
+    from identity.users u
+    where u.id = user_profiles.user_id
+      and u.status = 'ACTIVE'
+  )
+  and exists (
     select 1
     from identity.auth_identities ai
     join identity.platform_role_assignments pra on pra.user_id = ai.user_id
@@ -214,8 +222,8 @@ begin
   if (select count(*) from identity.users where status='SUSPENDED') <> 0 then
     raise exception 'suspended users must not be visible';
   end if;
-  if (select display_name from identity.user_profiles where user_id='00000000-0000-4000-8000-000000000007') is not null then
-    raise exception 'unauthorized profile unexpectedly visible';
+  if (select count(*) from identity.user_profiles where user_id='00000000-0000-4000-8000-000000000007') <> 0 then
+    raise exception 'profile for suspended user unexpectedly visible';
   end if;
   if has_table_privilege(current_user,'identity.users','UPDATE')
      or has_table_privilege(current_user,'identity.users','DELETE')
