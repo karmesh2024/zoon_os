@@ -13,6 +13,12 @@ interface DirectoryResponse {
   next_cursor: string | null;
 }
 
+function getDirectoryError(status: number): string {
+  if (status === 401) return 'يلزم تسجيل الدخول بحساب Zoon مخوّل.';
+  if (status === 403) return 'لا تملك الصلاحيات اللازمة لعرض دليل المستخدمين.';
+  return 'دليل المستخدمين غير متاح حالياً. تحقق من إعداد قارئ قاعدة البيانات وصلاحياته.';
+}
+
 export function PlatformUserDirectory() {
   const [users, setUsers] = useState<DirectoryUser[]>([]);
   const [nextCursor, setNextCursor] = useState<string | null>(null);
@@ -21,12 +27,9 @@ export function PlatformUserDirectory() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
-  const loadPage = useCallback(async (pageCursor: string | null, initial = false) => {
-    // Initial loading is already true; avoid synchronous state updates from the mount effect.
-    if (!initial) {
-      setLoading(true);
-      setError(null);
-    }
+  const loadPage = useCallback(async (pageCursor: string | null) => {
+    setLoading(true);
+    setError(null);
     try {
       const query = pageCursor ? `?cursor=${encodeURIComponent(pageCursor)}` : '';
       const response = await fetch(`/api/platform/users/directory${query}`, {
@@ -34,15 +37,9 @@ export function PlatformUserDirectory() {
         cache: 'no-store',
         headers: { accept: 'application/json' },
       });
-      const payload = await response.json().catch(() => ({}));
+      const payload: unknown = await response.json().catch(() => ({}));
       if (!response.ok) {
-        if (response.status === 401) {
-          setError('يلزم تسجيل الدخول بحساب Zoon مخوّل.');
-        } else if (response.status === 403) {
-          setError('لا تملك الصلاحيات اللازمة لعرض دليل المستخدمين.');
-        } else {
-          setError('دليل المستخدمين غير متاح حالياً. تحقق من إعداد قارئ قاعدة البيانات وصلاحياته.');
-        }
+        setError(getDirectoryError(response.status));
         setUsers([]);
         setNextCursor(null);
         return;
@@ -64,8 +61,45 @@ export function PlatformUserDirectory() {
   }, []);
 
   useEffect(() => {
-    void loadPage(null, true);
-  }, [loadPage]);
+    let active = true;
+
+    const loadInitialPage = async () => {
+      try {
+        const response = await fetch('/api/platform/users/directory', {
+          method: 'GET',
+          cache: 'no-store',
+          headers: { accept: 'application/json' },
+        });
+        const payload: unknown = await response.json().catch(() => ({}));
+        if (!active) return;
+        if (!response.ok) {
+          setError(getDirectoryError(response.status));
+          setUsers([]);
+          setNextCursor(null);
+          return;
+        }
+        const data = payload as DirectoryResponse;
+        if (!Array.isArray(data.users)) {
+          throw new Error('INVALID_DIRECTORY_RESPONSE');
+        }
+        setUsers(data.users);
+        setNextCursor(typeof data.next_cursor === 'string' ? data.next_cursor : null);
+        setCursor(null);
+      } catch {
+        if (!active) return;
+        setUsers([]);
+        setNextCursor(null);
+        setError('تعذر الاتصال بدليل المستخدمين. حاول مرة أخرى.');
+      } finally {
+        if (active) setLoading(false);
+      }
+    };
+
+    void loadInitialPage();
+    return () => {
+      active = false;
+    };
+  }, []);
 
   return (
     <main dir="rtl" className="min-h-screen bg-slate-950 p-4 text-slate-100 md:p-8">
