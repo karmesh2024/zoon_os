@@ -1304,3 +1304,5 @@ No remote database changes were performed by this strategy update.
 - **Not yet live from the application:** the two dedicated LOGIN principals have not been created and the server-only `ZOON_ORG_WRITER_DATABASE_URL` / `ZOON_ORG_DIRECTORY_DATABASE_URL` variables have not been configured. Therefore the form and directory still fail closed until runtime provisioning is complete.
 - **CI #66 passed** for the complete migration chain and current UI; CI #69 is running the final role-key presentation refinement.
 - **Next:** provision two separate LOGIN principals out-of-band, configure only server-side connection URLs in the actual web runtime, deploy/preview this branch, then test the directory and create/read back one real organization from the UI. B1 remains OPEN until that end-to-end proof exists.
+
+- **CI #69 passed:** final form presentation including canonical role keys; every step succeeded, including full migration-chain PostgreSQL 17 tests, RLS, transaction, concurrency, contract tests, ESLint, TypeScript and cleanup. Evidence: https://github.com/karmesh2024/zoon_os/actions/runs/48870080893.
