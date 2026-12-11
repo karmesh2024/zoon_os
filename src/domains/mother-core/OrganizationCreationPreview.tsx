@@ -304,6 +304,24 @@ export function OrganizationCreationPreview() {
                     <div><dt className="text-xs text-slate-500">Slug المقترح</dt><dd dir="ltr" className="mt-1 text-left font-mono">{preview.slug}</dd></div>
                     <div><dt className="text-xs text-slate-500">مفتاح منع التكرار</dt><dd dir="ltr" className="mt-1 break-all text-left font-mono text-xs">{preview.idempotencyKey}</dd></div>
                   </dl>
+                  <section className="rounded-lg border border-slate-800 bg-slate-950/70 p-3">
+                    <p className="text-sm font-bold text-slate-200">الأدوار التي سيُنشئها النظام</p>
+                    {organizationType === 'FREELANCER' ? (
+                      <div className="mt-2">
+                        <p className="text-sm">مالك مستقل (FREELANCER_OWNER)</p>
+                        <p className="mt-1 text-xs leading-6 text-slate-500">إدارة المؤسسة والعضويات وقراءة الأصول والإصدارات.</p>
+                      </div>
+                    ) : (
+                      <ul className="mt-2 space-y-2 text-sm">
+                        <li><span className="font-semibold">مالك المطورين</span><p className="text-xs text-slate-500">إدارة المؤسسة والعضويات وقراءة الأصول والإصدارات.</p></li>
+                        <li><span className="font-semibold">مدير المطورين</span><p className="text-xs text-slate-500">إدارة المؤسسة والعضويات وقراءة الأصول والإصدارات، دون نقل الملكية.</p></li>
+                        <li><span className="font-semibold">مهندس</span><p className="text-xs text-slate-500">قراءة الأصول فقط.</p></li>
+                        <li><span className="font-semibold">ناشر</span><p className="text-xs text-slate-500">قراءة الأصول والإصدارات فقط.</p></li>
+                        <li><span className="font-semibold">مدقق</span><p className="text-xs text-slate-500">قراءة الأصول وأدلة الإصدارات فقط.</p></li>
+                      </ul>
+                    )}
+                    <p className="mt-3 border-t border-slate-800 pt-2 text-xs leading-6 text-slate-500">لا يمنح أي دور هنا صلاحية النشر أو التوقيع أو التنفيذ أو النشر التشغيلي (Deploy) أو الموافقة.</p>
+                  </section>
                   <p className="text-xs leading-6 text-slate-400">هذه معاينة للطلب فقط. الحفظ النهائي لا يحدث إلا بعد تحقق الخادم والصلاحيات وقبول معاملة PostgreSQL كاملة.</p>
                   <Button type="button" disabled={submitting} onClick={submitCreation} className="w-full bg-emerald-700 font-bold hover:bg-emerald-600 disabled:opacity-60">
                     {submitting ? 'جارٍ إنشاء المؤسسة…' : 'تأكيد وإنشاء المؤسسة'}
