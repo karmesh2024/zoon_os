@@ -1163,3 +1163,9 @@ D76 is now the governing cross-front priority and dependency plan. It consolidat
 
 - **First transaction-fixture CI feedback:** run #24 failed at the first post-commit assertion because several anonymous DO blocks in the SQL fixture had a malformed single-dollar delimiter. The preceding directory RLS fixture passed. This is a test-harness syntax defect, not a live database failure.
 - **Correction committed:** `c3d652769fe73124fb7f9d17199933f9665b208f` repairs the DO-block dollar quoting. The corrected fixture is queued in CI run #26: https://github.com/karmesh2024/zoon_os/actions/runs/48680226936. Do not call the organization transaction gate green until this run completes and its PostgreSQL step is inspected.
+
+
+- **Concurrency hardening added:** the CI model now serializes requests with the same actor + operation + idempotency key using a transaction-scoped PostgreSQL advisory lock before reading the receipt. This models the required "wait, then return the original committed result" behavior rather than allowing duplicate inserts.
+- Added `tests/database/b1-organization-idempotency-concurrency.postgres17.sh`, which launches two independent psql sessions concurrently and asserts both return the same organization ID and exactly one organization row exists.
+- Added the concurrency script to the workflow and its path filters. **Run #27** (transaction fixture after dollar-quote correction and advisory lock) is in progress: https://github.com/karmesh2024/zoon_os/actions/runs/48680349928. **Run #28** (includes the two-session concurrency test and workflow integration) is pending: https://github.com/karmesh2024/zoon_os/actions/runs/48680402931.
+- The concurrency proof remains pending until run #28's shell step passes. No production writer code has been enabled; this remains a disposable test model.
