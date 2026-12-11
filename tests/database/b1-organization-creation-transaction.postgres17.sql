@@ -48,7 +48,7 @@ create table identity.organization_memberships (
   id uuid primary key default gen_random_uuid(),
   organization_id uuid not null references identity.organizations(id) on delete cascade,
   user_id uuid not null references identity.users(id),
-  status text not null check (status in ('INVITED','ACTIVE','SUSPENDED','ENDED')),
+  status text not null check (status in ('INVITED','ACTIVE','SUSPENDED','LEFT','REVOKED')),
   joined_at timestamptz,
   ended_at timestamptz,
   created_at timestamptz not null default now(),
