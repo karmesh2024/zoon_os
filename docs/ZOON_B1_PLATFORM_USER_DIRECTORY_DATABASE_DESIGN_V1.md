@@ -195,3 +195,31 @@ The disposable PostgreSQL 17 fixture now applies two independent predicates to u
 GitHub Actions run #18 completed successfully for commit ce95e8c99917c2880c789491b9fd0963bdebf1fa. It passed the disposable PostgreSQL 17 RLS fixture, focused organization-input and permission tests, B1 UI lint, and identity-boundary TypeScript validation. This is the first complete CI proof for the active-profile-owner policy correction.
 
 A subsequent test-only commit 20075bf2aadedb685a2bd89bf64d6eec49386c87 adds explicit assertions that direct profile queries return zero rows when either actor permission is missing, permission scope is not PLATFORM, the assignment is revoked/expired, or the Auth subject is empty. Its own workflow run is queued and must pass before the latest fixture can be called green. Neither run modifies the live Supabase project; all PostgreSQL execution occurs in the ephemeral CI service.
+
+
+## 13. Read-only comparison against the live Zoon schema (2026-12-11)
+
+The independent Zoon Supabase project was inspected using metadata and SELECT-only catalog queries. No DDL, DML, grants, policies, migrations, or deployment were executed.
+
+### Confirmed target and support-table shape
+
+- identity.users exists with id UUID and status constrained to ACTIVE, SUSPENDED, DEACTIVATED, PENDING_DELETION; RLS is enabled.
+- identity.user_profiles exists with user_id, display_name, avatar_storage_path, locale, time_zone and timestamps; RLS is enabled; no SELECT policy was returned for this table.
+- identity.auth_identities exists with user_id UUID and nullable unique auth_user_id UUID; RLS is enabled.
+- identity.platform_role_assignments exists with user_id, role_id, assigned_by, assigned_at, expires_at, revoked_at, reason; RLS is enabled.
+- identity.platform_role_permissions exists with role_id, permission_id, permission_scope constrained to PLATFORM; RLS is enabled.
+- identity.permission_catalog exists with permission_key and scope; RLS is enabled.
+- Existing SELECT policies for the support graph target only zoon_identity_reader. No directory-specific capability/login roles exist. The current reader remains NOLOGIN and NOBYPASSRLS; service_role is BYPASSRLS and is not an acceptable directory principal.
+- Exact permission catalog query confirms platform.organizations.manage (PLATFORM) and platform.users.read (PLATFORM) exist. The proposed developer.* permissions and platform.organizations.members.manage were not returned and remain absent from this catalog query.
+- The organization foundation tables already exist and are empty: organizations, organization_roles, organization_memberships, organization_ownerships, role_permissions, membership_role_assignments. organizations currently permits FREELANCER, DEVELOPER_COMPANY, CUSTOMER, PLATFORM at the database CHECK level; the B1 API parser intentionally permits only FREELANCER and DEVELOPER_COMPANY for this workflow.
+- governance.audit_events and internal.idempotency_receipts were not present in the inspected table inventory. internal.platform_owner_bootstrap_events exists; do not repeat owner bootstrap.
+
+### Consequences for the implementation plan
+
+1. Do not broaden zoon_identity_reader. A separate directory role and LOGIN principal remain necessary.
+2. The fixture's support graph is directionally compatible with the observed live columns, but exact grants, role membership, and policy expressions must be implemented in a proposed change set and tested against a disposable clone/fixture before any remote approval request.
+3. user_profiles needs a dedicated RLS policy requiring both actor authorization and ACTIVE profile owner; the live table currently has no returned policy.
+4. Directory API remains fail-closed (503) until role provisioning, column grants, support policies, target policies, and a dedicated runtime connection are approved and deployed as a single reviewed operation set.
+5. Organization creation remains blocked separately by missing append-only audit and idempotency persistence. Do not substitute service_role or write around these prerequisites.
+
+This section records read-only schema evidence only. It is not authorization to change the remote database.
