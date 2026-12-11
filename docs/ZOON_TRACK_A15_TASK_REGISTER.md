@@ -1237,3 +1237,6 @@ No remote database changes were performed by this strategy update.
 
 
 - **CI run #42 finding:** the organization transaction fixture now passes after restoring transaction-local actor context in the rollback loop. The subsequent concurrent-idempotency script failed before exercising concurrency because shell variables were escaped as literal text (for example, `${owner_auth}` reached PostgreSQL unchanged). Removed the unintended escapes so Bash expands the fixture variables. Commit: 8a661485c8cfcf9b78037727f3dbb61a2cf2832c. Re-run required; no production database was involved.
+
+
+- **CI run #43:** all three disposable PostgreSQL 17 checks now passed: directory RLS, organization transaction/rollback, and concurrent idempotency. The Jest step then found one test-only defect: the directory route test parsed the response body and attempted to clone/read it a second time. The test now stores the parsed payload once and asserts the allowlist against that value. Commit: 5259ff639bf3e9d1ab0a423d59d2cfc942d37282. Awaiting a fresh CI run for Jest, ESLint, and TypeScript.
