@@ -21,6 +21,25 @@ insert into identity.platform_role_assignments(user_id,role_id,reason)
 select '00000000-0000-4000-8000-000000000001', id, 'Disposable PostgreSQL 17 migration test'
 from identity.platform_roles where role_key='PLATFORM_OWNER';
 
+-- The application writer role can execute only the narrow function, not write tables directly.
+do $
+declare v_signature text := 'internal.create_developer_organization(text,text,uuid,text,text,text,text)';
+begin
+ if not has_function_privilege('zoon_org_writer',v_signature,'EXECUTE') then
+  raise exception 'WRITER_FUNCTION_EXECUTE_MISSING';
+ end if;
+ if has_function_privilege('anon',v_signature,'EXECUTE')
+    or has_function_privilege('authenticated',v_signature,'EXECUTE')
+    or has_function_privilege('service_role',v_signature,'EXECUTE') then
+  raise exception 'UNEXPECTED_FUNCTION_EXECUTE_GRANT';
+ end if;
+ if has_table_privilege('zoon_org_writer','identity.organizations','INSERT')
+    or has_table_privilege('zoon_org_writer','identity.organization_roles','INSERT')
+    or has_table_privilege('zoon_org_writer','governance.audit_events','INSERT') then
+  raise exception 'WRITER_HAS_DIRECT_TABLE_INSERT';
+ end if;
+end $;
+
 -- Real freelancer organization creation through the migration's SECURITY DEFINER function.
 do $$
 declare v_result jsonb;
