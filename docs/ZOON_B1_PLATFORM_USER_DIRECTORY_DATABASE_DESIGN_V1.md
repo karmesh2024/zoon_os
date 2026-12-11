@@ -183,3 +183,8 @@ A source review found that the original platform-permission helper returned the 
 **Source correction committed:** `resolveCurrentPlatformPrincipal` now returns a server-only wrapper containing the canonical principal and the verified Auth subject. `requirePlatformPermissions` carries that subject only in its internal success result. The subject must be used solely to establish transaction-local RLS context and must never be serialized, logged, displayed, or accepted from request input.
 
 Focused tests were updated to assert that the subject originates from the Zoon Auth verifier and survives the permission boundary. This closes the context-propagation gap in source; it does not activate a directory DB query or prove live RLS behavior.
+
+
+## 11. Profile owner status enforcement in the RLS fixture
+
+The disposable PostgreSQL 17 fixture now applies two independent predicates to user_profiles: (1) the requesting actor must hold both exact PLATFORM permissions through a current, non-revoked, non-expired platform assignment; and (2) the profile owner must have an ACTIVE row visible through the users table policy. The dependency is intentionally one-way from user_profiles to users; the users policy does not query profiles, avoiding a policy cycle. A direct profile query for a SUSPENDED user must return zero rows, not merely a NULL display_name. This behavior was added after CI run #17 exposed that the original fixture only protected the actor and not the profile owner's status. The correction is committed as ce95e8c99917c2880c789491b9fd0963bdebf1fa; the follow-up CI run is pending verification.
