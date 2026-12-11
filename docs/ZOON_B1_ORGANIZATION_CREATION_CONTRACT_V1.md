@@ -189,3 +189,8 @@ The six organization role keys are approved as identity/role-template labels, bu
 Before the writer transaction is implemented, the permission matrix must be explicitly fixed and tested. In particular, DEVELOPER_PUBLISHER must not be represented as having publish authority when the catalog only contains developer.releases.read; read access is not publish permission. Likewise, DEVELOPER_ENGINEER must not receive write/execute authority merely from its title. Until the exact matrix and corresponding permission catalog keys are approved, create no implicit grants. The initial owner role may receive only the exact approved organization permissions; every other role must follow a documented least-privilege matrix.
 
 The next design artifact must enumerate, for each of FREELANCER_OWNER, DEVELOPER_OWNER, DEVELOPER_ADMIN, DEVELOPER_ENGINEER, DEVELOPER_PUBLISHER and DEVELOPER_AUDITOR: allowed actions, exact permission keys, scope, and denied actions. This matrix is a blocking prerequisite for the writer and cannot be inferred from role names.
+
+
+## 13. B1 role permission matrix reference
+
+The six organization roles and their least-privilege ORGANIZATION-scoped grants are specified in [ZOON_B1_DEVELOPER_ROLE_PERMISSION_MATRIX_V1.md](./ZOON_B1_DEVELOPER_ROLE_PERMISSION_MATRIX_V1.md). The matrix is a proposed baseline, not an applied grant. It intentionally keeps publisher and engineer read-only because the current permission vocabulary does not contain approved publish, write or execute permissions. The writer remains blocked until the matrix is reviewed, the missing catalog keys are added through an approved/tested database change set, and the positive/negative authorization tests pass.
