@@ -1203,3 +1203,16 @@ No remote database changes were performed by this strategy update.
 - **Current runtime status:** the API deliberately remains fail-closed and returns `ORGANIZATION_CREATION_UNAVAILABLE` after authentication, permission and input validation. Therefore this commit delivers the UI-to-API connection, not a working database write.
 - **Commit:** `c26ac39c57611a83b2a029088abe2c7809a1bffd`.
 - **Next implementation:** complete and review the exact B1 database change-set and server-only writer before changing the API's 503 behavior. The Supabase project remains read-only; this source commit performs no remote database operation.
+
+
+### B1 platform user directory — isolated read path and Mother Core UI (2026-12-11)
+
+- **IMPLEMENTED IN SOURCE:** Added `src/lib/platform/platform-user-directory-repository.ts` as a separate server-only repository using only `ZOON_ORG_DIRECTORY_DATABASE_URL`; it rejects missing/invalid/non-TLS configuration and never falls back to `service_role` or the canonical identity reader.
+- The query is read-only, transaction-scoped, uses the verified Zoon Auth subject as transaction-local RLS context, selects only active users, left-joins nullable display names, and returns only canonical user ID/status/display name.
+- Keyset pagination is bounded to 50 returned rows; the repository fetches at most 51 to determine whether another page exists.
+- **API IMPLEMENTED:** `GET /api/platform/users/directory` now calls the isolated repository only after both exact PLATFORM permissions pass. Invalid cursors return 400; database/configuration/RLS failures return a safe 503 without SQL details.
+- **UI IMPLEMENTED:** Added Mother Core page `/mother-core/users` with loading, empty, authorization, unavailable, retry and keyset-pagination states. It has no mock/localStorage fallback.
+- Added route tests for authorization short-circuit, invalid cursor, allowlisted response projection, and safe unavailable behavior. Added the repository and UI to identity-boundary typecheck and B1 CI lint paths.
+- **Commits:** `e6e6863f84d122f6a26c923c6ce3dff99b7ef22e`, `d44a98040842258f6b41b6270363c3f67fae7b37`, `094a46cb8db382e1c9e75b13086d458398172162`, `ef53039ac197dd8a3b902a8e70350be40ff96703`, `8c02f86a8711b3aa528a3d2bfb8fb5641174a62a`, `d98dd05ffbcb31199afdb3c9daac98c1deccf1f2`.
+- **Runtime gate remains:** The dedicated LOGIN principal, column grants and RLS policies are not provisioned. The API is expected to return 503 until those prerequisites are approved and provisioned. No remote Supabase changes were performed.
+- **Next:** Implement the production organization writer and exact database change-set against the reviewed schema, then add the organization directory listing and connect it to Mother Core. Do not mark B1 complete until persisted creation and read paths work against the independent Zoon database.
