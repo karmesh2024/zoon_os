@@ -1131,3 +1131,11 @@ D76 is now the governing cross-front priority and dependency plan. It consolidat
 - No non-internal triggers were returned on organizations, memberships, ownerships, roles, role_permissions or membership_role_assignments. The database therefore does not yet enforce the full owner + matching active membership + owner-role assignment invariant at COMMIT.
 - Reuse the existing tables and constraints. Remaining delta: missing developer/platform permission catalog entries where approved, role templates and grants, restricted writer principal/RLS, append-only audit, idempotency receipts, and deferred owner invariant.
 - No DDL/DML/role/policy/grant operation was executed. This is read-only evidence and does not authorize remote changes.
+
+
+### B1 developer organization role matrix — proposed baseline committed (2026-12-11)
+
+- Added `docs/ZOON_B1_DEVELOPER_ROLE_PERMISSION_MATRIX_V1.md` (commit `7e2cb728790b379b4ff8ede9d289998d9c2c6c65`) and linked it from the organization creation contract (commit `5623f1009ac2f23335d1fc4dcf51e9417453e0dd`).
+- Defines exact ORGANIZATION-scope grants for six roles using only the four B1 permission keys already named in the approved design: organization.manage, members.manage, artifacts.read, releases.read.
+- Owner/freelancer owner/admin receive those four; engineer receives artifacts.read only; publisher and auditor receive artifacts.read + releases.read. Publisher remains unable to publish; engineer remains unable to write/execute. No PLATFORM permission or wildcard is granted.
+- **Status:** design baseline committed, not yet user-approved and not seeded. The four developer.* catalog keys are absent from the live catalog query. Do not implement writer grants or modify remote DB until explicit approval and PostgreSQL 17 tests for the exact matrix.
