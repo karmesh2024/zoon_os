@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-: "\${ZOON_TEST_DATABASE_URL:?ZOON_TEST_DATABASE_URL is required}"
+: "${ZOON_TEST_DATABASE_URL:?ZOON_TEST_DATABASE_URL is required}"
 
 auth_subject="10000000-0000-4000-8000-000000000001"
 owner_auth="10000000-0000-4000-8000-000000000002"
@@ -12,10 +12,10 @@ run_create() {
   psql "$ZOON_TEST_DATABASE_URL" --no-psqlrc --quiet --tuples-only --no-align \
     --set ON_ERROR_STOP=1 \
     --command "begin;
-      select set_config('request.jwt.claim.sub','\${auth_subject}',true);
+      select set_config('request.jwt.claim.sub','${auth_subject}',true);
       select identity.test_create_organization(
-        '\${owner_auth}','FREELANCER','Concurrent Organization','concurrent',
-        '\${key}','\${hash}'
+        '${owner_auth}','FREELANCER','Concurrent Organization','concurrent',
+        '${key}','${hash}'
       );
       commit;"
 }
@@ -42,7 +42,7 @@ fi
 
 count="$(psql "$ZOON_TEST_DATABASE_URL" --no-psqlrc --quiet --tuples-only --no-align \
   --set ON_ERROR_STOP=1 \
-  --command "select count(*) from identity.organizations where slug='concurrent-'||left(md5('\${key}'),8);")"
+  --command "select count(*) from identity.organizations where slug='concurrent-'||left(md5('${key}'),8);")"
 if [[ "$count" != "1" ]]; then
   echo "Expected exactly one organization for the concurrent idempotency key; got $count."
   exit 1
