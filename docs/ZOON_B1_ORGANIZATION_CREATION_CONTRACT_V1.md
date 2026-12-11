@@ -180,3 +180,12 @@ SELECT-only inspection of the independent Zoon database confirmed the existing o
 - governance.audit_events and internal.idempotency_receipts remain absent from the inspected inventory.
 
 **Implementation consequence:** reuse these existing constraints and tables. Do not recreate or rename them. The remaining database delta is limited to missing permission catalog rows, role templates/permission assignments created transactionally per organization, narrowly scoped writer authority and RLS, append-only audit persistence, idempotency receipts, and a deferred owner-consistency invariant. Exact DDL and grants must first be tested in a disposable PostgreSQL 17 environment. No live database change has been performed or authorized by this inspection.
+
+
+## 12. Role-template permission boundary still requiring closure
+
+The six organization role keys are approved as identity/role-template labels, but the live permission catalog currently lacks the required developer.* permission rows. The B1 contract therefore does not yet authorize inserting role_permissions rows or treating the role labels as operational authority.
+
+Before the writer transaction is implemented, the permission matrix must be explicitly fixed and tested. In particular, DEVELOPER_PUBLISHER must not be represented as having publish authority when the catalog only contains developer.releases.read; read access is not publish permission. Likewise, DEVELOPER_ENGINEER must not receive write/execute authority merely from its title. Until the exact matrix and corresponding permission catalog keys are approved, create no implicit grants. The initial owner role may receive only the exact approved organization permissions; every other role must follow a documented least-privilege matrix.
+
+The next design artifact must enumerate, for each of FREELANCER_OWNER, DEVELOPER_OWNER, DEVELOPER_ADMIN, DEVELOPER_ENGINEER, DEVELOPER_PUBLISHER and DEVELOPER_AUDITOR: allowed actions, exact permission keys, scope, and denied actions. This matrix is a blocking prerequisite for the writer and cannot be inferred from role names.
