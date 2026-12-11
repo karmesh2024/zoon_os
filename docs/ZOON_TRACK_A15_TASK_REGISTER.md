@@ -1218,3 +1218,12 @@ No remote database changes were performed by this strategy update.
 - **Next:** Implement the production organization writer and exact database change-set against the reviewed schema, then add the organization directory listing and connect it to Mother Core. Do not mark B1 complete until persisted creation and read paths work against the independent Zoon database.
 
 - **Design status updated:** `docs/ZOON_B1_PLATFORM_USER_DIRECTORY_DATABASE_DESIGN_V1.md` now records that the isolated repository, API integration and Mother Core directory page are implemented in source, while the database principal/grants/RLS provisioning gate remains open. Commit: `90760b7bf0708a93f862fd97e294d9bfc595e397`.
+ 
+
+### B1 CI path normalization and directory navigation (2026-12-11)
+
+- Normalized the B1 workflow push and pull-request path filters so both trigger on the same complete set of organization, directory, authorization, UI, and disposable PostgreSQL test files. Removed duplicated path entries and ensured the organization transaction and idempotency concurrency fixtures are included in pull-request validation.
+- Added previous-page navigation to the Mother Core user directory. The UI now retains the keyset cursor history, supports returning one page at a time, and still supports resetting to the first page.
+- Commits: workflow \`4fc27c0623fc4578ed333df8f712f8f218945253\`; directory UI \`cd6ce09abe01b32af5f5283048dfdf26fcbac343\`.
+- Workflow run #39 for the workflow commit is pending and has not exposed a job yet. Do not claim CI success until the run completes.
+- These are source/UI/CI changes only. No remote Supabase database operation was performed.
