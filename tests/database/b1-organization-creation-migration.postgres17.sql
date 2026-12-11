@@ -3,11 +3,13 @@
 
 insert into auth.users(id, email, email_confirmed_at) values
  ('10000000-0000-4000-8000-000000000001','platform-owner@zoon.test',now()),
- ('10000000-0000-4000-8000-000000000002','organization-owner@zoon.test',now());
+ ('10000000-0000-4000-8000-000000000002','organization-owner@zoon.test',now()),
+ ('10000000-0000-4000-8000-000000000003','platform-auditor@zoon.test',now());
 
 insert into identity.users(id,status) values
  ('00000000-0000-4000-8000-000000000001','ACTIVE'),
- ('00000000-0000-4000-8000-000000000002','ACTIVE');
+ ('00000000-0000-4000-8000-000000000002','ACTIVE'),
+ ('00000000-0000-4000-8000-000000000003','ACTIVE');
 
 insert into identity.auth_identities(
  user_id,provider,issuer,provider_subject,auth_user_id,provider_email,email_verified
@@ -15,15 +17,22 @@ insert into identity.auth_identities(
  ('00000000-0000-4000-8000-000000000001','supabase','https://zoon.test/auth/v1',
   '10000000-0000-4000-8000-000000000001','10000000-0000-4000-8000-000000000001','platform-owner@zoon.test',true),
  ('00000000-0000-4000-8000-000000000002','supabase','https://zoon.test/auth/v1',
-  '10000000-0000-4000-8000-000000000002','10000000-0000-4000-8000-000000000002','organization-owner@zoon.test',true);
+  '10000000-0000-4000-8000-000000000002','10000000-0000-4000-8000-000000000002','organization-owner@zoon.test',true),
+ ('00000000-0000-4000-8000-000000000003','supabase','https://zoon.test/auth/v1',
+  '10000000-0000-4000-8000-000000000003','10000000-0000-4000-8000-000000000003','platform-auditor@zoon.test',true);
 
 insert into identity.platform_role_assignments(user_id,role_id,reason)
 select '00000000-0000-4000-8000-000000000001', id, 'Disposable PostgreSQL 17 migration test'
 from identity.platform_roles where role_key='PLATFORM_OWNER';
 
+insert into identity.platform_role_assignments(user_id,role_id,reason)
+select '00000000-0000-4000-8000-000000000003', id, 'Auditor must not read full user directory'
+from identity.platform_roles where role_key='PLATFORM_AUDITOR';
+
 insert into identity.user_profiles(user_id,display_name) values
  ('00000000-0000-4000-8000-000000000001','Platform Owner'),
- ('00000000-0000-4000-8000-000000000002','Organization Owner');
+ ('00000000-0000-4000-8000-000000000002','Organization Owner'),
+ ('00000000-0000-4000-8000-000000000003','Platform Auditor');
 
 -- The directory principal is a separate read-only capability with two-permission RLS.
 do $b1$
@@ -42,10 +51,10 @@ set local role zoon_org_directory_reader;
 select set_config('request.jwt.claim.sub','10000000-0000-4000-8000-000000000001',true);
 do $b1$
 begin
- if (select count(*) from identity.users) <> 2 then
+ if (select count(*) from identity.users) <> 3 then
   raise exception 'AUTHORIZED_DIRECTORY_DID_NOT_READ_ACTIVE_USERS';
  end if;
- if (select count(*) from identity.user_profiles) <> 2 then
+ if (select count(*) from identity.user_profiles) <> 3 then
   raise exception 'AUTHORIZED_DIRECTORY_DID_NOT_READ_ACTIVE_PROFILES';
  end if;
 end $b1$;
@@ -57,6 +66,13 @@ begin
  end if;
  if (select count(*) from identity.user_profiles) <> 0 then
   raise exception 'UNAUTHORIZED_DIRECTORY_READ_PROFILES';
+ end if;
+end $b1$;
+select set_config('request.jwt.claim.sub','10000000-0000-4000-8000-000000000003',true);
+do $b1$
+begin
+ if (select count(*) from identity.users) <> 0 then
+  raise exception 'AUDITOR_WITHOUT_ORGANIZATION_MANAGE_READ_DIRECTORY';
  end if;
 end $b1$;
 rollback;
