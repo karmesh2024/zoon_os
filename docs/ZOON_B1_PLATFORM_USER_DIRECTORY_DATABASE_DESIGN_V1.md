@@ -131,18 +131,17 @@ Run on PostgreSQL 17 in a disposable environment with roles, grants, RLS, and re
 
 No implementation is considered complete until tests run and the exact role/policy/grant inventory is captured as evidence.
 
-## 7. API and UI integration gate
+## 7. API and UI integration status
 
-Only after database design tests pass and each remote operation receives explicit user approval:
+**Source implementation completed (2026-12-11); database activation remains blocked.**
 
-- add a server-only directory repository using a dedicated `ZOON_DIRECTORY_DATABASE_URL` pool;
-- never reuse the identity reader pool or service-role client;
-- enforce transaction-local verified Auth subject and parameterized query;
-- implement bounded cursor pagination and response schema validation;
-- update the route to call the repository only after both platform permissions pass;
-- add integration tests for projection allowlist, 503, RLS denial, missing profile, pagination, and forged headers;
-- replace preview-only owner UUID entry with a searchable directory selector only when the endpoint is truly available;
-- render explicit loading, empty, error, and unavailable states; never fall back to demo/localStorage records.
+- Added a server-only directory repository using a dedicated `ZOON_ORG_DIRECTORY_DATABASE_URL` pool. It is separate from `ZOON_IDENTITY_DATABASE_URL` and never falls back to `service_role`.
+- The repository requires TLS, uses a distinct read-only transaction, propagates only the verified Auth subject into transaction-local RLS context, and performs the bounded parameterized keyset query.
+- The route calls the repository only after both exact PLATFORM permissions pass. It validates the cursor, allowlists the response projection, and returns a safe 503 for missing configuration or denied database access.
+- Added Mother Core UI at `/mother-core/users` with loading, empty, error, unavailable, retry and keyset-pagination states. There is no demo/localStorage fallback.
+- Route tests cover permission short-circuit, invalid cursor, response projection, and safe 503 behavior.
+- **Still required before runtime availability:** provision the dedicated LOGIN principal out-of-band, apply the exact reviewed column grants and RLS policies to a disposable PostgreSQL 17 clone, run the full policy/privilege test matrix, and obtain separate explicit approval for any remote Supabase operation.
+- The owner UUID entry in the organization form is not yet replaced by a directory-backed selector because the endpoint intentionally remains unavailable until the database gate is closed.
 
 ## 8. Explicit non-authorization
 
