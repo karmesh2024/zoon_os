@@ -1280,3 +1280,5 @@ No remote database changes were performed by this strategy update.
 - **Latest CI:** run #63 (`f6ed65752523ad097b23af61acc7468cfbcf98fe`) includes the complete form and migration 008. Its final result is pending verification; earlier run #59 remains green for the 007 baseline before 008 was added.
 - **Remote state unchanged:** no remote migrations, roles, grants, RLS policies, data, or deployments have been modified. Applying 007 and 008 remains a distinct, explicit approval gate.
 - **B1 remains OPEN:** close only after current CI is green, exact remote migrations are approved/applied, both dedicated LOGIN principals are provisioned, the preview web app is deployed, and a real organization is created and read back through the UI.
+
+- **Remote baseline advisory (non-blocking for B1):** Supabase project health/security checks returned one warning: Auth leaked-password protection is disabled. Record this for the platform security configuration track; it does not block the B1 migration or UI acceptance, and no Auth setting was changed.
