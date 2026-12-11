@@ -22,7 +22,7 @@ select '00000000-0000-4000-8000-000000000001', id, 'Disposable PostgreSQL 17 mig
 from identity.platform_roles where role_key='PLATFORM_OWNER';
 
 -- The application writer role can execute only the narrow function, not write tables directly.
-do $
+do $b1$
 declare v_signature text := 'internal.create_developer_organization(text,text,uuid,text,text,text,text)';
 begin
  if not has_function_privilege('zoon_org_writer',v_signature,'EXECUTE') then
@@ -38,14 +38,14 @@ begin
     or has_table_privilege('zoon_org_writer','governance.audit_events','INSERT') then
   raise exception 'WRITER_HAS_DIRECT_TABLE_INSERT';
  end if;
-end $;
+end $b1$;
 
 -- B1 must not block future CUSTOMER/PLATFORM organization lifecycles.
-do $
+do $b1$
 begin
  insert into identity.organizations(slug,name,organization_type,status)
  values('future-customer-test','Future Customer Test','CUSTOMER','ACTIVE');
-end $;
+end $b1$;
 
 -- Real freelancer organization creation through the migration's SECURITY DEFINER function.
 do $$
