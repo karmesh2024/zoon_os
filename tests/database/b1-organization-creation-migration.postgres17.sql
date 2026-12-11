@@ -68,6 +68,8 @@ begin
   raise exception 'UNAUTHORIZED_DIRECTORY_READ_PROFILES';
  end if;
 end $b1$;
+begin;
+set local role zoon_org_directory_reader;
 select set_config('request.jwt.claim.sub','10000000-0000-4000-8000-000000000003',true);
 do $b1$
 begin
