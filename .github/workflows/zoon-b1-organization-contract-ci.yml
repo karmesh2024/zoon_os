@@ -17,6 +17,7 @@ on:
       - "tests/database/b1-platform-user-directory-rls.postgres17.sql"
       - "tests/database/b1-organization-creation-transaction.postgres17.sql"
       - "tests/database/b1-organization-idempotency-concurrency.postgres17.sh"
+      - "supabase/migrations/20261211180000_007_b1_atomic_organization_creation.sql"
       - "src/lib/auth/require-platform-permission.ts"
       - "src/lib/auth/require-platform-permission.test.ts"
       - "src/lib/auth/resolve-current-platform-principal.ts"
