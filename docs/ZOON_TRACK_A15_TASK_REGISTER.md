@@ -1230,3 +1230,7 @@ No remote database changes were performed by this strategy update.
 
 
 - **Fixture/schema alignment correction:** changed the disposable organization transaction harness membership terminal-state check from the obsolete ENDED value to the live-schema values LEFT and REVOKED. This keeps the synthetic test contract aligned with the read-only live-schema inspection; it does not change the live database. Commit: 2c55b003a3451462f88c81aecd0093b28e6ba6a8. A workflow run for this commit has not yet been confirmed.
+
+
+- **CI run #40 finding:** directory RLS PostgreSQL 17 fixture passed. The organization transaction fixture failed in its rollback-stage loop because the prior transaction-local Auth subject had correctly expired at COMMIT, but the test loop did not establish a fresh verified actor context. This was a test-harness setup defect; the production API/database were not involved.
+- **Correction committed:** the rollback-stage DO block now establishes the fixture Auth subject inside its own transaction before invoking the transaction model. Commit: 0e0f4eb22649a41d7c5621f1b70ca39464268c69. Re-run must pass before treating the transaction harness as green.
