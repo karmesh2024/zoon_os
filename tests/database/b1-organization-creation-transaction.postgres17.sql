@@ -380,6 +380,7 @@ do $$
 declare v_stage text;
   v_before integer;
 begin
+  perform set_config('request.jwt.claim.sub','10000000-0000-4000-8000-000000000001',true);
   foreach v_stage in array array['organization','roles','membership','ownership','assignment','audit','receipt'] loop
     select count(*) into v_before from identity.organizations;
     begin
