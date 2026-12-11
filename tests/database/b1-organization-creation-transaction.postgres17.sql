@@ -295,11 +295,11 @@ select identity.test_create_organization(
  'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa'
 ) as created_org \gset
 commit;
-do $ begin
+do $$ begin
   if (select count(*) from identity.organizations where slug like 'freelancer-%') <> 1 then
     raise exception 'successful organization missing';
   end if;
-end $;
+end $$;
 
 -- Developer company receives the five exact role templates and the proposed matrix.
 begin;
@@ -309,7 +309,7 @@ select identity.test_create_organization(
  'key-company-success-0001',repeat('f',64)
 );
 commit;
-do $ declare v_org uuid;
+do $$ declare v_org uuid;
 begin
   select id into v_org from identity.organizations
    where slug='developer-co-'||left(md5('key-company-success-0001'),8);
@@ -329,7 +329,7 @@ begin
       where r.organization_id=v_org and r.role_key in ('DEVELOPER_OWNER','DEVELOPER_ADMIN')) <> 8 then
     raise exception 'owner/admin permission matrix mismatch';
   end if;
-end $;
+end $$;
 
 -- Same idempotency key and same semantic hash returns the original result.
 begin;
@@ -353,11 +353,11 @@ select identity.test_create_organization(
  repeat('e',64)
 );
 commit;
-do $ begin
+do $$ begin
   if (select count(distinct slug) from identity.organizations where slug like 'freelancer-%') <> 2 then
     raise exception 'slug base collision did not produce distinct slugs';
   end if;
-end $;
+end $$;
 
 -- Same key with a different semantic hash is rejected.
 do $$ begin
