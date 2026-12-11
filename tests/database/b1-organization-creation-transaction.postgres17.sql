@@ -318,7 +318,7 @@ end $$;
 -- Distinct requests with the same slug base receive distinct collision-resistant suffixes.
 begin;
 select set_config('request.jwt.claim.sub','10000000-0000-4000-8000-000000000001',true);
-perform identity.test_create_organization(
+select identity.test_create_organization(
  '10000000-0000-4000-8000-000000000002','FREELANCER','Freelancer Two','freelancer','key-slug-collision-0000001',
  repeat('e',64)
 );
