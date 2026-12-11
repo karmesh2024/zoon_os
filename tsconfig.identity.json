@@ -17,6 +17,8 @@
     "src/lib/platform/platform-user-directory-repository.ts",
     "src/app/api/platform/users/directory/route.ts",
     "src/app/api/platform/users/directory/route.test.ts",
+    "src/domains/mother-core/PlatformUserDirectory.tsx",
+    "src/app/mother-core/users/page.tsx",
     "src/app/api/admin/mts-demo/route.ts",
     "src/app/api/admin/mts-demo/route.test.ts"
   ],
