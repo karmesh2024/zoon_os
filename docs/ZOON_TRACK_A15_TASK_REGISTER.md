@@ -1116,3 +1116,11 @@ D76 is now the governing cross-front priority and dependency plan. It consolidat
 - Confirmed successful steps: PostgreSQL 17 RLS fixture, organization input/permission Jest tests, B1 UI ESLint, and identity-boundary TypeScript check. The profile-owner ACTIVE isolation correction was included in this tested commit.
 - **Follow-up fixture hardening:** commit 20075bf2aadedb685a2bd89bf64d6eec49386c87 adds explicit direct-profile-table zero-row assertions for missing each permission, non-PLATFORM scope, revoked/expired assignment, and empty subject. Its independent workflow run #19 (https://github.com/karmesh2024/zoon_os/actions/runs/48678389242) is queued/pending at the time of this update.
 - Gate status: core fixture has a successful CI run; the latest added negative profile assertions still await CI. Live DDL/policy comparison and explicit approval for each remote operation remain outstanding. No Supabase remote writes were made.
+
+
+### B1 latest RLS fixture — all negative profile assertions green (2026-12-11)
+
+- **Successful workflow run #19:** https://github.com/karmesh2024/zoon_os/actions/runs/48678389242 — conclusion SUCCESS for commit 20075bf2aadedb685a2bd89bf64d6eec49386c87.
+- The complete job passed: PostgreSQL 17 RLS fixture; organization input and permission tests; B1 UI ESLint; identity-boundary TypeScript check.
+- This run includes direct user_profiles denial assertions for missing either permission, non-PLATFORM scope, revoked/expired assignment, empty Auth subject, and suspended profile owner. It is the latest complete CI proof for the fixture as of this update.
+- This is synthetic PostgreSQL CI evidence only. Exact live role provisioning/policies/grants, separate directory DB principal, and organization writer/audit/idempotency persistence remain unimplemented. No remote Supabase changes were made.
