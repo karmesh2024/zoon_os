@@ -315,6 +315,20 @@ do $$ begin
   end if;
 end $$;
 
+-- Distinct requests with the same slug base receive distinct collision-resistant suffixes.
+begin;
+select set_config('request.jwt.claim.sub','10000000-0000-4000-8000-000000000001',true);
+perform identity.test_create_organization(
+ '10000000-0000-4000-8000-000000000002','FREELANCER','Freelancer Two','freelancer','key-slug-collision-0000001',
+ repeat('e',64)
+);
+commit;
+do $ begin
+  if (select count(distinct slug) from identity.organizations where slug like 'freelancer-%') <> 2 then
+    raise exception 'slug base collision did not produce distinct slugs';
+  end if;
+end $;
+
 -- Same key with a different semantic hash is rejected.
 do $$ begin
   perform set_config('request.jwt.claim.sub','10000000-0000-4000-8000-000000000001',true);
