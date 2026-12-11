@@ -1124,3 +1124,10 @@ D76 is now the governing cross-front priority and dependency plan. It consolidat
 - The complete job passed: PostgreSQL 17 RLS fixture; organization input and permission tests; B1 UI ESLint; identity-boundary TypeScript check.
 - This run includes direct user_profiles denial assertions for missing either permission, non-PLATFORM scope, revoked/expired assignment, empty Auth subject, and suspended profile owner. It is the latest complete CI proof for the fixture as of this update.
 - This is synthetic PostgreSQL CI evidence only. Exact live role provisioning/policies/grants, separate directory DB principal, and organization writer/audit/idempotency persistence remain unimplemented. No remote Supabase changes were made.
+
+### B1 live organization invariant comparison — SELECT-only (2026-12-11)
+
+- Confirmed existing unique slug constraint; current-membership partial unique index; at-most-one active primary owner partial unique index; organization-scoped role keys; active membership-role assignment index; and composite same-organization foreign keys.
+- No non-internal triggers were returned on organizations, memberships, ownerships, roles, role_permissions or membership_role_assignments. The database therefore does not yet enforce the full owner + matching active membership + owner-role assignment invariant at COMMIT.
+- Reuse the existing tables and constraints. Remaining delta: missing developer/platform permission catalog entries where approved, role templates and grants, restricted writer principal/RLS, append-only audit, idempotency receipts, and deferred owner invariant.
+- No DDL/DML/role/policy/grant operation was executed. This is read-only evidence and does not authorize remote changes.
