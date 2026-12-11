@@ -1240,3 +1240,15 @@ No remote database changes were performed by this strategy update.
 
 
 - **CI run #43:** all three disposable PostgreSQL 17 checks now passed: directory RLS, organization transaction/rollback, and concurrent idempotency. The Jest step then found one test-only defect: the directory route test parsed the response body and attempted to clone/read it a second time. The test now stores the parsed payload once and asserts the allowlist against that value. Commit: 5259ff639bf3e9d1ab0a423d59d2cfc942d37282. Awaiting a fresh CI run for Jest, ESLint, and TypeScript.
+
+
+### B1 database change-set — first executable source migration drafted (2026-12-11)
+
+- Added `supabase/migrations/20261211180000_007_b1_atomic_organization_creation.sql`.
+- Reuses the existing identity organization, role, membership, ownership, assignment and permission tables. It adds only the missing B1 permission catalog entries, append-only `governance.audit_events`, `internal.idempotency_receipts`, the deferred owner/member/role graph invariant, and the `zoon_org_writer` NOLOGIN capability role.
+- Organization creation is exposed through one SECURITY DEFINER transaction function. The function derives the actor from transaction-local verified `auth.uid()`, resolves the canonical active Zoon user, checks active PLATFORM_OWNER/PLATFORM_ADMIN organization-management authority, verifies the target owner is ACTIVE, serializes idempotency keys, allocates a collision-safe slug, creates role templates/permissions and the owner graph, writes audit + idempotency receipt, then returns the committed result.
+- The writer capability receives function EXECUTE only; no direct table writes, no LOGIN principal, no credentials, and no service_role fallback. The LOGIN principal remains an out-of-band provisioning step. Audit/idempotency tables explicitly revoke default service_role grants.
+- **Source-only:** migration is committed to the feature branch and included in CI path filters. It has NOT been applied to Supabase. No remote schema, data, role, policy, grant or deployment operation was performed.
+- **Verification still OPEN:** the migration needs a disposable PostgreSQL 17 execution test against the actual base migrations, followed by focused tests for owner graph, idempotency replay/conflict/concurrency, audit immutability and least privilege. Review migration ownership/execution assumptions before any production apply.
+- **Commit:** migration `f65808644be7dd02024878dcb9470af6c8c043ae`; CI path updates `4c513f987f3a87b61bdc8e8b65f7962084de4704`.
+- **CI evidence:** workflow run #46 succeeded before this migration was added. It does not validate migration 007. Do not close B1 or enable the organization API yet.
