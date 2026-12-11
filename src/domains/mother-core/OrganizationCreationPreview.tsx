@@ -28,9 +28,40 @@ export function OrganizationCreationPreview() {
   const [idempotencyKey, setIdempotencyKey] = useState('');
   const [checked, setChecked] = useState(false);
   const [errors, setErrors] = useState<string[]>([]);
+  const [submitting, setSubmitting] = useState(false);
+  const [serverMessage, setServerMessage] = useState<string | null>(null);
+  const [createdOrganization, setCreatedOrganization] = useState<Record<string, unknown> | null>(null);
 
   const normalizedName = useMemo(() => name.normalize('NFKC').trim().replace(/\s+/g, ' '), [name]);
   const effectiveSlug = slug.trim() ? slug.trim().toLowerCase() : makeSlug(normalizedName);
+
+  async function submitCreation() {
+    if (!preview || submitting) return;
+    setSubmitting(true);
+    setServerMessage(null);
+    setCreatedOrganization(null);
+    try {
+      const response = await fetch('/api/platform/organizations', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify(preview),
+      });
+      const payload = await response.json().catch(() => ({}));
+      if (!response.ok) {
+        const code = typeof payload.code === 'string' ? payload.code : 'REQUEST_FAILED';
+        setServerMessage(response.status === 503
+          ? 'خدمة إنشاء المؤسسات غير مفعّلة بعد على الخادم. لم يتم حفظ أي بيانات. سيظل الطلب آمناً ولن نعرض نجاحاً وهمياً.'
+          : `تعذر إنشاء المؤسسة (${code}). لم يتم اعتماد الطلب.`);
+        return;
+      }
+      setCreatedOrganization(payload);
+      setServerMessage('أكد الخادم إنشاء المؤسسة.');
+    } catch {
+      setServerMessage('تعذر الاتصال بالخادم. لم يتم تأكيد إنشاء المؤسسة؛ أعد المحاولة لاحقاً باستخدام مفتاح منع التكرار نفسه.');
+    } finally {
+      setSubmitting(false);
+    }
+  }
 
   function validate(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -41,6 +72,8 @@ export function OrganizationCreationPreview() {
     if (effectiveSlug.length < 2 || effectiveSlug.length > 48 || !/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(effectiveSlug)) next.push('صيغة slug غير صحيحة.');
     setErrors(next);
     setChecked(next.length === 0);
+    setServerMessage(null);
+    setCreatedOrganization(null);
   }
 
   const preview = checked ? {
@@ -60,12 +93,12 @@ export function OrganizationCreationPreview() {
             <h1 className="mt-2 text-2xl md:text-3xl font-black">تأسيس مؤسسة مطورين</h1>
             <p className="mt-2 text-sm text-slate-400">واجهة تجهيز طلب إنشاء المؤسسة والمالك الأول.</p>
           </div>
-          <Badge className="border border-amber-500/40 bg-amber-500/10 text-amber-300">معاينة — لا يوجد حفظ</Badge>
+          <Badge className="border border-amber-500/40 bg-amber-500/10 text-amber-300">متصل بالـ API — الإنشاء مشروط بتفعيل الخدمة</Badge>
         </div>
 
         <Card className="border-amber-500/30 bg-amber-950/20 text-amber-100">
           <CardContent className="p-4 text-sm leading-7">
-            هذه واجهة فعلية للتحقق والمعاينة فقط. لم يتم توصيلها بعملية كتابة قاعدة البيانات؛ لذلك لن تنشئ مؤسسة أو عضوية أو ملكية. لن يظهر نجاح إنشاء قبل اكتمال الكاتب المستقل والتدقيق وIdempotency واختبارها.
+            تم ربط الواجهة بنقطة API الفعلية. الخادم ما زال في وضع الإيقاف الآمن (503) حتى اكتمال الكاتب والمعاملة والتدقيق ومنع التكرار؛ لذلك لن يتم حفظ بيانات حالياً، ولن يظهر نجاح إلا عند استلام تأكيد صريح من الخادم.
           </CardContent>
         </Card>
 
@@ -121,6 +154,17 @@ export function OrganizationCreationPreview() {
                 <div className="rounded-lg border border-dashed border-slate-700 p-8 text-center text-sm leading-7 text-slate-500">
                   أدخل البيانات ثم اضغط «التحقق ومعاينة الطلب». ستظهر هنا الصيغة التي ستُرسل لاحقاً إلى خدمة الإنشاء.
                 </div>
+              )}
+              {preview && (
+                <Button type="button" disabled={submitting} onClick={submitCreation} className="w-full bg-emerald-700 font-bold hover:bg-emerald-600 disabled:opacity-60">
+                  {submitting ? 'جارٍ إرسال الطلب...' : 'إرسال طلب الإنشاء إلى الخادم'}
+                </Button>
+              )}
+              {serverMessage && (
+                <div role="status" className="rounded-lg border border-amber-500/30 bg-amber-950/30 p-3 text-sm leading-6 text-amber-200">{serverMessage}</div>
+              )}
+              {createdOrganization && (
+                <pre dir="ltr" className="overflow-x-auto rounded-lg border border-emerald-500/30 bg-emerald-950/20 p-3 text-xs text-emerald-200">{JSON.stringify(createdOrganization, null, 2)}</pre>
               )}
               <div className="space-y-2 border-t border-slate-800 pt-4 text-xs text-slate-400">
                 <p className="font-bold text-slate-300">ما الذي سيُنشأ بعد تفعيل الخدمة؟</p>
