@@ -68,7 +68,7 @@ if [[ -z "$first_id" || "$first_id" != "$second_id" ]]; then
   exit 1
 fi
 count="$("${psql_cmd[@]}" --tuples-only --no-align --command \
-  "select count(*) from identity.organizations where id='\$first_id'::uuid;")"
+  "select count(*) from identity.organizations where id='$first_id'::uuid;")"
 if [[ "$count" != "1" ]]; then
   echo "Expected one organization from concurrent actual migration calls; got $count."
   exit 1
