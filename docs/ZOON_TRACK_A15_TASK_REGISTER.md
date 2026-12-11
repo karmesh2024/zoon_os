@@ -1099,3 +1099,12 @@ D76 is now the governing cross-front priority and dependency plan. It consolidat
 
 - **CI trigger correction:** push and pull-request path filters now include the PostgreSQL 17 SQL fixture plus both current-principal resolver source and tests, ensuring changes to the RLS subject propagation path trigger the validation workflow.
 - **Latest workflow commit:** `bd41f148173cb35a4d9444dcc8d57da4f79c2485`. The GitHub Actions run for this commit was not yet returned by the available run lookup; therefore no pass/fail claim is made.
+
+
+### B1 RLS fixture correction — active-user profile isolation (2026-12-11)
+
+- **CI evidence:** workflow run [#17](https://github.com/karmesh2024/zoon_os/actions/runs/48677939399) executed the PostgreSQL 17 fixture and failed at the suspended-user profile assertion. Earlier setup, schema creation, role creation, grants, and policy creation completed.
+- **Root cause:** the synthetic user_profiles policy enforced the actor's two PLATFORM permissions but did not additionally require the profile owner to be ACTIVE. The users policy already enforced ACTIVE status, but direct profile queries were not constrained by that owner status.
+- **SOURCE FIX COMMITTED:** directory_authorized_profiles now requires an ACTIVE owning row in identity.users as well as the two-permission actor check. The dependency is one-way (user_profiles policy -> users policy); the users policy does not query profiles, so this does not introduce a policy cycle. The suspended-user assertion now checks that zero profile rows are visible.
+- **Commit:** ce95e8c99917c2880c789491b9fd0963bdebf1fa.
+- **Verification:** the corrected commit's workflow run has not yet appeared in the run lookup. The PostgreSQL 17 gate remains OPEN until a new CI run completes successfully. No remote Supabase changes were made.
