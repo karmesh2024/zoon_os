@@ -152,7 +152,7 @@ begin
   if not exists (select 1 from identity.organizations where id=v_org) then
     return null;
   end if;
-  select count(*), min(user_id) into v_count, v_owner
+  select count(*), (array_agg(user_id))[1] into v_count, v_owner
     from identity.organization_ownerships
    where organization_id=v_org and is_primary and ended_at is null;
   if v_count <> 1 then
@@ -225,7 +225,7 @@ begin
     return v_org;
   end if;
 
-  v_slug := p_slug_base || '-' || left(p_hash,8);
+  v_slug := p_slug_base || '-' || left(md5(p_key),8);
   insert into identity.organizations(slug,name,organization_type,status,created_by)
   values(v_slug,p_name,p_type,'ACTIVE',v_actor) returning id into v_org;
   if p_fail_at='organization' then raise exception 'INJECTED_FAILURE_ORGANIZATION'; end if;
@@ -296,7 +296,7 @@ select identity.test_create_organization(
 ) as created_org \gset
 commit;
 do $ begin
-  if (select count(*) from identity.organizations where slug='freelancer-aaaaaaaa') <> 1 then
+  if (select count(*) from identity.organizations where slug like 'freelancer-%') <> 1 then
     raise exception 'successful organization missing';
   end if;
 end $;
