@@ -139,10 +139,10 @@ insert into identity.permission_catalog(permission_key,scope) values
 create function identity.assert_organization_owner_invariant() returns trigger
 language plpgsql as $$
 declare v_org uuid;
-declare v_owner uuid;
-declare v_membership uuid;
-declare v_owner_role uuid;
-declare v_count integer;
+  v_owner uuid;
+  v_membership uuid;
+  v_owner_role uuid;
+  v_count integer;
 begin
   if tg_table_name = 'organizations' then
     v_org := coalesce(new.id, old.id);
@@ -194,15 +194,15 @@ create function identity.test_create_organization(
   p_key text, p_hash text, p_fail_at text default null
 ) returns uuid language plpgsql as $$
 declare v_actor uuid;
-declare v_owner uuid;
-declare v_org uuid;
-declare v_membership uuid;
-declare v_role uuid;
-declare v_permission record;
-declare v_slug text;
-declare v_role_key text;
-declare v_roles text[];
-declare v_existing_hash text;
+  v_owner uuid;
+  v_org uuid;
+  v_membership uuid;
+  v_role uuid;
+  v_permission record;
+  v_slug text;
+  v_role_key text;
+  v_roles text[];
+  v_existing_hash text;
 begin
   select u.id into v_actor
     from identity.auth_identities ai join identity.users u on u.id=ai.user_id
@@ -346,7 +346,7 @@ end $$;
 -- Failure at each transactional stage leaves no partial organization/audit/receipt.
 do $$
 declare v_stage text;
-declare v_before integer;
+  v_before integer;
 begin
   foreach v_stage in array array['organization','roles','membership','ownership','assignment','audit','receipt'] loop
     select count(*) into v_before from identity.organizations;
