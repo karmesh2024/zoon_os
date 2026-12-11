@@ -1108,3 +1108,11 @@ D76 is now the governing cross-front priority and dependency plan. It consolidat
 - **SOURCE FIX COMMITTED:** directory_authorized_profiles now requires an ACTIVE owning row in identity.users as well as the two-permission actor check. The dependency is one-way (user_profiles policy -> users policy); the users policy does not query profiles, so this does not introduce a policy cycle. The suspended-user assertion now checks that zero profile rows are visible.
 - **Commit:** ce95e8c99917c2880c789491b9fd0963bdebf1fa.
 - **Verification:** the corrected commit's workflow run has not yet appeared in the run lookup. The PostgreSQL 17 gate remains OPEN until a new CI run completes successfully. No remote Supabase changes were made.
+
+
+### B1 CI evidence — first full PostgreSQL 17 gate passed (2026-12-11)
+
+- **Successful workflow run #18:** https://github.com/karmesh2024/zoon_os/actions/runs/48678211242 — conclusion SUCCESS for commit ce95e8c99917c2880c789491b9fd0963bdebf1fa.
+- Confirmed successful steps: PostgreSQL 17 RLS fixture, organization input/permission Jest tests, B1 UI ESLint, and identity-boundary TypeScript check. The profile-owner ACTIVE isolation correction was included in this tested commit.
+- **Follow-up fixture hardening:** commit 20075bf2aadedb685a2bd89bf64d6eec49386c87 adds explicit direct-profile-table zero-row assertions for missing each permission, non-PLATFORM scope, revoked/expired assignment, and empty subject. Its independent workflow run #19 (https://github.com/karmesh2024/zoon_os/actions/runs/48678389242) is queued/pending at the time of this update.
+- Gate status: core fixture has a successful CI run; the latest added negative profile assertions still await CI. Live DDL/policy comparison and explicit approval for each remote operation remain outstanding. No Supabase remote writes were made.
