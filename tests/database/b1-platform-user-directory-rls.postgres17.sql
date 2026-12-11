@@ -250,6 +250,9 @@ do $$ begin
   if (select count(*) from identity.users) <> 0 then
     raise exception 'actor missing organizations.manage was authorized';
   end if;
+  if (select count(*) from identity.user_profiles) <> 0 then
+    raise exception 'profile rows leaked without organizations.manage';
+  end if;
 end $$;
 rollback;
 
@@ -260,6 +263,9 @@ select set_config('request.jwt.claim.sub','10000000-0000-4000-8000-000000000003'
 do $$ begin
   if (select count(*) from identity.users) <> 0 then
     raise exception 'actor missing users.read was authorized';
+  end if;
+  if (select count(*) from identity.user_profiles) <> 0 then
+    raise exception 'profile rows leaked without users.read';
   end if;
 end $$;
 rollback;
@@ -272,6 +278,9 @@ do $$ begin
   if (select count(*) from identity.users) <> 0 then
     raise exception 'non-PLATFORM permissions authorized directory access';
   end if;
+  if (select count(*) from identity.user_profiles) <> 0 then
+    raise exception 'profile rows leaked for non-PLATFORM permissions';
+  end if;
 end $$;
 rollback;
 
@@ -283,6 +292,9 @@ do $$ begin
   if (select count(*) from identity.users) <> 0 then
     raise exception 'revoked assignment authorized directory access';
   end if;
+  if (select count(*) from identity.user_profiles) <> 0 then
+    raise exception 'profile rows leaked for revoked assignment';
+  end if;
 end $$;
 rollback;
 
@@ -292,6 +304,9 @@ select set_config('request.jwt.claim.sub','10000000-0000-4000-8000-000000000006'
 do $$ begin
   if (select count(*) from identity.users) <> 0 then
     raise exception 'expired assignment authorized directory access';
+  end if;
+  if (select count(*) from identity.user_profiles) <> 0 then
+    raise exception 'profile rows leaked for expired assignment';
   end if;
 end $$;
 rollback;
@@ -303,6 +318,9 @@ select set_config('request.jwt.claim.sub','',true);
 do $$ begin
   if (select count(*) from identity.users) <> 0 then
     raise exception 'empty subject authorized directory access';
+  end if;
+  if (select count(*) from identity.user_profiles) <> 0 then
+    raise exception 'profile rows leaked with empty subject';
   end if;
 end $$;
 rollback;
