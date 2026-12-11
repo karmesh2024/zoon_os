@@ -1306,3 +1306,13 @@ No remote database changes were performed by this strategy update.
 - **Next:** provision two separate LOGIN principals out-of-band, configure only server-side connection URLs in the actual web runtime, deploy/preview this branch, then test the directory and create/read back one real organization from the UI. B1 remains OPEN until that end-to-end proof exists.
 
 - **CI #69 passed:** final form presentation including canonical role keys; every step succeeded, including full migration-chain PostgreSQL 17 tests, RLS, transaction, concurrency, contract tests, ESLint, TypeScript and cleanup. Evidence: https://github.com/karmesh2024/zoon_os/actions/runs/48870080893.
+
+
+### B1 — dedicated runtime LOGIN principals provisioned (2026-12-11)
+
+- After explicit user approval, created zoon_org_writer_login and zoon_org_directory_login in the independent Zoon project jhnubdncxzvgiuoteawd.
+- Membership verification: writer LOGIN is a member only of zoon_org_writer; directory LOGIN is a member only of zoon_org_directory_reader.
+- Both principals have LOGIN + INHERIT and are explicitly NOT SUPERUSER, NOT CREATEDB, NOT CREATEROLE, NOT REPLICATION, and NOT BYPASSRLS.
+- The provisioning change is recorded as provision_b1_runtime_login_principals; no passwords or connection strings were included in that database change or committed to GitHub.
+- Remaining runtime gate: set distinct strong passwords through a secure local password-entry workflow, configure ZOON_ORG_WRITER_DATABASE_URL and ZOON_ORG_DIRECTORY_DATABASE_URL in local .env.local only, then start Next.js and verify /mother-core/users and /mother-core/organizations. Never paste secrets into chat or commit them.
+- B1 remains OPEN until authenticated directory loading and an actual UI-driven organization creation/read-back have been verified.
