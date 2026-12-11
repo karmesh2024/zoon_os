@@ -223,3 +223,10 @@ The independent Zoon Supabase project was inspected using metadata and SELECT-on
 5. Organization creation remains blocked separately by missing append-only audit and idempotency persistence. Do not substitute service_role or write around these prerequisites.
 
 This section records read-only schema evidence only. It is not authorization to change the remote database.
+
+
+## 14. Latest CI result for profile isolation negative cases
+
+GitHub Actions run #19 completed successfully for commit 20075bf2aadedb685a2bd89bf64d6eec49386c87: https://github.com/karmesh2024/zoon_os/actions/runs/48678389242. The complete job passed the disposable PostgreSQL 17 RLS fixture, focused organization-input/permission tests, B1 UI lint, and identity-boundary TypeScript check. The fixture now confirms direct profile-table access is denied when either required permission is missing, when permission scope is not PLATFORM, when the platform assignment is revoked or expired, when the Auth subject is empty, and when the profile owner is suspended.
+
+This closes the synthetic RLS fixture CI gate only. It does not provision live database roles or policies, implement the runtime directory repository, or activate the 503 route. Live Supabase remains unchanged.
