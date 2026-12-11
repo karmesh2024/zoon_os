@@ -145,6 +145,12 @@ begin
     return null;
   end if;
 
+  -- B1 owns the invariant for developer organizations only. CUSTOMER and
+  -- PLATFORM organization lifecycles will define their own owner model later.
+  if v_org_type not in ('FREELANCER', 'DEVELOPER_COMPANY') then
+    return null;
+  end if;
+
   select count(*), (array_agg(ow.user_id))[1]
     into v_owner_count, v_owner_id
   from identity.organization_ownerships ow
