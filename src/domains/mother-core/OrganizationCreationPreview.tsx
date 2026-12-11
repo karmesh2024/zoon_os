@@ -52,6 +52,7 @@ export function OrganizationCreationPreview() {
   const [directoryLoading, setDirectoryLoading] = useState(true);
   const [directoryLoadingMore, setDirectoryLoadingMore] = useState(false);
   const [directoryError, setDirectoryError] = useState<string | null>(null);
+  const [directoryReloadToken, setDirectoryReloadToken] = useState(0);
   const [slug, setSlug] = useState('');
   const [idempotencyKey, setIdempotencyKey] = useState('');
   const [checked, setChecked] = useState(false);
@@ -100,7 +101,7 @@ export function OrganizationCreationPreview() {
     return () => {
       active = false;
     };
-  }, []);
+  }, [directoryReloadToken]);
 
   async function loadMoreUsers() {
     if (!directoryCursor || directoryLoadingMore) return;
@@ -249,7 +250,14 @@ export function OrganizationCreationPreview() {
                       </option>
                     ))}
                   </select>
-                  {directoryError && <p role="alert" className="text-xs leading-6 text-amber-300">{directoryError}</p>}
+                  {directoryError && (
+                    <div role="alert" className="space-y-2 text-xs leading-6 text-amber-300">
+                      <p>{directoryError}</p>
+                      <Button type="button" size="sm" variant="outline" disabled={directoryLoading} onClick={() => { setDirectoryError(null); setDirectoryLoading(true); setDirectoryReloadToken((value) => value + 1); }} className="border-slate-700">
+                        إعادة تحميل دليل المستخدمين
+                      </Button>
+                    </div>
+                  )}
                   {directoryCursor && (
                     <Button type="button" variant="outline" size="sm" disabled={directoryLoadingMore} onClick={loadMoreUsers} className="border-slate-700">
                       {directoryLoadingMore ? 'جارٍ تحميل المزيد…' : 'تحميل المزيد من المستخدمين'}
