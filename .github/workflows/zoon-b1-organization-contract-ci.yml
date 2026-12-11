@@ -21,6 +21,7 @@ on:
       - "tests/database/b1-organization-creation-migration.postgres17.sql"
       - "tests/database/b1-organization-creation-migration.postgres17.sh"
       - "supabase/migrations/20261211180000_007_b1_atomic_organization_creation.sql"
+      - "supabase/migrations/20261211210000_008_b1_platform_user_directory_reader.sql"
       - "src/lib/auth/require-platform-permission.ts"
       - "src/lib/auth/require-platform-permission.test.ts"
       - "src/lib/auth/resolve-current-platform-principal.ts"
