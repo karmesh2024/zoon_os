@@ -1194,3 +1194,12 @@ User direction: prioritize fast delivery of the phase's database tables and usab
 5. Run focused CI and perform read-only live verification. Remote apply remains a separate explicitly approved operation.
 
 No remote database changes were performed by this strategy update.
+
+
+### B1 UI/API connection — organization creation request (2026-12-11)
+
+- **IMPLEMENTED IN SOURCE:** Mother Core organization form now sends the validated payload to `POST /api/platform/organizations` instead of stopping at a local preview.
+- The UI distinguishes a confirmed server response from an unavailable service, displays actionable failure feedback, disables duplicate clicks while a request is in flight, and never displays success on HTTP 503 or network failure.
+- **Current runtime status:** the API deliberately remains fail-closed and returns `ORGANIZATION_CREATION_UNAVAILABLE` after authentication, permission and input validation. Therefore this commit delivers the UI-to-API connection, not a working database write.
+- **Commit:** `c26ac39c57611a83b2a029088abe2c7809a1bffd`.
+- **Next implementation:** complete and review the exact B1 database change-set and server-only writer before changing the API's 503 behavior. The Supabase project remains read-only; this source commit performs no remote database operation.
