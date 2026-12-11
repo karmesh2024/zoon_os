@@ -1282,3 +1282,8 @@ No remote database changes were performed by this strategy update.
 - **B1 remains OPEN:** close only after current CI is green, exact remote migrations are approved/applied, both dedicated LOGIN principals are provisioned, the preview web app is deployed, and a real organization is created and read back through the UI.
 
 - **Remote baseline advisory (non-blocking for B1):** Supabase project health/security checks returned one warning: Auth leaked-password protection is disabled. Record this for the platform security configuration track; it does not block the B1 migration or UI acceptance, and no Auth setting was changed.
+
+- **CI #60 passed after the complete 001–008 migration-chain test was added:** directory RLS, organization transaction, concurrent idempotency, actual migration chain, request/authorization tests, ESLint and TypeScript all succeeded. Evidence: https://github.com/karmesh2024/zoon_os/actions/runs/48869362669.
+- **CI #63 passed for the complete owner-picker form and migration 008 path filter:** https://github.com/karmesh2024/zoon_os/actions/runs/48869533721.
+- **Latest refinements:** form now has directory retry and displays the precise role model before submission. The latest test adds an auditor-without-organization-manage case to prove the directory's two-permission all-of boundary. CI #67 is the validation run for these last refinements.
+- **Remote role inspection (read-only):** only `zoon_identity_reader` currently exists among the three capability roles; `zoon_org_writer` and `zoon_org_directory_reader` will be created by 007/008. No LOGIN principals or credentials have been created.
