@@ -76,6 +76,9 @@ begin
  if (select count(*) from identity.users) <> 0 then
   raise exception 'AUDITOR_WITHOUT_ORGANIZATION_MANAGE_READ_DIRECTORY';
  end if;
+ if (select count(*) from identity.user_profiles) <> 0 then
+  raise exception 'AUDITOR_WITHOUT_ORGANIZATION_MANAGE_READ_PROFILES';
+ end if;
 end $b1$;
 rollback;
 
