@@ -165,3 +165,18 @@ Therefore no organization-creation route may write to the database until these p
 ## 10. Explicit non-goals
 
 This contract does not authorize applying migrations, grants, RLS policies, triggers, schema changes, data writes, deployment, creating credentials, using the legacy Remony project, or opening customer/Business Domain workflows.
+
+
+## 11. Read-only live organization invariant inspection (2026-12-11)
+
+SELECT-only inspection of the independent Zoon database confirmed the existing organization foundation tables and their current constraints/indexes:
+
+- organizations has a globally unique slug and checks for FREELANCER, DEVELOPER_COMPANY, CUSTOMER, PLATFORM plus ACTIVE/SUSPENDED/CLOSED statuses.
+- organization_memberships has a partial unique index uq_current_org_membership for current INVITED/ACTIVE/SUSPENDED memberships where ended_at is NULL, plus status/date checks and composite unique key (id, organization_id).
+- organization_ownerships has uq_active_primary_owner on organization_id where is_primary=true and ended_at IS NULL. This guarantees at most one active primary owner, not that one exists.
+- organization_roles has organization-scoped unique role keys and composite unique key (id, organization_id).
+- membership_role_assignments has uq_active_membership_role for unrevoked (membership_id, role_id) pairs and same-organization composite foreign keys.
+- No non-internal triggers were returned for organizations, memberships, ownerships, roles, role_permissions or membership_role_assignments. Therefore the full owner/membership/role consistency invariant is not currently enforced at transaction end.
+- governance.audit_events and internal.idempotency_receipts remain absent from the inspected inventory.
+
+**Implementation consequence:** reuse these existing constraints and tables. Do not recreate or rename them. The remaining database delta is limited to missing permission catalog rows, role templates/permission assignments created transactionally per organization, narrowly scoped writer authority and RLS, append-only audit persistence, idempotency receipts, and a deferred owner-consistency invariant. Exact DDL and grants must first be tested in a disposable PostgreSQL 17 environment. No live database change has been performed or authorized by this inspection.
