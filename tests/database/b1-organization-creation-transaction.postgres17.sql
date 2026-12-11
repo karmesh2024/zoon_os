@@ -144,7 +144,11 @@ declare v_membership uuid;
 declare v_owner_role uuid;
 declare v_count integer;
 begin
-  v_org := coalesce(new.id, new.organization_id, old.id, old.organization_id);
+  if tg_table_name = 'organizations' then
+    v_org := coalesce(new.id, old.id);
+  else
+    v_org := coalesce(new.organization_id, old.organization_id);
+  end if;
   if not exists (select 1 from identity.organizations where id=v_org) then
     return null;
   end if;
@@ -198,6 +202,7 @@ declare v_permission record;
 declare v_slug text;
 declare v_role_key text;
 declare v_roles text[];
+declare v_existing_hash text;
 begin
   select u.id into v_actor
     from identity.auth_identities ai join identity.users u on u.id=ai.user_id
@@ -209,12 +214,12 @@ begin
   if v_owner is null then raise exception 'INITIAL_OWNER_NOT_ACTIVE'; end if;
   if p_type not in ('FREELANCER','DEVELOPER_COMPANY') then raise exception 'INVALID_ORGANIZATION_TYPE'; end if;
 
-  select organization_id,request_hash into v_org,p_hash
+  select organization_id,request_hash into v_org,v_existing_hash
     from internal.idempotency_receipts
    where actor_user_id=v_actor and operation_key='platform.organizations.create' and idempotency_key=p_key
    for update;
   if found then
-    if (select request_hash from internal.idempotency_receipts where actor_user_id=v_actor and operation_key='platform.organizations.create' and idempotency_key=p_key) <> p_hash then
+    if v_existing_hash <> p_hash then
       raise exception 'IDEMPOTENCY_KEY_REUSED';
     end if;
     return v_org;
@@ -290,11 +295,11 @@ select identity.test_create_organization(
  'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa'
 ) as created_org \gset
 commit;
-do $$ begin
-  if (select count(*) from identity.organizations where id=:'created_org'::uuid) <> 1 then
+do $ begin
+  if (select count(*) from identity.organizations where slug='freelancer-aaaaaaaa') <> 1 then
     raise exception 'successful organization missing';
   end if;
-end $$;
+end $;
 
 -- Same idempotency key and same semantic hash returns the original result.
 begin;
