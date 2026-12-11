@@ -1287,3 +1287,6 @@ No remote database changes were performed by this strategy update.
 - **CI #63 passed for the complete owner-picker form and migration 008 path filter:** https://github.com/karmesh2024/zoon_os/actions/runs/48869533721.
 - **Latest refinements:** form now has directory retry and displays the precise role model before submission. The latest test adds an auditor-without-organization-manage case to prove the directory's two-permission all-of boundary. CI #67 is the validation run for these last refinements.
 - **Remote role inspection (read-only):** only `zoon_identity_reader` currently exists among the three capability roles; `zoon_org_writer` and `zoon_org_directory_reader` will be created by 007/008. No LOGIN principals or credentials have been created.
+
+- **CI #66 passed:** directory pagination/retry UI, the complete migration 001–008 disposable chain, directory RLS, transaction/concurrency, request contracts, lint and TypeScript all passed. Evidence: https://github.com/karmesh2024/zoon_os/actions/runs/48869947299.
+- **Latest role-key presentation commit:** the organization form now shows the canonical role keys alongside Arabic role labels. CI #69 is running against this final UI-only refinement.
