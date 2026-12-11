@@ -188,3 +188,10 @@ Focused tests were updated to assert that the subject originates from the Zoon A
 ## 11. Profile owner status enforcement in the RLS fixture
 
 The disposable PostgreSQL 17 fixture now applies two independent predicates to user_profiles: (1) the requesting actor must hold both exact PLATFORM permissions through a current, non-revoked, non-expired platform assignment; and (2) the profile owner must have an ACTIVE row visible through the users table policy. The dependency is intentionally one-way from user_profiles to users; the users policy does not query profiles, avoiding a policy cycle. A direct profile query for a SUSPENDED user must return zero rows, not merely a NULL display_name. This behavior was added after CI run #17 exposed that the original fixture only protected the actor and not the profile owner's status. The correction is committed as ce95e8c99917c2880c789491b9fd0963bdebf1fa; the follow-up CI run is pending verification.
+
+
+## 12. CI evidence and follow-up hardening
+
+GitHub Actions run #18 completed successfully for commit ce95e8c99917c2880c789491b9fd0963bdebf1fa. It passed the disposable PostgreSQL 17 RLS fixture, focused organization-input and permission tests, B1 UI lint, and identity-boundary TypeScript validation. This is the first complete CI proof for the active-profile-owner policy correction.
+
+A subsequent test-only commit 20075bf2aadedb685a2bd89bf64d6eec49386c87 adds explicit assertions that direct profile queries return zero rows when either actor permission is missing, permission scope is not PLATFORM, the assignment is revoked/expired, or the Auth subject is empty. Its own workflow run is queued and must pass before the latest fixture can be called green. Neither run modifies the live Supabase project; all PostgreSQL execution occurs in the ephemeral CI service.
