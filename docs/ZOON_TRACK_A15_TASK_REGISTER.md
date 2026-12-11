@@ -1234,3 +1234,6 @@ No remote database changes were performed by this strategy update.
 
 - **CI run #40 finding:** directory RLS PostgreSQL 17 fixture passed. The organization transaction fixture failed in its rollback-stage loop because the prior transaction-local Auth subject had correctly expired at COMMIT, but the test loop did not establish a fresh verified actor context. This was a test-harness setup defect; the production API/database were not involved.
 - **Correction committed:** the rollback-stage DO block now establishes the fixture Auth subject inside its own transaction before invoking the transaction model. Commit: 0e0f4eb22649a41d7c5621f1b70ca39464268c69. Re-run must pass before treating the transaction harness as green.
+
+
+- **CI run #42 finding:** the organization transaction fixture now passes after restoring transaction-local actor context in the rollback loop. The subsequent concurrent-idempotency script failed before exercising concurrency because shell variables were escaped as literal text (for example, `${owner_auth}` reached PostgreSQL unchanged). Removed the unintended escapes so Bash expands the fixture variables. Commit: 8a661485c8cfcf9b78037727f3dbb61a2cf2832c. Re-run required; no production database was involved.
