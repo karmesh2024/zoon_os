@@ -301,6 +301,36 @@ do $ begin
   end if;
 end $;
 
+-- Developer company receives the five exact role templates and the proposed matrix.
+begin;
+select set_config('request.jwt.claim.sub','10000000-0000-4000-8000-000000000001',true);
+select identity.test_create_organization(
+ '10000000-0000-4000-8000-000000000002','DEVELOPER_COMPANY','Developer Co','developer-co',
+ 'key-company-success-0001',repeat('f',64)
+);
+commit;
+do $ declare v_org uuid;
+begin
+  select id into v_org from identity.organizations
+   where slug='developer-co-'||left(md5('key-company-success-0001'),8);
+  if v_org is null then raise exception 'developer company missing'; end if;
+  if (select count(*) from identity.organization_roles where organization_id=v_org) <> 5 then
+    raise exception 'developer company must have five role templates';
+  end if;
+  if (select count(*) from identity.role_permissions rp join identity.organization_roles r on r.id=rp.role_id
+      where r.organization_id=v_org and r.role_key='DEVELOPER_ENGINEER') <> 1 then
+    raise exception 'engineer permission matrix mismatch';
+  end if;
+  if (select count(*) from identity.role_permissions rp join identity.organization_roles r on r.id=rp.role_id
+      where r.organization_id=v_org and r.role_key in ('DEVELOPER_PUBLISHER','DEVELOPER_AUDITOR')) <> 4 then
+    raise exception 'publisher/auditor permission matrix mismatch';
+  end if;
+  if (select count(*) from identity.role_permissions rp join identity.organization_roles r on r.id=rp.role_id
+      where r.organization_id=v_org and r.role_key in ('DEVELOPER_OWNER','DEVELOPER_ADMIN')) <> 8 then
+    raise exception 'owner/admin permission matrix mismatch';
+  end if;
+end $;
+
 -- Same idempotency key and same semantic hash returns the original result.
 begin;
 select set_config('request.jwt.claim.sub','10000000-0000-4000-8000-000000000001',true);
