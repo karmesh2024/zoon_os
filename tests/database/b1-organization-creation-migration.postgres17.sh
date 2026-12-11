@@ -35,9 +35,14 @@ psql_cmd=(psql "$ZOON_TEST_DATABASE_URL" --no-psqlrc --set ON_ERROR_STOP=1)
 "
 
 "${psql_cmd[@]}" --file "$repo_root/supabase/migrations/20261207103648_001_identity_organization_foundation.sql"
+"${psql_cmd[@]}" --file "$repo_root/supabase/migrations/20261207103659_002_internal_schema_default_privileges.sql"
 "${psql_cmd[@]}" --file "$repo_root/supabase/migrations/20261207104019_003_platform_authority_and_secure_invitations.sql"
 "${psql_cmd[@]}" --file "$repo_root/supabase/migrations/20261207104047_004_seed_platform_roles_and_permissions.sql"
+"${psql_cmd[@]}" --file "$repo_root/supabase/migrations/20261207104458_005_first_platform_owner_bootstrap.sql"
+"${psql_cmd[@]}" --file "$repo_root/supabase/migrations/20261207142700_006_identity_runtime_reader_role.sql"
+"${psql_cmd[@]}" --file "$repo_root/supabase/migrations/20261208105924_remove_temporary_identity_reader_membership.sql"
 "${psql_cmd[@]}" --file "$repo_root/supabase/migrations/20261211180000_007_b1_atomic_organization_creation.sql"
+"${psql_cmd[@]}" --file "$repo_root/supabase/migrations/20261211210000_008_b1_platform_user_directory_reader.sql"
 "${psql_cmd[@]}" --file "$repo_root/tests/database/b1-organization-creation-migration.postgres17.sql"
 
 run_actual_create() {
