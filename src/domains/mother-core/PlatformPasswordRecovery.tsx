@@ -17,31 +17,35 @@ export function PlatformPasswordRecovery() {
 
     async function establishRecoverySession() {
       try {
-        // Supabase recovery links can return an implicit-flow token pair in the URL
-        // fragment. Remove it before initializing the PKCE-configured SSR client,
-        // then explicitly establish and verify the session.
+        // Supabase may return a PKCE authorization code in the query string,
+        // or an implicit-flow token pair in the URL fragment.
+        const currentUrl = new URL(window.location.href);
+        const code = currentUrl.searchParams.get("code");
         const fragment = new URLSearchParams(window.location.hash.slice(1));
         const accessToken = fragment.get("access_token");
         const refreshToken = fragment.get("refresh_token");
         const recoveryType = fragment.get("type");
 
-        if (recoveryType !== "recovery" || !accessToken || !refreshToken) {
-          throw new Error("رابط الاستعادة غير صالح أو منتهي الصلاحية. اطلب رابطًا جديدًا.");
-        }
-
-        window.history.replaceState(
-          window.history.state,
-          "",
-          window.location.pathname + window.location.search
-        );
-
         const supabase = getZoonBrowserClient();
-        const { error: sessionError } = await supabase.auth.setSession({
-          access_token: accessToken,
-          refresh_token: refreshToken,
-        });
-        if (sessionError) {
-          throw new Error("تعذر التحقق من رابط الاستعادة. اطلب رابطًا جديدًا.");
+
+        if (code) {
+          // Remove the one-time code from browser history before exchanging it.
+          window.history.replaceState(window.history.state, "", currentUrl.pathname);
+          const { error: exchangeError } = await supabase.auth.exchangeCodeForSession(code);
+          if (exchangeError) {
+            throw new Error("تعذر التحقق من رابط الاستعادة. افتح أحدث رابط في المتصفح نفسه الذي طلبت منه الاستعادة، أو اطلب رابطًا جديدًا.");
+          }
+        } else if (recoveryType === "recovery" && accessToken && refreshToken) {
+          window.history.replaceState(window.history.state, "", currentUrl.pathname);
+          const { error: sessionError } = await supabase.auth.setSession({
+            access_token: accessToken,
+            refresh_token: refreshToken,
+          });
+          if (sessionError) {
+            throw new Error("تعذر التحقق من رابط الاستعادة. اطلب رابطًا جديدًا.");
+          }
+        } else {
+          throw new Error("رابط الاستعادة غير صالح أو منتهي الصلاحية. اطلب رابطًا جديدًا.");
         }
 
         const { data, error: userError } = await supabase.auth.getUser();
