@@ -1,11 +1,22 @@
 "use client";
 
-import { FormEvent, useEffect, useState } from "react";
+import { FormEvent, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { getZoonBrowserClient } from "@/lib/supabase/zoon-browser";
 
+function recoveryErrorMessage(code: string | null): string {
+  if (code === "otp_expired") {
+    return "رابط الاستعادة انتهت صلاحيته أو سبق استخدامه. اطلب رابطًا جديدًا وافتح أحدث رسالة مرة واحدة.";
+  }
+  if (code === "access_denied") {
+    return "رفضت خدمة Zoon التحقق من رابط الاستعادة. اطلب رابطًا جديدًا، وتأكد من فتح أحدث رسالة.";
+  }
+  return "تعذر التحقق من رابط الاستعادة. اطلب رابطًا جديدًا وحاول مرة أخرى.";
+}
+
 export function PlatformPasswordRecovery() {
   const router = useRouter();
+  const recoveryAttempt = useRef<Promise<void> | null>(null);
   const [ready, setReady] = useState(false);
   const [errorMessage, setErrorMessage] = useState("");
   const [password, setPassword] = useState("");
@@ -15,46 +26,64 @@ export function PlatformPasswordRecovery() {
   useEffect(() => {
     let active = true;
 
-    async function establishRecoverySession() {
-      try {
-        // Supabase may return a PKCE authorization code in the query string,
-        // or an implicit-flow token pair in the URL fragment.
-        const currentUrl = new URL(window.location.href);
-        const code = currentUrl.searchParams.get("code");
-        const fragment = new URLSearchParams(window.location.hash.slice(1));
-        const accessToken = fragment.get("access_token");
-        const refreshToken = fragment.get("refresh_token");
-        const recoveryType = fragment.get("type");
+    async function establishRecoverySession(): Promise<void> {
+      const currentUrl = new URL(window.location.href);
+      const query = currentUrl.searchParams;
+      const fragment = new URLSearchParams(currentUrl.hash.replace(/^#/, ""));
 
-        const supabase = getZoonBrowserClient();
+      // Supabase can return errors in either the query string or URL fragment.
+      const readParam = (key: string) => query.get(key) ?? fragment.get(key);
+      const error = readParam("error");
+      const errorCode = readParam("error_code");
+      const code = query.get("code");
+      const accessToken = readParam("access_token");
+      const refreshToken = readParam("refresh_token");
+      const recoveryType = readParam("type");
 
-        if (code) {
-          // Remove the one-time code from browser history before exchanging it.
-          window.history.replaceState(window.history.state, "", currentUrl.pathname);
-          const { error: exchangeError } = await supabase.auth.exchangeCodeForSession(code);
-          if (exchangeError) {
-            throw new Error("تعذر التحقق من رابط الاستعادة. افتح أحدث رابط في المتصفح نفسه الذي طلبت منه الاستعادة، أو اطلب رابطًا جديدًا.");
-          }
-        } else if (recoveryType === "recovery" && accessToken && refreshToken) {
-          window.history.replaceState(window.history.state, "", currentUrl.pathname);
-          const { error: sessionError } = await supabase.auth.setSession({
-            access_token: accessToken,
-            refresh_token: refreshToken,
-          });
-          if (sessionError) {
-            throw new Error("تعذر التحقق من رابط الاستعادة. اطلب رابطًا جديدًا.");
-          }
-        } else {
-          throw new Error("رابط الاستعادة غير صالح أو منتهي الصلاحية. اطلب رابطًا جديدًا.");
+      // Remove one-time credentials and provider error details from browser history.
+      if (currentUrl.search || currentUrl.hash) {
+        window.history.replaceState(window.history.state, "", currentUrl.pathname);
+      }
+
+      if (error || errorCode) {
+        throw new Error(recoveryErrorMessage(errorCode));
+      }
+
+      const supabase = getZoonBrowserClient();
+
+      if (code) {
+        const { error: exchangeError } = await supabase.auth.exchangeCodeForSession(code);
+        if (exchangeError) {
+          throw new Error("تعذر إكمال التحقق من رابط الاستعادة. افتح أحدث رابط في المتصفح نفسه الذي طلبت منه الاستعادة، أو اطلب رابطًا جديدًا.");
         }
-
-        const { data, error: userError } = await supabase.auth.getUser();
-        if (userError || !data.user) {
-          throw new Error("تعذر التحقق من جلسة الاستعادة. اطلب رابطًا جديدًا.");
+      } else if (recoveryType === "recovery" && accessToken && refreshToken) {
+        const { error: sessionError } = await supabase.auth.setSession({
+          access_token: accessToken,
+          refresh_token: refreshToken,
+        });
+        if (sessionError) {
+          throw new Error("تعذر إنشاء جلسة الاستعادة. اطلب رابطًا جديدًا وحاول مرة واحدة.");
         }
+      } else {
+        throw new Error("لم يتم العثور على بيانات تحقق صالحة في رابط الاستعادة. اطلب رابطًا جديدًا.");
+      }
 
+      const { data, error: userError } = await supabase.auth.getUser();
+      if (userError || !data.user) {
+        throw new Error("لم تكتمل جلسة الاستعادة بصورة موثوقة. اطلب رابطًا جديدًا.");
+      }
+    }
+
+    // Share one exchange promise across React Strict Mode effect replays.
+    if (!recoveryAttempt.current) {
+      recoveryAttempt.current = establishRecoverySession();
+    }
+
+    void recoveryAttempt.current.then(
+      () => {
         if (active) setReady(true);
-      } catch (error) {
+      },
+      (error: unknown) => {
         if (active) {
           setErrorMessage(
             error instanceof Error
@@ -63,9 +92,8 @@ export function PlatformPasswordRecovery() {
           );
         }
       }
-    }
+    );
 
-    void establishRecoverySession();
     return () => {
       active = false;
     };
