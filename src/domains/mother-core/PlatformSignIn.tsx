@@ -1,11 +1,13 @@
 "use client";
 
 import { FormEvent, useState } from "react";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
+import Link from "next/link";
 import { getZoonBrowserClient } from "@/lib/supabase/zoon-browser";
 
 export function PlatformSignIn() {
   const router = useRouter();
+  const searchParams = useSearchParams();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [errorMessage, setErrorMessage] = useState("");
@@ -52,6 +54,10 @@ export function PlatformSignIn() {
           </p>
         </div>
 
+        {searchParams.get("password-reset") === "success" ? (
+          <p role="status" className="mb-4 rounded-xl border border-emerald-900 bg-emerald-950/50 px-4 py-3 text-sm text-emerald-200">تم تحديث كلمة المرور. يمكنك تسجيل الدخول الآن.</p>
+        ) : null}
+
         <form onSubmit={handleSubmit} className="space-y-5 rounded-2xl border border-slate-800 bg-slate-900 p-6 shadow-2xl">
           <div>
             <label htmlFor="email" className="mb-2 block text-sm font-semibold">البريد الإلكتروني</label>
@@ -96,6 +102,10 @@ export function PlatformSignIn() {
           >
             {isSubmitting ? "جارٍ التحقق..." : "دخول إلى Mother Core"}
           </button>
+
+          <p className="text-center text-sm text-indigo-300">
+            <Link href="/forgot-password" className="hover:text-indigo-200">نسيت كلمة المرور؟</Link>
+          </p>
 
           <p className="text-center text-xs leading-6 text-slate-500">
             لا يوجد تسجيل ذاتي أو إنشاء حساب من هذه الصفحة. تستخدم فقط حسابات Zoon الموجودة.
