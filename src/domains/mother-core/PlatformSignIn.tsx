@@ -1,17 +1,12 @@
 "use client";
 
-import { FormEvent, useEffect, useState } from "react";
+import { FormEvent, useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { getZoonBrowserClient } from "@/lib/supabase/zoon-browser";
 
 export function PlatformSignIn() {
   const router = useRouter();
-  const [passwordResetSuccess, setPasswordResetSuccess] = useState(false);
-
-  useEffect(() => {
-    setPasswordResetSuccess(new URLSearchParams(window.location.search).get("password-reset") === "success");
-  }, []);
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [errorMessage, setErrorMessage] = useState("");
@@ -57,10 +52,6 @@ export function PlatformSignIn() {
             دخول آمن بحساب Zoon المعتمد للوصول إلى إدارة المنصة.
           </p>
         </div>
-
-        {passwordResetSuccess ? (
-          <p role="status" className="mb-4 rounded-xl border border-emerald-900 bg-emerald-950/50 px-4 py-3 text-sm text-emerald-200">تم تحديث كلمة المرور. يمكنك تسجيل الدخول الآن.</p>
-        ) : null}
 
         <form onSubmit={handleSubmit} className="space-y-5 rounded-2xl border border-slate-800 bg-slate-900 p-6 shadow-2xl">
           <div>
