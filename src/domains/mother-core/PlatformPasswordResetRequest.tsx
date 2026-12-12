@@ -9,9 +9,12 @@ export function PlatformPasswordResetRequest() {
   const [message, setMessage] = useState("");
   const [errorMessage, setErrorMessage] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [rateLimited, setRateLimited] = useState(false);
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (isSubmitting || rateLimited) return;
+
     setMessage("");
     setErrorMessage("");
     setIsSubmitting(true);
@@ -24,7 +27,14 @@ export function PlatformPasswordResetRequest() {
       });
 
       if (error) {
-        setErrorMessage("تعذر إرسال طلب الاستعادة. تحقق من إعداد Zoon Auth وحاول لاحقًا.");
+        if (error.status === 429 || error.code === "over_email_send_rate_limit") {
+          setRateLimited(true);
+          setErrorMessage(
+            "رفضت خدمة Zoon إرسال رسالة جديدة بسبب تجاوز حد الإرسال. أوقفنا المحاولة في هذه الصفحة لتجنب تكرار الطلبات؛ انتظر قبل المحاولة مجددًا."
+          );
+        } else {
+          setErrorMessage("تعذر إرسال طلب الاستعادة. تحقق من إعداد Zoon Auth وحاول لاحقًا.");
+        }
       } else {
         // Keep the response generic to avoid disclosing whether an email is registered.
         setMessage("إذا كان البريد مرتبطًا بحساب Zoon، فستصلك رسالة تحتوي على رابط آمن لإعادة تعيين كلمة المرور.");
@@ -67,10 +77,14 @@ export function PlatformPasswordResetRequest() {
 
           <button
             type="submit"
-            disabled={isSubmitting || !email.trim()}
+            disabled={isSubmitting || rateLimited || !email.trim()}
             className="w-full rounded-xl bg-indigo-500 px-4 py-3 font-bold text-white transition hover:bg-indigo-400 disabled:cursor-not-allowed disabled:opacity-50"
           >
-            {isSubmitting ? "جارٍ إرسال الطلب..." : "إرسال رابط الاستعادة"}
+            {isSubmitting
+              ? "جارٍ إرسال الطلب..."
+              : rateLimited
+                ? "تم إيقاف المحاولة مؤقتًا"
+                : "إرسال رابط الاستعادة"}
           </button>
 
           <p className="text-center text-xs leading-6 text-slate-500">
