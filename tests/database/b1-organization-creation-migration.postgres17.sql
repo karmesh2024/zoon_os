@@ -120,15 +120,11 @@ insert into identity.auth_identities(
  user_id,provider,issuer,provider_subject,auth_user_id,provider_email,email_verified
 ) values
  ('00000000-0000-4000-8000-000000000005','supabase','https://zoon.test/auth/v1',
-  'null-auth-link','00000000-0000-4000-8000-000000000005'::uuid,'null-link@zoon.test',true),
+  'null-auth-link',null,'null-link@zoon.test',true),
  ('00000000-0000-4000-8000-000000000006','supabase','https://zoon.test/auth/v1',
   '10000000-0000-4000-8000-000000000006','10000000-0000-4000-8000-000000000006','unverified-owner@zoon.test',false),
  ('00000000-0000-4000-8000-000000000007','supabase','https://zoon.test/auth/v1',
   '10000000-0000-4000-8000-000000000007','10000000-0000-4000-8000-000000000007','suspended-owner@zoon.test',true);
-
-update identity.auth_identities
-   set auth_user_id = null
- where user_id = '00000000-0000-4000-8000-000000000005';
 
 -- Negative caller-authority enforcement under the actual zoon_org_writer role.
 begin;
