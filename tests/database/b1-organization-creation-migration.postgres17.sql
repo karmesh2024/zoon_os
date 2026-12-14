@@ -579,4 +579,313 @@ begin
  end;
 end $$;
 
+-- Migration 010 contract: the deferred trigger runs with the trusted owner context,
+-- while zoon_org_writer retains no direct identity-schema or trigger-function access.
+do $b1$
+declare
+  v_function oid := to_regprocedure('identity.assert_organization_owner_graph()');
+  v_is_definer boolean;
+  v_owner name;
+  v_config text[];
+begin
+  if v_function is null then
+    raise exception 'B1_OWNER_GRAPH_TRIGGER_FUNCTION_MISSING';
+  end if;
+
+  select p.prosecdef, pg_get_userbyid(p.proowner), p.proconfig
+    into v_is_definer, v_owner, v_config
+  from pg_proc p
+  where p.oid = v_function;
+
+  if not v_is_definer or v_owner <> 'postgres'
+     or not ('search_path=pg_catalog, identity' = any(coalesce(v_config, array[]::text[]))) then
+    raise exception 'B1_OWNER_GRAPH_TRIGGER_SECURITY_CONTEXT_INVALID';
+  end if;
+
+  if exists (
+    select 1
+    from aclexplode(coalesce(
+      (select p.proacl from pg_proc p where p.oid = v_function),
+      acldefault('f', (select p.proowner from pg_proc p where p.oid = v_function))
+    )) a
+    where a.grantee = 0 and a.privilege_type = 'EXECUTE'
+  ) then
+    raise exception 'B1_OWNER_GRAPH_TRIGGER_PUBLIC_EXECUTE_GRANTED';
+  end if;
+
+  if has_function_privilege('anon', v_function, 'EXECUTE')
+     or has_function_privilege('authenticated', v_function, 'EXECUTE')
+     or has_function_privilege('service_role', v_function, 'EXECUTE')
+     or has_function_privilege('zoon_org_writer', v_function, 'EXECUTE') then
+    raise exception 'B1_OWNER_GRAPH_TRIGGER_EXECUTE_LEAK';
+  end if;
+
+  if not has_function_privilege('postgres', v_function, 'EXECUTE') then
+    raise exception 'B1_OWNER_GRAPH_TRIGGER_OWNER_EXECUTE_MISSING';
+  end if;
+
+  if has_schema_privilege('zoon_org_writer', 'identity', 'USAGE')
+     or has_schema_privilege('zoon_org_writer', 'identity', 'CREATE') then
+    raise exception 'B1_WRITER_IDENTITY_SCHEMA_PRIVILEGE_EXPANDED';
+  end if;
+end
+$b1$;
+
+-- Keep a dedicated eligible initial owner for negative deferred-trigger tests.
+insert into auth.users(id, email, email_confirmed_at) values
+ ('10000000-0000-4000-8000-000000000009','owner-graph-trigger@zoon.test',now());
+
+insert into identity.users(id,status) values
+ ('00000000-0000-4000-8000-000000000009','ACTIVE');
+
+insert into identity.auth_identities(
+ user_id,provider,issuer,provider_subject,auth_user_id,provider_email,email_verified
+) values (
+ '00000000-0000-4000-8000-000000000009','supabase','https://zoon.test/auth/v1',
+ '10000000-0000-4000-8000-000000000009','10000000-0000-4000-8000-000000000009',
+ 'owner-graph-trigger@zoon.test',true
+);
+
+-- Test-only SECURITY DEFINER suppressors create precisely broken owner graphs.
+-- They are scoped to one disposable fixture user and four exact organization names.
+create or replace function identity.test_b1_suppress_owner_insert()
+returns trigger
+language plpgsql
+security definer
+set search_path = pg_catalog, identity
+as $
+begin
+  if new.user_id = '00000000-0000-4000-8000-000000000009'::uuid
+     and exists (
+       select 1 from identity.organizations o
+       where o.id = new.organization_id
+         and o.name in ('Broken Ownership Immediate Test', 'Broken Ownership Commit Test')
+     ) then
+    return null;
+  end if;
+  return new;
+end;
+$;
+alter function identity.test_b1_suppress_owner_insert() owner to postgres;
+revoke all on function identity.test_b1_suppress_owner_insert()
+  from public, anon, authenticated, service_role, zoon_org_writer;
+
+create or replace function identity.test_b1_suppress_role_assignment_insert()
+returns trigger
+language plpgsql
+security definer
+set search_path = pg_catalog, identity
+as $
+begin
+  if exists (
+    select 1
+    from identity.organization_memberships m
+    join identity.organizations o on o.id = m.organization_id
+    where m.id = new.membership_id
+      and m.user_id = '00000000-0000-4000-8000-000000000009'::uuid
+      and o.name in ('Broken Role Assignment Immediate Test', 'Broken Role Assignment Commit Test')
+  ) then
+    return null;
+  end if;
+  return new;
+end;
+$;
+alter function identity.test_b1_suppress_role_assignment_insert() owner to postgres;
+revoke all on function identity.test_b1_suppress_role_assignment_insert()
+  from public, anon, authenticated, service_role, zoon_org_writer;
+
+create trigger test_b1_suppress_owner_insert
+before insert on identity.organization_ownerships
+for each row execute function identity.test_b1_suppress_owner_insert();
+
+create trigger test_b1_suppress_role_assignment_insert
+before insert on identity.membership_role_assignments
+for each row execute function identity.test_b1_suppress_role_assignment_insert();
+
+-- Immediate constraint checks still reject both malformed owner graphs.
+begin;
+set local role zoon_org_writer;
+do $
+begin
+  perform set_config('request.jwt.claim.sub','10000000-0000-4000-8000-000000000001',true);
+  begin
+    perform internal.create_developer_organization(
+      'Broken Ownership Immediate Test','FREELANCER',
+      '00000000-0000-4000-8000-000000000009',
+      'broken-owner-immediate','b1-owner-graph-immediate-key-01',
+      repeat('a',64),'b1-owner-graph-immediate-owner','EXPLICIT'
+    );
+    set constraints all immediate;
+    raise exception 'BROKEN_OWNER_GRAPH_WAS_ACCEPTED';
+  exception when others then
+    if sqlerrm <> 'ORGANIZATION_REQUIRES_EXACTLY_ONE_ACTIVE_PRIMARY_OWNER' then
+      raise;
+    end if;
+  end;
+end
+$;
+rollback;
+
+begin;
+set local role zoon_org_writer;
+do $
+begin
+  perform set_config('request.jwt.claim.sub','10000000-0000-4000-8000-000000000001',true);
+  begin
+    perform internal.create_developer_organization(
+      'Broken Role Assignment Immediate Test','FREELANCER',
+      '00000000-0000-4000-8000-000000000009',
+      'broken-role-immediate','b1-owner-graph-immediate-key-02',
+      repeat('b',64),'b1-owner-graph-immediate-role','EXPLICIT'
+    );
+    set constraints all immediate;
+    raise exception 'BROKEN_ROLE_GRAPH_WAS_ACCEPTED';
+  exception when others then
+    if sqlerrm <> 'ORGANIZATION_OWNER_MEMBERSHIP_ROLE_GRAPH_INVALID' then
+      raise;
+    end if;
+  end;
+end
+$;
+rollback;
+
+-- Snapshot all seven tables that must remain unchanged when a real COMMIT fails.
+create temporary table b1_owner_graph_counts_before as
+select
+  (select count(*) from identity.organizations) as organizations,
+  (select count(*) from identity.organization_ownerships) as ownerships,
+  (select count(*) from identity.organization_memberships) as memberships,
+  (select count(*) from identity.organization_roles) as roles,
+  (select count(*) from identity.membership_role_assignments) as role_assignments,
+  (select count(*) from internal.idempotency_receipts) as receipts,
+  (select count(*) from governance.audit_events) as audit_events;
+
+-- A real COMMIT under zoon_org_writer must fail when the primary owner row is absent.
+begin;
+set local role zoon_org_writer;
+select set_config('request.jwt.claim.sub','10000000-0000-4000-8000-000000000001',true);
+select internal.create_developer_organization(
+  'Broken Ownership Commit Test','FREELANCER',
+  '00000000-0000-4000-8000-000000000009',
+  'broken-owner-commit','b1-owner-graph-commit-key-01',
+  repeat('c',64),'b1-owner-graph-commit-owner','EXPLICIT'
+);
+\set ON_ERROR_STOP off
+commit;
+select
+  set_config('zoon.commit_error', :'ERROR', false),
+  set_config('zoon.commit_sqlstate', :'LAST_ERROR_SQLSTATE', false),
+  set_config('zoon.commit_message', :'LAST_ERROR_MESSAGE', false);
+\set ON_ERROR_STOP on
+
+do $
+begin
+  if current_setting('zoon.commit_error', true) is distinct from 'true'
+     or current_setting('zoon.commit_sqlstate', true) is distinct from 'P0001'
+     or current_setting('zoon.commit_message', true)
+        is distinct from 'ORGANIZATION_REQUIRES_EXACTLY_ONE_ACTIVE_PRIMARY_OWNER' then
+    raise exception 'B1_OWNER_GRAPH_COMMIT_FAILURE_NOT_CAPTURED';
+  end if;
+end
+$;
+
+-- A real COMMIT under zoon_org_writer must fail when the owner's role assignment is absent.
+begin;
+set local role zoon_org_writer;
+select set_config('request.jwt.claim.sub','10000000-0000-4000-8000-000000000001',true);
+select internal.create_developer_organization(
+  'Broken Role Assignment Commit Test','FREELANCER',
+  '00000000-0000-4000-8000-000000000009',
+  'broken-role-commit','b1-owner-graph-commit-key-02',
+  repeat('d',64),'b1-owner-graph-commit-role','EXPLICIT'
+);
+\set ON_ERROR_STOP off
+commit;
+select
+  set_config('zoon.commit_error', :'ERROR', false),
+  set_config('zoon.commit_sqlstate', :'LAST_ERROR_SQLSTATE', false),
+  set_config('zoon.commit_message', :'LAST_ERROR_MESSAGE', false);
+\set ON_ERROR_STOP on
+
+do $
+begin
+  if current_setting('zoon.commit_error', true) is distinct from 'true'
+     or current_setting('zoon.commit_sqlstate', true) is distinct from 'P0001'
+     or current_setting('zoon.commit_message', true)
+        is distinct from 'ORGANIZATION_OWNER_MEMBERSHIP_ROLE_GRAPH_INVALID' then
+    raise exception 'B1_ROLE_GRAPH_COMMIT_FAILURE_NOT_CAPTURED';
+  end if;
+end
+$;
+
+-- No organization, ownership, membership, role, assignment, receipt or audit row survived.
+do $
+declare
+  v_before record;
+begin
+  select * into v_before from b1_owner_graph_counts_before;
+  if (select count(*) from identity.organizations) <> v_before.organizations
+     or (select count(*) from identity.organization_ownerships) <> v_before.ownerships
+     or (select count(*) from identity.organization_memberships) <> v_before.memberships
+     or (select count(*) from identity.organization_roles) <> v_before.roles
+     or (select count(*) from identity.membership_role_assignments) <> v_before.role_assignments
+     or (select count(*) from internal.idempotency_receipts) <> v_before.receipts
+     or (select count(*) from governance.audit_events) <> v_before.audit_events then
+    raise exception 'B1_FAILED_COMMIT_LEFT_PARTIAL_DATABASE_ROWS';
+  end if;
+
+  if exists (
+    select 1 from identity.organizations
+    where name in (
+      'Broken Ownership Commit Test',
+      'Broken Role Assignment Commit Test'
+    )
+  ) then
+    raise exception 'B1_FAILED_COMMIT_LEFT_TEST_ORGANIZATION';
+  end if;
+end
+$;
+
+-- Remove all test-only objects and fixture identity. The five production constraints remain.
+drop trigger test_b1_suppress_owner_insert on identity.organization_ownerships;
+drop trigger test_b1_suppress_role_assignment_insert on identity.membership_role_assignments;
+drop function identity.test_b1_suppress_owner_insert();
+drop function identity.test_b1_suppress_role_assignment_insert();
+
+delete from identity.users
+where id = '00000000-0000-4000-8000-000000000009';
+delete from auth.users
+where id = '10000000-0000-4000-8000-000000000009';
+
+do $b1$
+begin
+  if exists (
+    select 1
+    from pg_trigger t
+    where not t.tgisinternal
+      and t.tgname in ('test_b1_suppress_owner_insert','test_b1_suppress_role_assignment_insert')
+  ) then
+    raise exception 'B1_TEST_TRIGGER_CLEANUP_FAILED';
+  end if;
+
+  if (
+    select count(*)
+    from pg_trigger t
+    join pg_class c on c.oid = t.tgrelid
+    join pg_namespace n on n.oid = c.relnamespace
+    join pg_proc p on p.oid = t.tgfoid
+    where n.nspname = 'identity'
+      and p.proname = 'assert_organization_owner_graph'
+      and not t.tgisinternal
+      and t.tgenabled = 'O'
+      and t.tgdeferrable
+      and t.tginitdeferred
+  ) <> 5 then
+    raise exception 'B1_ORIGINAL_OWNER_GRAPH_TRIGGERS_NOT_INTACT';
+  end if;
+end
+$b1$;
+
+\echo 'B1 migration 010 SECURITY DEFINER owner-graph COMMIT tests: PASS'
+
 \echo 'B1 actual migration PostgreSQL 17 test: PASS'

@@ -44,6 +44,7 @@ psql_cmd=(psql "$ZOON_TEST_DATABASE_URL" --no-psqlrc --set ON_ERROR_STOP=1)
 "${psql_cmd[@]}" --file "$repo_root/supabase/migrations/20261211180000_007_b1_atomic_organization_creation.sql"
 "${psql_cmd[@]}" --file "$repo_root/supabase/migrations/20261211210000_008_b1_platform_user_directory_reader.sql"
 "${psql_cmd[@]}" --file "$repo_root/supabase/migrations/20261213203000_009_b1_organization_creation_contract_hardening.sql"
+"$repo_root/supabase/migrations/20261214190000_010_b1_owner_graph_trigger_security_definer.sql"
 "${psql_cmd[@]}" --file "$repo_root/tests/database/b1-organization-creation-migration.postgres17.sql"
 
 run_actual_create() {
