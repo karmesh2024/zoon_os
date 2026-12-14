@@ -138,6 +138,15 @@ jobs:
           ZOON_TEST_DATABASE_URL: postgresql://postgres:postgres@localhost:5432/zoon_b1_test
         run: bash tests/database/b1-organization-creation-migration.postgres17.sh
 
+      - name: Generate disposable CA fixture for repository TLS unit tests
+        run: |
+          mkdir -p certs
+          openssl req -x509 -newkey rsa:2048 -sha256 -nodes \
+            -keyout "$RUNNER_TEMP/zoon-b1-test-ca.key" \
+            -out certs/prod-ca-2021.crt \
+            -days 1 \
+            -subj "/CN=ZOON B1 CI Test CA"
+
       - name: Test organization input contract and platform permission guard
         run: npx jest --runInBand src/lib/platform/organization-creation-input.test.ts src/lib/platform/organization-creation-repository.test.ts src/lib/auth/require-platform-permission.test.ts src/app/api/platform/organizations/route.test.ts src/app/api/platform/users/directory/route.test.ts
 
