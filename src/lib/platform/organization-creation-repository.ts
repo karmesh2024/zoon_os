@@ -2,6 +2,7 @@ import "server-only";
 
 import { randomUUID } from "node:crypto";
 import { Pool, type QueryResultRow } from "pg";
+import { buildZoonPgTlsConfig } from "@/lib/database/zoon-pg-tls";
 import type { NormalizedOrganizationCreationInput } from "@/lib/platform/organization-creation-input";
 
 export interface CreatedDeveloperOrganization {
@@ -35,36 +36,15 @@ const UUID_PATTERN =
 let writerPool: Pool | null = null;
 
 function getWriterPool(): Pool {
-  const connectionString = process.env.ZOON_ORG_WRITER_DATABASE_URL;
-  if (!connectionString) {
-    throw new OrganizationCreationRepositoryError(
-      "ORGANIZATION_CREATION_UNAVAILABLE"
-    );
-  }
-
-  let parsed: URL;
-  try {
-    parsed = new URL(connectionString);
-  } catch {
-    throw new OrganizationCreationRepositoryError(
-      "ORGANIZATION_CREATION_UNAVAILABLE"
-    );
-  }
-
-  if (
-    !["postgres:", "postgresql:"].includes(parsed.protocol) ||
-    !["require", "verify-ca", "verify-full"].includes(
-      parsed.searchParams.get("sslmode") || ""
-    )
-  ) {
-    throw new OrganizationCreationRepositoryError(
-      "ORGANIZATION_CREATION_UNAVAILABLE"
-    );
-  }
+  const tlsConfig = buildZoonPgTlsConfig(
+    process.env.ZOON_ORG_WRITER_DATABASE_URL,
+    () =>
+      new OrganizationCreationRepositoryError("ORGANIZATION_CREATION_UNAVAILABLE")
+  );
 
   if (!writerPool) {
     writerPool = new Pool({
-      connectionString,
+      ...tlsConfig,
       application_name: "zoon-platform-organization-writer",
       max: 2,
       connectionTimeoutMillis: 5_000,

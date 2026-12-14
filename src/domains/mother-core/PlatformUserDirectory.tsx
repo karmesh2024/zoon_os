@@ -1,6 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useState } from 'react';
+import { getZoonBrowserClient } from '@/lib/supabase/zoon-browser';
 
 interface DirectoryUser {
   user_id: string;
@@ -19,6 +20,38 @@ function getDirectoryError(status: number): string {
   return 'دليل المستخدمين غير متاح حالياً. تحقق من إعداد قارئ قاعدة البيانات وصلاحياته.';
 }
 
+async function fetchDirectoryWithFreshSession(
+  pageCursor: string | null
+): Promise<Response> {
+  const query = pageCursor ? `?cursor=${encodeURIComponent(pageCursor)}` : '';
+  const url = `/api/platform/users/directory${query}`;
+  const requestInit: RequestInit = {
+    method: 'GET',
+    cache: 'no-store',
+    headers: { accept: 'application/json' },
+  };
+
+  let supabase: ReturnType<typeof getZoonBrowserClient> | null = null;
+  try {
+    supabase = getZoonBrowserClient();
+    await supabase.auth.getSession();
+  } catch {
+    supabase = null;
+  }
+
+  const response = await fetch(url, requestInit);
+  if (response.status === 401 && supabase) {
+    const { data } = await supabase.auth.refreshSession().catch(() => ({
+      data: { session: null },
+    }));
+    if (data.session) {
+      return fetch(url, requestInit);
+    }
+  }
+
+  return response;
+}
+
 export function PlatformUserDirectory() {
   const [users, setUsers] = useState<DirectoryUser[]>([]);
   const [nextCursor, setNextCursor] = useState<string | null>(null);
@@ -31,12 +64,7 @@ export function PlatformUserDirectory() {
     setLoading(true);
     setError(null);
     try {
-      const query = pageCursor ? `?cursor=${encodeURIComponent(pageCursor)}` : '';
-      const response = await fetch(`/api/platform/users/directory${query}`, {
-        method: 'GET',
-        cache: 'no-store',
-        headers: { accept: 'application/json' },
-      });
+      const response = await fetchDirectoryWithFreshSession(pageCursor);
       const payload: unknown = await response.json().catch(() => ({}));
       if (!response.ok) {
         setError(getDirectoryError(response.status));
@@ -65,11 +93,7 @@ export function PlatformUserDirectory() {
 
     const loadInitialPage = async () => {
       try {
-        const response = await fetch('/api/platform/users/directory', {
-          method: 'GET',
-          cache: 'no-store',
-          headers: { accept: 'application/json' },
-        });
+        const response = await fetchDirectoryWithFreshSession(null);
         const payload: unknown = await response.json().catch(() => ({}));
         if (!active) return;
         if (!response.ok) {

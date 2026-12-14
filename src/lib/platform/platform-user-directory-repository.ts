@@ -1,6 +1,7 @@
 import "server-only";
 
 import { Pool, type QueryResultRow } from "pg";
+import { buildZoonPgTlsConfig } from "@/lib/database/zoon-pg-tls";
 
 export interface PlatformDirectoryUser {
   userId: string;
@@ -40,30 +41,22 @@ const DIRECTORY_SQL = `
 let directoryPool: Pool | null = null;
 
 function getDirectoryPool(): Pool {
-  const connectionString = process.env.ZOON_ORG_DIRECTORY_DATABASE_URL;
-  if (!connectionString) {
-    throw new Error("ZOON_ORG_DIRECTORY_DATABASE_NOT_CONFIGURED");
-  }
-
-  let parsed: URL;
-  try {
-    parsed = new URL(connectionString);
-  } catch {
-    throw new Error("ZOON_ORG_DIRECTORY_DATABASE_URL_INVALID");
-  }
-
-  if (
-    !["postgres:", "postgresql:"].includes(parsed.protocol) ||
-    !["require", "verify-ca", "verify-full"].includes(
-      parsed.searchParams.get("sslmode") || ""
-    )
-  ) {
-    throw new Error("ZOON_ORG_DIRECTORY_DATABASE_SSL_REQUIRED");
-  }
+  const tlsConfig = buildZoonPgTlsConfig(
+    process.env.ZOON_ORG_DIRECTORY_DATABASE_URL,
+    (reason) => {
+      if (reason === "NOT_CONFIGURED") {
+        return new Error("ZOON_ORG_DIRECTORY_DATABASE_NOT_CONFIGURED");
+      }
+      if (reason === "INVALID_URL") {
+        return new Error("ZOON_ORG_DIRECTORY_DATABASE_URL_INVALID");
+      }
+      return new Error("ZOON_ORG_DIRECTORY_DATABASE_SSL_REQUIRED");
+    }
+  );
 
   if (!directoryPool) {
     directoryPool = new Pool({
-      connectionString,
+      ...tlsConfig,
       application_name: "zoon-platform-user-directory",
       max: 2,
       connectionTimeoutMillis: 5_000,
