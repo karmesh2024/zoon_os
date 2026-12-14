@@ -10,7 +10,7 @@ const validInput = {
 };
 
 describe("parseOrganizationCreationInput", () => {
-  it("normalizes a valid organization request and derives a safe base slug", () => {
+  it("normalizes a valid organization request and derives a safe base slug in AUTO mode", () => {
     const result = parseOrganizationCreationInput(validInput);
 
     expect(result).toMatchObject({
@@ -20,10 +20,54 @@ describe("parseOrganizationCreationInput", () => {
         organizationType: "DEVELOPER_COMPANY",
         initialOwnerUserId: validInput.initialOwnerUserId,
         idempotencyKey: validInput.idempotencyKey,
-        slug: "acme-automation",
+        slugMode: "AUTO",
+        slugBase: "acme-automation",
       },
     });
     if (result.ok) expect(result.requestHash).toMatch(/^[a-f0-9]{64}$/);
+  });
+
+  it("marks pure Arabic organization names as AUTO with null slugBase and deterministic requestHash", () => {
+    const arabicInput = {
+      ...validInput,
+      name: "مؤسسة النور للتقنية",
+    };
+    const first = parseOrganizationCreationInput(arabicInput);
+    const second = parseOrganizationCreationInput({
+      ...arabicInput,
+      idempotencyKey: "request-key-000002",
+    });
+
+    expect(first).toMatchObject({
+      ok: true,
+      value: {
+        name: "مؤسسة النور للتقنية",
+        slugMode: "AUTO",
+        slugBase: null,
+      },
+    });
+    if (!first.ok || !second.ok) throw new Error("Expected valid Arabic inputs");
+    expect(first.requestHash).toBe(second.requestHash);
+  });
+
+  it("marks a supplied slug as EXPLICIT and distinguishes its hash from AUTO mode", () => {
+    const autoResult = parseOrganizationCreationInput(validInput);
+    const explicitResult = parseOrganizationCreationInput({
+      ...validInput,
+      slug: "acme-automation",
+    });
+
+    expect(explicitResult).toMatchObject({
+      ok: true,
+      value: {
+        slugMode: "EXPLICIT",
+        slugBase: "acme-automation",
+      },
+    });
+    if (!autoResult.ok || !explicitResult.ok) {
+      throw new Error("Expected valid inputs");
+    }
+    expect(explicitResult.requestHash).not.toBe(autoResult.requestHash);
   });
 
   it("accepts the freelancer organization type", () => {

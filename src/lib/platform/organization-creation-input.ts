@@ -3,13 +3,15 @@ import "server-only";
 import { createHash } from "node:crypto";
 
 export type NewOrganizationType = "FREELANCER" | "DEVELOPER_COMPANY";
+export type OrganizationSlugMode = "EXPLICIT" | "AUTO";
 
 export interface NormalizedOrganizationCreationInput {
   name: string;
   organizationType: NewOrganizationType;
   initialOwnerUserId: string;
   idempotencyKey: string;
-  slug: string;
+  slugMode: OrganizationSlugMode;
+  slugBase: string | null;
 }
 
 export type OrganizationCreationInputResult =
@@ -39,7 +41,7 @@ function normalizeName(value: string): string {
   return value.normalize("NFKC").trim().replace(/\s+/g, " ");
 }
 
-function slugFromName(name: string): string {
+function slugFromName(name: string): string | null {
   const normalized = name
     .normalize("NFKD")
     .replace(/[\u0300-\u036f]/g, "")
@@ -49,7 +51,7 @@ function slugFromName(name: string): string {
     .slice(0, 40)
     .replace(/-+$/g, "");
 
-  return normalized || "organization";
+  return normalized.length >= 2 ? normalized : null;
 }
 
 /**
@@ -104,14 +106,26 @@ export function parseOrganizationCreationInput(
     return { ok: false, code: "INVALID_IDEMPOTENCY_KEY" };
   }
 
-  let slug: string;
-  if (input.slug === undefined || input.slug === null || input.slug === "") {
-    slug = slugFromName(name);
+  let slugMode: OrganizationSlugMode;
+  let slugBase: string | null;
+  if (
+    input.slug === undefined ||
+    input.slug === null ||
+    (typeof input.slug === "string" && input.slug.trim() === "")
+  ) {
+    slugMode = "AUTO";
+    slugBase = slugFromName(name);
   } else if (typeof input.slug === "string") {
-    slug = input.slug.normalize("NFKC").trim().toLowerCase();
-    if (slug.length < 2 || slug.length > 48 || !SLUG_PATTERN.test(slug)) {
+    const normalizedSlug = input.slug.normalize("NFKC").trim().toLowerCase();
+    if (
+      normalizedSlug.length < 2 ||
+      normalizedSlug.length > 48 ||
+      !SLUG_PATTERN.test(normalizedSlug)
+    ) {
       return { ok: false, code: "INVALID_SLUG" };
     }
+    slugMode = "EXPLICIT";
+    slugBase = normalizedSlug;
   } else {
     return { ok: false, code: "INVALID_SLUG" };
   }
@@ -121,15 +135,18 @@ export function parseOrganizationCreationInput(
     organizationType: input.organizationType,
     initialOwnerUserId,
     idempotencyKey: input.idempotencyKey,
-    slug,
+    slugMode,
+    slugBase,
   };
 
-  // Fixed field order makes the semantic request hash deterministic.
+  // Fixed field order makes the semantic request hash deterministic before
+  // any database-side random slug allocation occurs.
   const canonicalRequest = JSON.stringify({
     name: value.name,
     organizationType: value.organizationType,
     initialOwnerUserId: value.initialOwnerUserId,
-    slug: value.slug,
+    slugMode: value.slugMode,
+    slugBase: value.slugBase,
   });
   const requestHash = createHash("sha256")
     .update(canonicalRequest, "utf8")

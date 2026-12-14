@@ -25,8 +25,9 @@ Pending source migrations for B1:
 
 - `20261211180000_007_b1_atomic_organization_creation.sql`
 - `20261211210000_008_b1_platform_user_directory_reader.sql`
+- `20261213203000_009_b1_organization_creation_contract_hardening.sql` (corrective hardening: replaces the 7-arg signature with the 8-arg `p_slug_mode` contract, adds `auth_identities` verified-auth eligibility check for the initial owner, enforces `409 SLUG_CONFLICT` on `EXPLICIT` collisions, and generates `org-<random_hex>` for non-Latin `AUTO` names)
 
-Migration 007 is the organization creation transaction boundary. Migration 008 provisions a separate, read-only directory capability. Both have passed the disposable PostgreSQL 17 migration-chain test in CI only after the current CI run completes; no statement here authorizes remote application.
+Migration 007 is the organization creation transaction boundary, hardened by corrective migration 009 (so 007 is not mutated after preparation). Migration 008 provisions a separate, read-only directory capability. Local Jest/TypeScript checks pass on repository code; PostgreSQL 17 migration-chain execution remains gated on CI/approved disposable PostgreSQL and does not authorize remote application.
 
 ## Migration 007: organization writer
 

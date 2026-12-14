@@ -59,7 +59,9 @@ export async function POST(request: NextRequest) {
     if (error instanceof OrganizationCreationRepositoryError) {
       const statusByCode = {
         IDEMPOTENCY_CONFLICT: 409,
+        SLUG_CONFLICT: 409,
         INITIAL_OWNER_NOT_ACTIVE: 422,
+        INITIAL_OWNER_AUTH_LINK_REQUIRED: 422,
         PLATFORM_AUTHORITY_REQUIRED: 403,
         ORGANIZATION_CREATION_UNAVAILABLE: 503,
       } as const;

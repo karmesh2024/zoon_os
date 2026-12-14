@@ -83,10 +83,13 @@ end $b1$;
 rollback;
 
 
--- The application writer role can execute only the narrow function, not write tables directly.
+-- The application writer role can execute only the hardened 8-argument function, not write tables directly.
 do $b1$
-declare v_signature text := 'internal.create_developer_organization(text,text,uuid,text,text,text,text)';
+declare v_signature text := 'internal.create_developer_organization(text,text,uuid,text,text,text,text,text)';
 begin
+ if to_regprocedure('internal.create_developer_organization(text,text,uuid,text,text,text,text)') is not null then
+  raise exception 'LEGACY_7_ARG_SIGNATURE_STILL_PRESENT';
+ end if;
  if not has_function_privilege('zoon_org_writer',v_signature,'EXECUTE') then
   raise exception 'WRITER_FUNCTION_EXECUTE_MISSING';
  end if;
@@ -102,6 +105,120 @@ begin
  end if;
 end $b1$;
 
+-- Additional owner-eligibility fixtures (inserted after directory-reader count checks).
+insert into auth.users(id, email, email_confirmed_at) values
+ ('10000000-0000-4000-8000-000000000006','unverified-owner@zoon.test',null),
+ ('10000000-0000-4000-8000-000000000007','suspended-owner@zoon.test',now());
+
+insert into identity.users(id,status) values
+ ('00000000-0000-4000-8000-000000000004','ACTIVE'),
+ ('00000000-0000-4000-8000-000000000005','ACTIVE'),
+ ('00000000-0000-4000-8000-000000000006','ACTIVE'),
+ ('00000000-0000-4000-8000-000000000007','SUSPENDED');
+
+insert into identity.auth_identities(
+ user_id,provider,issuer,provider_subject,auth_user_id,provider_email,email_verified
+) values
+ ('00000000-0000-4000-8000-000000000005','supabase','https://zoon.test/auth/v1',
+  'null-auth-link','00000000-0000-4000-8000-000000000005'::uuid,'null-link@zoon.test',true),
+ ('00000000-0000-4000-8000-000000000006','supabase','https://zoon.test/auth/v1',
+  '10000000-0000-4000-8000-000000000006','10000000-0000-4000-8000-000000000006','unverified-owner@zoon.test',false),
+ ('00000000-0000-4000-8000-000000000007','supabase','https://zoon.test/auth/v1',
+  '10000000-0000-4000-8000-000000000007','10000000-0000-4000-8000-000000000007','suspended-owner@zoon.test',true);
+
+update identity.auth_identities
+   set auth_user_id = null
+ where user_id = '00000000-0000-4000-8000-000000000005';
+
+-- Negative caller-authority enforcement under the actual zoon_org_writer role.
+begin;
+set local role zoon_org_writer;
+do $$
+begin
+ begin
+  perform set_config('request.jwt.claim.sub','',true);
+  perform internal.create_developer_organization(
+   'No Subject Test','FREELANCER','00000000-0000-4000-8000-000000000002',
+   'no-subject','migration-neg-key-000001',repeat('a',64),'neg-no-subject','AUTO'
+  );
+  raise exception 'NULL_AUTH_UID_WAS_ACCEPTED';
+ exception when others then
+  if sqlerrm <> 'VERIFIED_AUTH_SUBJECT_REQUIRED' then raise; end if;
+ end;
+
+ begin
+  perform set_config('request.jwt.claim.sub','10000000-0000-4000-8000-000000000003',true);
+  perform internal.create_developer_organization(
+   'Auditor Denied Test','FREELANCER','00000000-0000-4000-8000-000000000002',
+   'auditor-denied','migration-neg-key-000002',repeat('a',64),'neg-auditor','AUTO'
+  );
+  raise exception 'PLATFORM_AUDITOR_WAS_ACCEPTED';
+ exception when others then
+  if sqlerrm <> 'PLATFORM_ORGANIZATION_MANAGEMENT_REQUIRED' then raise; end if;
+ end;
+
+ begin
+  perform set_config('request.jwt.claim.sub','10000000-0000-4000-8000-000000000002',true);
+  perform internal.create_developer_organization(
+   'Regular User Denied Test','FREELANCER','00000000-0000-4000-8000-000000000002',
+   'regular-denied','migration-neg-key-000003',repeat('a',64),'neg-regular','AUTO'
+  );
+  raise exception 'REGULAR_USER_WAS_ACCEPTED';
+ exception when others then
+  if sqlerrm <> 'PLATFORM_ORGANIZATION_MANAGEMENT_REQUIRED' then raise; end if;
+ end;
+end $$;
+rollback;
+
+-- Initial-owner eligibility enforcement under zoon_org_writer.
+begin;
+set local role zoon_org_writer;
+do $$
+begin
+ perform set_config('request.jwt.claim.sub','10000000-0000-4000-8000-000000000001',true);
+
+ begin
+  perform internal.create_developer_organization(
+   'No Auth Row Owner','FREELANCER','00000000-0000-4000-8000-000000000004',
+   'no-auth-row','migration-owner-key-0001',repeat('a',64),'neg-owner-no-auth','AUTO'
+  );
+  raise exception 'ACTIVE_OWNER_WITHOUT_AUTH_ROW_ACCEPTED';
+ exception when others then
+  if sqlerrm <> 'INITIAL_OWNER_AUTH_IDENTITY_REQUIRED' then raise; end if;
+ end;
+
+ begin
+  perform internal.create_developer_organization(
+   'Null Auth Link Owner','FREELANCER','00000000-0000-4000-8000-000000000005',
+   'null-auth-link','migration-owner-key-0002',repeat('a',64),'neg-owner-null-auth','AUTO'
+  );
+  raise exception 'ACTIVE_OWNER_WITH_NULL_AUTH_ID_ACCEPTED';
+ exception when others then
+  if sqlerrm <> 'INITIAL_OWNER_AUTH_IDENTITY_REQUIRED' then raise; end if;
+ end;
+
+ begin
+  perform internal.create_developer_organization(
+   'Unverified Email Owner','FREELANCER','00000000-0000-4000-8000-000000000006',
+   'unverified-owner','migration-owner-key-0003',repeat('a',64),'neg-owner-unverified','AUTO'
+  );
+  raise exception 'ACTIVE_OWNER_WITH_UNVERIFIED_EMAIL_ACCEPTED';
+ exception when others then
+  if sqlerrm <> 'INITIAL_OWNER_AUTH_IDENTITY_REQUIRED' then raise; end if;
+ end;
+
+ begin
+  perform internal.create_developer_organization(
+   'Suspended Owner','FREELANCER','00000000-0000-4000-8000-000000000007',
+   'suspended-owner','migration-owner-key-0004',repeat('a',64),'neg-owner-suspended','AUTO'
+  );
+  raise exception 'SUSPENDED_OWNER_ACCEPTED';
+ exception when others then
+  if sqlerrm <> 'ACTIVE_INITIAL_OWNER_REQUIRED' then raise; end if;
+ end;
+end $$;
+rollback;
+
 -- B1 must not block future CUSTOMER/PLATFORM organization lifecycles.
 do $b1$
 begin
@@ -109,7 +226,9 @@ begin
  values('future-customer-test','Future Customer Test','CUSTOMER','ACTIVE');
 end $b1$;
 
--- Real freelancer organization creation through the migration's SECURITY DEFINER function.
+-- Real freelancer organization creation through the migration's SECURITY DEFINER function as zoon_org_writer.
+begin;
+set local role zoon_org_writer;
 do $$
 declare v_result jsonb;
 begin
@@ -117,14 +236,18 @@ begin
  v_result := internal.create_developer_organization(
   'Freelancer Test','FREELANCER','00000000-0000-4000-8000-000000000002',
   'freelancer-test','migration-test-key-000001',
-  repeat('a',64),'migration-test-freelancer'
+  repeat('a',64),'migration-test-freelancer','EXPLICIT'
  );
- if v_result->>'organizationType' <> 'FREELANCER' then
+ if v_result->>'organizationType' <> 'FREELANCER'
+    or v_result->>'slug' <> 'freelancer-test' then
   raise exception 'FREELANCER_RESULT_MISMATCH';
  end if;
 end $$;
+commit;
 
--- Real developer company creation and exact role/permission matrix.
+-- Real developer company creation and exact role/permission matrix as zoon_org_writer.
+begin;
+set local role zoon_org_writer;
 do $$
 declare v_result jsonb; v_org uuid;
 begin
@@ -132,9 +255,15 @@ begin
  v_result := internal.create_developer_organization(
   'Developer Company Test','DEVELOPER_COMPANY','00000000-0000-4000-8000-000000000002',
   'developer-company-test','migration-test-key-000002',
-  repeat('b',64),'migration-test-company'
+  repeat('b',64),'migration-test-company','AUTO'
  );
  v_org := (v_result->>'organizationId')::uuid;
+ perform set_config('zoon.test_dev_org_id', v_org::text, true);
+end $$;
+reset role;
+do $$
+declare v_org uuid := current_setting('zoon.test_dev_org_id')::uuid;
+begin
  if (select count(*) from identity.organization_roles where organization_id=v_org) <> 5 then
   raise exception 'DEVELOPER_ROLE_TEMPLATE_COUNT_MISMATCH';
  end if;
@@ -166,8 +295,77 @@ begin
     and mra.revoked_at is null and r.role_key='DEVELOPER_OWNER'
  ) then raise exception 'DEVELOPER_OWNER_GRAPH_MISMATCH'; end if;
 end $$;
+commit;
+
+-- Explicit slug collision must fail with ORGANIZATION_SLUG_CONFLICT and never mutate the explicit slug.
+begin;
+set local role zoon_org_writer;
+do $$
+begin
+ perform set_config('request.jwt.claim.sub','10000000-0000-4000-8000-000000000001',true);
+ begin
+  perform internal.create_developer_organization(
+   'Freelancer Duplicate Slug','FREELANCER','00000000-0000-4000-8000-000000000002',
+   'freelancer-test','migration-test-explicit-collision',
+   repeat('d',64),'migration-test-explicit-collision','EXPLICIT'
+  );
+  raise exception 'EXPLICIT_SLUG_COLLISION_WAS_ACCEPTED';
+ exception when others then
+  if sqlerrm <> 'ORGANIZATION_SLUG_CONFLICT' then raise; end if;
+ end;
+end $$;
+reset role;
+do $$
+begin
+ if (select count(*) from identity.organizations where slug = 'freelancer-test') <> 1 then
+  raise exception 'EXPLICIT_SLUG_COUNT_CHANGED';
+ end if;
+ if exists (select 1 from identity.organizations where slug like 'freelancer-test-%') then
+  raise exception 'EXPLICIT_SLUG_WAS_MUTATED';
+ end if;
+end $$;
+rollback;
+
+-- Pure Arabic AUTO organization name generates org-<hex>, never 'organization', and replays identically.
+begin;
+set local role zoon_org_writer;
+do $$
+declare v_first jsonb; v_replay jsonb; v_slug text;
+begin
+ perform set_config('request.jwt.claim.sub','10000000-0000-4000-8000-000000000001',true);
+ v_first := internal.create_developer_organization(
+  'مؤسسة النور للتقنية','DEVELOPER_COMPANY','00000000-0000-4000-8000-000000000002',
+  null,'migration-arabic-key-0001',
+  repeat('e',64),'migration-arabic-create','AUTO'
+ );
+ v_slug := v_first->>'slug';
+ if v_slug is null or v_slug = 'organization' or v_slug !~ '^org-[a-f0-9]{10}$' then
+  raise exception 'ARABIC_AUTO_SLUG_FORMAT_INVALID: %', coalesce(v_slug, '<null>');
+ end if;
+
+ v_replay := internal.create_developer_organization(
+  'مؤسسة النور للتقنية','DEVELOPER_COMPANY','00000000-0000-4000-8000-000000000002',
+  null,'migration-arabic-key-0001',
+  repeat('e',64),'migration-arabic-replay','AUTO'
+ );
+ if v_replay <> v_first then
+  raise exception 'ARABIC_AUTO_IDEMPOTENCY_REPLAY_MISMATCH';
+ end if;
+ perform set_config('zoon.test_arabic_org_id', (v_first->>'organizationId'), true);
+end $$;
+reset role;
+do $$
+declare v_org uuid := current_setting('zoon.test_arabic_org_id')::uuid;
+begin
+ if (select count(*) from identity.organizations where id = v_org) <> 1 then
+  raise exception 'ARABIC_AUTO_DUPLICATE_CREATED';
+ end if;
+end $$;
+commit;
 
 -- Same actor/key/hash returns the exact original result, without creating another organization.
+begin;
+set local role zoon_org_writer;
 do $$
 declare v_first jsonb; v_replay jsonb;
 begin
@@ -175,25 +373,149 @@ begin
  v_first := internal.create_developer_organization(
   'Freelancer Test','FREELANCER','00000000-0000-4000-8000-000000000002',
   'freelancer-test','migration-test-key-000001',
-  repeat('a',64),'migration-test-replay'
+  repeat('a',64),'migration-test-replay','EXPLICIT'
  );
  v_replay := internal.create_developer_organization(
   'Freelancer Test','FREELANCER','00000000-0000-4000-8000-000000000002',
   'freelancer-test','migration-test-key-000001',
-  repeat('a',64),'migration-test-replay'
+  repeat('a',64),'migration-test-replay','EXPLICIT'
  );
  if v_first <> v_replay then raise exception 'IDEMPOTENCY_REPLAY_MISMATCH'; end if;
  begin
   perform internal.create_developer_organization(
    'Different Name','FREELANCER','00000000-0000-4000-8000-000000000002',
    'different-name','migration-test-key-000001',
-   repeat('c',64),'migration-test-conflict'
+   repeat('c',64),'migration-test-conflict','AUTO'
   );
   raise exception 'IDEMPOTENCY_CONFLICT_WAS_ACCEPTED';
  exception when others then
   if sqlerrm <> 'IDEMPOTENCY_KEY_REUSED_WITH_DIFFERENT_REQUEST' then raise; end if;
  end;
 end $$;
+commit;
+
+-- Idempotency replay must return the original committed result even if the initial
+-- owner later loses Auth eligibility or becomes SUSPENDED, while a new key fails.
+begin;
+insert into auth.users(id, email, email_confirmed_at) values
+ ('10000000-0000-4000-8000-000000000008','idemp-owner-change@zoon.test',now());
+
+insert into identity.users(id,status) values
+ ('00000000-0000-4000-8000-000000000008','ACTIVE');
+
+insert into identity.auth_identities(
+ user_id,provider,issuer,provider_subject,auth_user_id,provider_email,email_verified
+) values
+ ('00000000-0000-4000-8000-000000000008','supabase','https://zoon.test/auth/v1',
+  '10000000-0000-4000-8000-000000000008','10000000-0000-4000-8000-000000000008',
+  'idemp-owner-change@zoon.test',true);
+
+set local role zoon_org_writer;
+do $$
+declare v_first jsonb;
+begin
+ perform set_config('request.jwt.claim.sub','10000000-0000-4000-8000-000000000001',true);
+ v_first := internal.create_developer_organization(
+  'Owner Change Replay Org','DEVELOPER_COMPANY','00000000-0000-4000-8000-000000000008',
+  'owner-change-replay','migration-owner-change-key-01',
+  repeat('a',64),'migration-owner-change-create','EXPLICIT'
+ );
+ perform set_config('zoon.test_owner_change_first', v_first::text, true);
+end $$;
+
+reset role;
+update identity.auth_identities
+   set auth_user_id = null,
+       email_verified = false
+ where user_id = '00000000-0000-4000-8000-000000000008';
+
+set local role zoon_org_writer;
+do $$
+declare
+ v_first jsonb := current_setting('zoon.test_owner_change_first')::jsonb;
+ v_replay jsonb;
+begin
+ perform set_config('request.jwt.claim.sub','10000000-0000-4000-8000-000000000001',true);
+
+ v_replay := internal.create_developer_organization(
+  'Owner Change Replay Org','DEVELOPER_COMPANY','00000000-0000-4000-8000-000000000008',
+  'owner-change-replay','migration-owner-change-key-01',
+  repeat('a',64),'migration-owner-change-replay','EXPLICIT'
+ );
+ if v_replay <> v_first
+    or v_replay->>'organizationId' <> v_first->>'organizationId'
+    or v_replay->>'slug' <> 'owner-change-replay' then
+  raise exception 'IDEMPOTENCY_REPLAY_AFTER_OWNER_CHANGE_MISMATCH';
+ end if;
+
+ begin
+  perform internal.create_developer_organization(
+   'Owner Change New Key Org','DEVELOPER_COMPANY','00000000-0000-4000-8000-000000000008',
+   'owner-change-new-key','migration-owner-change-key-02',
+   repeat('b',64),'migration-owner-change-new-key','EXPLICIT'
+  );
+  raise exception 'NEW_REQUEST_WITH_INELIGIBLE_OWNER_WAS_ACCEPTED';
+ exception when others then
+  if sqlerrm <> 'INITIAL_OWNER_AUTH_IDENTITY_REQUIRED' then raise; end if;
+ end;
+end $$;
+
+reset role;
+update identity.users
+   set status = 'SUSPENDED'
+ where id = '00000000-0000-4000-8000-000000000008';
+
+set local role zoon_org_writer;
+do $$
+declare
+ v_first jsonb := current_setting('zoon.test_owner_change_first')::jsonb;
+ v_replay jsonb;
+begin
+ perform set_config('request.jwt.claim.sub','10000000-0000-4000-8000-000000000001',true);
+
+ v_replay := internal.create_developer_organization(
+  'Owner Change Replay Org','DEVELOPER_COMPANY','00000000-0000-4000-8000-000000000008',
+  'owner-change-replay','migration-owner-change-key-01',
+  repeat('a',64),'migration-owner-change-replay-suspended','EXPLICIT'
+ );
+ if v_replay <> v_first then
+  raise exception 'IDEMPOTENCY_REPLAY_AFTER_OWNER_SUSPENSION_MISMATCH';
+ end if;
+
+ begin
+  perform internal.create_developer_organization(
+   'Owner Suspended New Key Org','DEVELOPER_COMPANY','00000000-0000-4000-8000-000000000008',
+   'owner-suspended-new-key','migration-owner-change-key-03',
+   repeat('c',64),'migration-owner-suspended-new-key','EXPLICIT'
+  );
+  raise exception 'NEW_REQUEST_WITH_SUSPENDED_OWNER_WAS_ACCEPTED';
+ exception when others then
+  if sqlerrm <> 'ACTIVE_INITIAL_OWNER_REQUIRED' then raise; end if;
+ end;
+end $$;
+
+reset role;
+do $$
+declare v_org uuid := (current_setting('zoon.test_owner_change_first')::jsonb->>'organizationId')::uuid;
+begin
+ if (select count(*) from identity.organizations where slug = 'owner-change-replay') <> 1 then
+  raise exception 'IDEMPOTENCY_REPLAY_CREATED_DUPLICATE_ORG';
+ end if;
+ if (select count(*) from governance.audit_events where organization_id = v_org) <> 1 then
+  raise exception 'IDEMPOTENCY_REPLAY_CREATED_DUPLICATE_AUDIT_EVENT';
+ end if;
+ if (
+  select count(*)
+  from internal.idempotency_receipts
+  where actor_user_id = '00000000-0000-4000-8000-000000000001'::uuid
+    and operation_key = 'organization.create'
+    and idempotency_key = 'migration-owner-change-key-01'
+    and organization_id = v_org
+ ) <> 1 then
+  raise exception 'IDEMPOTENCY_REPLAY_RECEIPT_COUNT_MISMATCH';
+ end if;
+end $$;
+rollback;
 
 -- The deferred owner graph rejects any organization committed without its owner graph.
 do $$
@@ -221,6 +543,8 @@ create trigger test_reject_selected_audit_event
 before insert on governance.audit_events
 for each row execute function governance.test_reject_selected_audit_event();
 
+begin;
+set local role zoon_org_writer;
 do $$
 begin
  begin
@@ -228,13 +552,14 @@ begin
   perform internal.create_developer_organization(
    'Audit Rollback Test','FREELANCER','00000000-0000-4000-8000-000000000002',
    'audit-rollback-test','migration-test-key-audit01',
-   repeat('d',64),'migration-test-audit-failure'
+   repeat('d',64),'migration-test-audit-failure','AUTO'
   );
   raise exception 'AUDIT_FAILURE_DID_NOT_ABORT_CREATION';
  exception when others then
   if sqlerrm <> 'INJECTED_AUDIT_FAILURE' then raise; end if;
  end;
 end $$;
+rollback;
 
 do $$
 begin

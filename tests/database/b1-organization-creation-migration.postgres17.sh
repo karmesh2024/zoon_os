@@ -43,17 +43,19 @@ psql_cmd=(psql "$ZOON_TEST_DATABASE_URL" --no-psqlrc --set ON_ERROR_STOP=1)
 "${psql_cmd[@]}" --file "$repo_root/supabase/migrations/20261208105924_remove_temporary_identity_reader_membership.sql"
 "${psql_cmd[@]}" --file "$repo_root/supabase/migrations/20261211180000_007_b1_atomic_organization_creation.sql"
 "${psql_cmd[@]}" --file "$repo_root/supabase/migrations/20261211210000_008_b1_platform_user_directory_reader.sql"
+"${psql_cmd[@]}" --file "$repo_root/supabase/migrations/20261213203000_009_b1_organization_creation_contract_hardening.sql"
 "${psql_cmd[@]}" --file "$repo_root/tests/database/b1-organization-creation-migration.postgres17.sql"
 
 run_actual_create() {
   psql "$ZOON_TEST_DATABASE_URL" --no-psqlrc --quiet --tuples-only --no-align \
     --set ON_ERROR_STOP=1 \
     --command "begin;
+      set local role zoon_org_writer;
       select set_config('request.jwt.claim.sub','10000000-0000-4000-8000-000000000001',true);
       select internal.create_developer_organization(
         'Concurrent Migration Test','FREELANCER','00000000-0000-4000-8000-000000000002',
         'migration-concurrent','migration-concurrent-key-0001',
-        repeat('e',64),'migration-concurrent-test'
+        repeat('e',64),'migration-concurrent-test','AUTO'
       )->>'organizationId';
       commit;" | tail -n 1
 }

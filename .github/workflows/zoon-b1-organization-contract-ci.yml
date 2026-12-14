@@ -15,6 +15,7 @@ on:
       - "src/app/mother-core/users/page.tsx"
       - "src/lib/platform/organization-creation-input.ts"
       - "src/lib/platform/organization-creation-input.test.ts"
+      - "src/lib/platform/organization-creation-repository.test.ts"
       - "tests/database/b1-platform-user-directory-rls.postgres17.sql"
       - "tests/database/b1-organization-creation-transaction.postgres17.sql"
       - "tests/database/b1-organization-idempotency-concurrency.postgres17.sh"
@@ -22,6 +23,7 @@ on:
       - "tests/database/b1-organization-creation-migration.postgres17.sh"
       - "supabase/migrations/20261211180000_007_b1_atomic_organization_creation.sql"
       - "supabase/migrations/20261211210000_008_b1_platform_user_directory_reader.sql"
+      - "supabase/migrations/20261213203000_009_b1_organization_creation_contract_hardening.sql"
       - "src/lib/auth/require-platform-permission.ts"
       - "src/lib/auth/require-platform-permission.test.ts"
       - "src/lib/auth/resolve-current-platform-principal.ts"
@@ -42,16 +44,20 @@ on:
       - "src/app/api/platform/users/directory/route.ts"
       - "src/app/api/platform/users/directory/route.test.ts"
       - "src/lib/platform/platform-user-directory-repository.ts"
+      - "src/lib/platform/organization-creation-repository.ts"
       - "src/domains/mother-core/PlatformUserDirectory.tsx"
       - "src/app/mother-core/users/page.tsx"
       - "src/lib/platform/organization-creation-input.ts"
       - "src/lib/platform/organization-creation-input.test.ts"
+      - "src/lib/platform/organization-creation-repository.test.ts"
       - "tests/database/b1-platform-user-directory-rls.postgres17.sql"
       - "tests/database/b1-organization-creation-transaction.postgres17.sql"
       - "tests/database/b1-organization-idempotency-concurrency.postgres17.sh"
       - "tests/database/b1-organization-creation-migration.postgres17.sql"
       - "tests/database/b1-organization-creation-migration.postgres17.sh"
       - "supabase/migrations/20261211180000_007_b1_atomic_organization_creation.sql"
+      - "supabase/migrations/20261211210000_008_b1_platform_user_directory_reader.sql"
+      - "supabase/migrations/20261213203000_009_b1_organization_creation_contract_hardening.sql"
       - "src/lib/auth/require-platform-permission.ts"
       - "src/lib/auth/require-platform-permission.test.ts"
       - "src/lib/auth/resolve-current-platform-principal.ts"
@@ -131,7 +137,7 @@ jobs:
         run: bash tests/database/b1-organization-creation-migration.postgres17.sh
 
       - name: Test organization input contract and platform permission guard
-        run: npx jest --runInBand src/lib/platform/organization-creation-input.test.ts src/lib/auth/require-platform-permission.test.ts src/app/api/platform/organizations/route.test.ts src/app/api/platform/users/directory/route.test.ts
+        run: npx jest --runInBand src/lib/platform/organization-creation-input.test.ts src/lib/platform/organization-creation-repository.test.ts src/lib/auth/require-platform-permission.test.ts src/app/api/platform/organizations/route.test.ts src/app/api/platform/users/directory/route.test.ts
 
       - name: Lint B1 organization preview UI
         run: npx eslint src/domains/mother-core/OrganizationCreationPreview.tsx src/app/mother-core/organizations/page.tsx src/domains/mother-core/PlatformUserDirectory.tsx src/app/mother-core/users/page.tsx src/app/api/platform/organizations/route.ts src/app/api/platform/organizations/route.test.ts src/app/api/platform/users/directory/route.ts src/app/api/platform/users/directory/route.test.ts src/lib/platform/platform-user-directory-repository.ts src/lib/platform/organization-creation-repository.ts

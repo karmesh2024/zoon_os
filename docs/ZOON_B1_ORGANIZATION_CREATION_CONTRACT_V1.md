@@ -222,3 +222,23 @@ A SELECT-only information_schema.columns inspection was performed against the in
 6. This column inspection does not provide the complete check/FK/trigger definitions for every table. The writer SQL must still be tested against the exact disposable PostgreSQL schema before a remote change proposal is submitted.
 
 No database state was changed by this inspection.
+
+---
+
+## 15. Approved Platform Owner Reconciliation Addendum (2026-12-13)
+
+The following decisions were explicitly approved by the `Platform Owner` and supersede conflicting earlier V1 design text where noted:
+
+1. **Writer Trust Boundary (Alternative A — Modular Monolith Server Boundary):**
+   - `internal.create_developer_organization` remains a `SECURITY DEFINER` function owned by `postgres` with pinned `search_path`, invoked only by `zoon_org_writer` (`EXECUTE` only; zero direct table privileges).
+   - Earlier V1 preference text (`§6` "Default to ordinary invoker behavior") is superseded for B1 by this narrow `SECURITY DEFINER` boundary.
+   - `zoon_org_writer_login` is an exclusive trusted server secret (`ZOON_ORG_WRITER_DATABASE_URL`). No HMAC assertion layer or `service_role` fallback is added in B1.
+2. **Initial Owner Eligibility:**
+   - The database function (`20261213203000_009_b1_organization_creation_contract_hardening.sql`) requires `identity.users.status = 'ACTIVE'` **and** an `identity.auth_identities` row for `p_initial_owner_user_id` with `auth_user_id IS NOT NULL` and `email_verified = true` (returning `422 INITIAL_OWNER_AUTH_LINK_REQUIRED` when missing/unverified, and `422 INITIAL_OWNER_NOT_ACTIVE` when inactive/missing user — superseding the `403 INITIAL_OWNER_NOT_ACTIVE` status wording in `§8`).
+   - Migration `008` (`zoon_org_directory_reader`) remains unchanged; `OrganizationCreationPreview.tsx` explains directory vs DB-enforced Auth eligibility while keeping the database authoritative.
+3. **Explicit vs Auto `slug` Contract (including Arabic Names):**
+   - `EXPLICIT` (non-empty `slug` supplied): single insert attempt; any collision returns `409 SLUG_CONFLICT` without silent mutation.
+   - `AUTO` (`slug` omitted/empty): Latin names normalize to a safe base with bounded collision-suffix retry (`rtrim(..., '-')`); pure Arabic or non-Latin names (`slugBase = null`) generate `org-<random_hex>` directly instead of `"organization"`.
+   - `requestHash` is computed deterministically from normalized inputs + `slugMode` + `slugBase` **before** any random suffix is generated, and idempotency check/replay runs before slug allocation, returning the original committed `response_payload` (including the generated `slug`).
+4. **Read-Back Verification Scope for B1:**
+   - Adding `GET /api/platform/organizations` is deferred out of B1. B1 read-back acceptance is verified via `POST` response + UI display + read-only `SELECT` inspection in Zoon PostgreSQL.

@@ -144,6 +144,21 @@ describe("POST /api/platform/organizations", () => {
     });
   });
 
+  it("returns 409 SLUG_CONFLICT when an explicit slug collides", async () => {
+    mockCreateDeveloperOrganization.mockRejectedValue(
+      new OrganizationCreationRepositoryError("SLUG_CONFLICT")
+    );
+
+    const response = await POST(
+      makeRequest(JSON.stringify({ ...validBody, slug: "existing-org" }))
+    );
+
+    expect(response.status).toBe(409);
+    expect(await response.json()).toMatchObject({
+      code: "SLUG_CONFLICT",
+    });
+  });
+
   it("returns 422 when the initial owner is not active", async () => {
     mockCreateDeveloperOrganization.mockRejectedValue(
       new OrganizationCreationRepositoryError("INITIAL_OWNER_NOT_ACTIVE")
@@ -154,6 +169,19 @@ describe("POST /api/platform/organizations", () => {
     expect(response.status).toBe(422);
     expect(await response.json()).toMatchObject({
       code: "INITIAL_OWNER_NOT_ACTIVE",
+    });
+  });
+
+  it("returns 422 when the initial owner lacks a verified auth link", async () => {
+    mockCreateDeveloperOrganization.mockRejectedValue(
+      new OrganizationCreationRepositoryError("INITIAL_OWNER_AUTH_LINK_REQUIRED")
+    );
+
+    const response = await POST(makeRequest(JSON.stringify(validBody)));
+
+    expect(response.status).toBe(422);
+    expect(await response.json()).toMatchObject({
+      code: "INITIAL_OWNER_AUTH_LINK_REQUIRED",
     });
   });
 

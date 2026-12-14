@@ -15,7 +15,9 @@ export interface CreatedDeveloperOrganization {
 
 export type OrganizationCreationFailureCode =
   | "IDEMPOTENCY_CONFLICT"
+  | "SLUG_CONFLICT"
   | "INITIAL_OWNER_NOT_ACTIVE"
+  | "INITIAL_OWNER_AUTH_LINK_REQUIRED"
   | "PLATFORM_AUTHORITY_REQUIRED"
   | "ORGANIZATION_CREATION_UNAVAILABLE";
 
@@ -102,8 +104,19 @@ function mapDatabaseFailure(error: unknown): OrganizationCreationRepositoryError
   if (message === "IDEMPOTENCY_KEY_REUSED_WITH_DIFFERENT_REQUEST") {
     return new OrganizationCreationRepositoryError("IDEMPOTENCY_CONFLICT");
   }
+  if (
+    message === "ORGANIZATION_SLUG_CONFLICT" ||
+    message === "ORGANIZATION_SLUG_ALLOCATION_FAILED"
+  ) {
+    return new OrganizationCreationRepositoryError("SLUG_CONFLICT");
+  }
   if (message === "ACTIVE_INITIAL_OWNER_REQUIRED") {
     return new OrganizationCreationRepositoryError("INITIAL_OWNER_NOT_ACTIVE");
+  }
+  if (message === "INITIAL_OWNER_AUTH_IDENTITY_REQUIRED") {
+    return new OrganizationCreationRepositoryError(
+      "INITIAL_OWNER_AUTH_LINK_REQUIRED"
+    );
   }
   if (
     code === "42501" ||
@@ -152,16 +165,17 @@ export async function createDeveloperOrganization(
 
     const result = await client.query<CreationRow>(
       `select internal.create_developer_organization(
-        $1, $2, $3::uuid, $4, $5, $6, $7
+        $1, $2, $3::uuid, $4, $5, $6, $7, $8
       ) as result`,
       [
         input.name,
         input.organizationType,
         input.initialOwnerUserId,
-        input.slug,
+        input.slugBase,
         input.idempotencyKey,
         requestHash,
         randomUUID(),
+        input.slugMode,
       ]
     );
 

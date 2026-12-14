@@ -1,6 +1,7 @@
 'use client';
 
 import React, { FormEvent, useEffect, useMemo, useState } from 'react';
+import { getZoonBrowserClient } from '@/lib/supabase/zoon-browser';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -29,14 +30,40 @@ interface CreatedOrganization {
 
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
-function makeSlug(name: string) {
-  return name.normalize('NFKD')
+function makeAutoSlugBase(name: string): string | null {
+  const normalized = name.normalize('NFKD')
     .replace(/[\u0300-\u036f]/g, '')
     .toLowerCase()
     .replace(/[^a-z0-9]+/g, '-')
     .replace(/^-+|-+$/g, '')
     .slice(0, 40)
-    .replace(/-+$/g, '') || 'organization';
+    .replace(/-+$/g, '');
+  return normalized.length >= 2 ? normalized : null;
+}
+
+async function fetchWithFreshZoonSession(
+  url: string,
+  init: RequestInit
+): Promise<Response> {
+  let supabase: ReturnType<typeof getZoonBrowserClient> | null = null;
+  try {
+    supabase = getZoonBrowserClient();
+    await supabase.auth.getSession();
+  } catch {
+    supabase = null;
+  }
+
+  const response = await fetch(url, init);
+  if (response.status === 401 && supabase) {
+    const { data } = await supabase.auth.refreshSession().catch(() => ({
+      data: { session: null },
+    }));
+    if (data.session) {
+      return fetch(url, init);
+    }
+  }
+
+  return response;
 }
 
 function shortenId(value: string) {
@@ -62,13 +89,15 @@ export function OrganizationCreationPreview() {
   const [createdOrganization, setCreatedOrganization] = useState<CreatedOrganization | null>(null);
 
   const normalizedName = useMemo(() => name.normalize('NFKC').trim().replace(/\s+/g, ' '), [name]);
-  const effectiveSlug = slug.trim() ? slug.trim().toLowerCase() : makeSlug(normalizedName);
+  const explicitSlug = slug.trim().toLowerCase();
+  const isExplicitSlug = explicitSlug.length > 0;
+  const autoSlugBase = useMemo(() => makeAutoSlugBase(normalizedName), [normalizedName]);
   const selectedOwner = directoryUsers.find((user) => user.user_id === ownerId) ?? null;
 
   useEffect(() => {
     let active = true;
 
-    fetch('/api/platform/users/directory', {
+    fetchWithFreshZoonSession('/api/platform/users/directory', {
       method: 'GET',
       cache: 'no-store',
       headers: { accept: 'application/json' },
@@ -108,7 +137,7 @@ export function OrganizationCreationPreview() {
     setDirectoryLoadingMore(true);
     setDirectoryError(null);
     try {
-      const response = await fetch(
+      const response = await fetchWithFreshZoonSession(
         `/api/platform/users/directory?cursor=${encodeURIComponent(directoryCursor)}`,
         { method: 'GET', cache: 'no-store', headers: { accept: 'application/json' } }
       );
@@ -131,10 +160,10 @@ export function OrganizationCreationPreview() {
     setServerMessage(null);
     setCreatedOrganization(null);
     try {
-      const response = await fetch('/api/platform/organizations', {
+      const response = await fetchWithFreshZoonSession('/api/platform/organizations', {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
-        body: JSON.stringify(preview),
+        body: JSON.stringify(preview.requestPayload),
       });
       const payload: unknown = await response.json().catch(() => ({}));
       if (!response.ok) {
@@ -142,7 +171,9 @@ export function OrganizationCreationPreview() {
         const code = typeof result.code === 'string' ? result.code : 'REQUEST_FAILED';
         const messages: Record<string, string> = {
           IDEMPOTENCY_CONFLICT: 'مفتاح منع التكرار مستخدم لطلب مختلف. أنشئ مفتاحاً جديداً.',
+          SLUG_CONFLICT: 'المعرّف المختصر (Slug) الصريح محجوز بالفعل. اختر قيمة أخرى أو اتركه فارغاً للتوليد التلقائي.',
           INITIAL_OWNER_NOT_ACTIVE: 'المستخدم المختار لم يعد نشطاً. حدّث دليل المستخدمين واختر مستخدماً نشطاً.',
+          INITIAL_OWNER_AUTH_LINK_REQUIRED: 'المستخدم المختار نشط في الدليل لكنه لا يملك ربط Zoon Auth موثقاً (auth_user_id و email_verified).',
           PLATFORM_AUTHORITY_REQUIRED: 'الحساب الحالي لا يملك صلاحية تنفيذ العملية.',
           ORGANIZATION_CREATION_UNAVAILABLE: 'خدمة الإنشاء غير متاحة حالياً. لم يتم تأكيد أي حفظ.',
         };
@@ -169,7 +200,7 @@ export function OrganizationCreationPreview() {
     if (normalizedName.length < 2 || normalizedName.length > 120) next.push('اسم المؤسسة مطلوب (من 2 إلى 120 حرفاً).');
     if (!UUID_PATTERN.test(ownerId) || !selectedOwner) next.push('اختر المالك الأول من دليل المستخدمين النشطين.');
     if (idempotencyKey.trim().length < 16 || idempotencyKey.trim().length > 128 || !/^[A-Za-z0-9._:-]+$/.test(idempotencyKey.trim())) next.push('مفتاح منع التكرار يجب أن يكون من 16 إلى 128 حرفاً وألا يحتوي مسافات.');
-    if (effectiveSlug.length < 2 || effectiveSlug.length > 48 || !/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(effectiveSlug)) next.push('صيغة slug غير صحيحة.');
+    if (isExplicitSlug && (explicitSlug.length < 2 || explicitSlug.length > 48 || !/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(explicitSlug))) next.push('صيغة slug الصريح غير صحيحة.');
     setErrors(next);
     setChecked(next.length === 0);
     setServerMessage(null);
@@ -177,11 +208,16 @@ export function OrganizationCreationPreview() {
   }
 
   const preview = checked ? {
-    name: normalizedName,
-    organizationType,
-    initialOwnerUserId: ownerId,
-    idempotencyKey: idempotencyKey.trim(),
-    slug: effectiveSlug,
+    requestPayload: {
+      name: normalizedName,
+      organizationType,
+      initialOwnerUserId: ownerId,
+      idempotencyKey: idempotencyKey.trim(),
+      ...(isExplicitSlug ? { slug: explicitSlug } : {}),
+    },
+    isExplicitSlug,
+    explicitSlug,
+    autoSlugBase,
   } : null;
 
   return (
@@ -263,13 +299,19 @@ export function OrganizationCreationPreview() {
                       {directoryLoadingMore ? 'جارٍ تحميل المزيد…' : 'تحميل المزيد من المستخدمين'}
                     </Button>
                   )}
-                  {selectedOwner && <p dir="ltr" className="break-all text-left font-mono text-xs text-slate-500">{selectedOwner.user_id}</p>}
-                  <p className="text-xs text-slate-500">الاختيار من الدليل المعتمد فقط؛ الخادم يعيد التحقق من نشاط المالك قبل الإنشاء.</p>
+                  {selectedOwner && (
+                    <div className="space-y-1 rounded-md border border-slate-800 bg-slate-950/70 p-2.5 text-xs">
+                      <p dir="ltr" className="break-all text-left font-mono text-slate-400">{selectedOwner.user_id}</p>
+                      <p className="text-emerald-300">حالة الدليل: {selectedOwner.status}</p>
+                      <p className="text-slate-400">أهلية المالك (ربط Auth وتوثيق البريد): تُتحقق نهائياً في قاعدة البيانات عند التنفيذ؛ الدليل العام لا يكشف بيانات المصادقة.</p>
+                    </div>
+                  )}
+                  <p className="text-xs text-slate-500">الاختيار من الدليل المعتمد فقط؛ قاعدة البيانات تتحقق من حالة المستخدم وتوثيق ربط Zoon Auth قبل الإنشاء.</p>
                 </div>
                 <div className="space-y-2">
                   <label htmlFor="organization-slug" className="text-sm font-semibold">المعرّف المختصر (Slug — اختياري)</label>
-                  <Input id="organization-slug" value={slug} onChange={(event) => { setSlug(event.target.value); setChecked(false); }} placeholder={makeSlug(normalizedName) || 'acme-automation'} dir="ltr" className="border-slate-700 bg-slate-950 font-mono text-left" />
-                  <p className="text-xs text-slate-500">يُقترح تلقائياً من الاسم، وتُعالج تعارضات الحجز داخل قاعدة البيانات.</p>
+                  <Input id="organization-slug" value={slug} onChange={(event) => { setSlug(event.target.value); setChecked(false); }} placeholder={autoSlugBase ?? 'org-<auto>'} dir="ltr" className="border-slate-700 bg-slate-950 font-mono text-left" />
+                  <p className="text-xs text-slate-500">اتركه فارغاً للتوليد التلقائي (أو بصيغة org-&lt;random_hex&gt; للأسماء العربية). إدخال قيمة صريحة يرفض التصادم بحالة 409 دون تعديلها.</p>
                 </div>
                 <div className="space-y-2">
                   <div className="flex items-center justify-between gap-2">
@@ -298,11 +340,25 @@ export function OrganizationCreationPreview() {
                 <>
                   <Badge className="border border-emerald-500/40 bg-emerald-500/10 text-emerald-300">اجتاز تحقق المدخلات</Badge>
                   <dl className="space-y-3 text-sm">
-                    <div><dt className="text-xs text-slate-500">اسم المؤسسة</dt><dd className="mt-1 font-semibold">{preview.name}</dd></div>
-                    <div><dt className="text-xs text-slate-500">نوع الكيان</dt><dd className="mt-1">{preview.organizationType === 'DEVELOPER_COMPANY' ? 'شركة تطوير برمجيات' : 'مطور مستقل'}</dd></div>
-                    <div><dt className="text-xs text-slate-500">المالك الأول</dt><dd className="mt-1">{selectedOwner?.display_name || 'مستخدم بدون اسم'}</dd><dd dir="ltr" className="mt-1 break-all text-left font-mono text-xs text-slate-400">{preview.initialOwnerUserId}</dd></div>
-                    <div><dt className="text-xs text-slate-500">Slug المقترح</dt><dd dir="ltr" className="mt-1 text-left font-mono">{preview.slug}</dd></div>
-                    <div><dt className="text-xs text-slate-500">مفتاح منع التكرار</dt><dd dir="ltr" className="mt-1 break-all text-left font-mono text-xs">{preview.idempotencyKey}</dd></div>
+                    <div><dt className="text-xs text-slate-500">اسم المؤسسة</dt><dd className="mt-1 font-semibold">{preview.requestPayload.name}</dd></div>
+                    <div><dt className="text-xs text-slate-500">نوع الكيان</dt><dd className="mt-1">{preview.requestPayload.organizationType === 'DEVELOPER_COMPANY' ? 'شركة تطوير برمجيات' : 'مطور مستقل'}</dd></div>
+                    <div>
+                      <dt className="text-xs text-slate-500">المالك الأول</dt>
+                      <dd className="mt-1">{selectedOwner?.display_name || 'مستخدم بدون اسم'}</dd>
+                      <dd dir="ltr" className="mt-1 break-all text-left font-mono text-xs text-slate-400">{preview.requestPayload.initialOwnerUserId}</dd>
+                      <dd className="mt-1 text-xs text-slate-400">الحالة بالدليل: {selectedOwner?.status ?? 'ACTIVE'} · يتطلب ربط Auth موثّقاً عند الحفظ</dd>
+                    </div>
+                    <div>
+                      <dt className="text-xs text-slate-500">نمط Slug</dt>
+                      {preview.isExplicitSlug ? (
+                        <dd dir="ltr" className="mt-1 text-left font-mono">{preview.explicitSlug} <span className="font-sans text-xs text-amber-300">(صريح — يرفض التصادم بـ 409)</span></dd>
+                      ) : preview.autoSlugBase ? (
+                        <dd className="mt-1 text-slate-200">تلقائي من الاسم (<span dir="ltr" className="font-mono">{preview.autoSlugBase}</span> مع لاحقة عند التصادم)</dd>
+                      ) : (
+                        <dd className="mt-1 text-slate-200">تلقائي لاسم غير لاتيني (<span dir="ltr" className="font-mono">org-&lt;random_hex&gt;</span> من قاعدة البيانات)</dd>
+                      )}
+                    </div>
+                    <div><dt className="text-xs text-slate-500">مفتاح منع التكرار</dt><dd dir="ltr" className="mt-1 break-all text-left font-mono text-xs">{preview.requestPayload.idempotencyKey}</dd></div>
                   </dl>
                   <section className="rounded-lg border border-slate-800 bg-slate-950/70 p-3">
                     <p className="text-sm font-bold text-slate-200">الأدوار التي سيُنشئها النظام</p>
