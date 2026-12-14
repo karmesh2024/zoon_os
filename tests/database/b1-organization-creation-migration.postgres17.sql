@@ -653,7 +653,7 @@ returns trigger
 language plpgsql
 security definer
 set search_path = pg_catalog, identity
-as $
+as $$
 begin
   if new.user_id = '00000000-0000-4000-8000-000000000009'::uuid
      and exists (
@@ -665,7 +665,7 @@ begin
   end if;
   return new;
 end;
-$;
+$$;
 alter function identity.test_b1_suppress_owner_insert() owner to postgres;
 revoke all on function identity.test_b1_suppress_owner_insert()
   from public, anon, authenticated, service_role, zoon_org_writer;
@@ -675,7 +675,7 @@ returns trigger
 language plpgsql
 security definer
 set search_path = pg_catalog, identity
-as $
+as $$
 begin
   if exists (
     select 1
@@ -689,7 +689,7 @@ begin
   end if;
   return new;
 end;
-$;
+$$;
 alter function identity.test_b1_suppress_role_assignment_insert() owner to postgres;
 revoke all on function identity.test_b1_suppress_role_assignment_insert()
   from public, anon, authenticated, service_role, zoon_org_writer;
@@ -705,7 +705,7 @@ for each row execute function identity.test_b1_suppress_role_assignment_insert()
 -- Immediate constraint checks still reject both malformed owner graphs.
 begin;
 set local role zoon_org_writer;
-do $
+do $$
 begin
   perform set_config('request.jwt.claim.sub','10000000-0000-4000-8000-000000000001',true);
   begin
@@ -723,12 +723,12 @@ begin
     end if;
   end;
 end
-$;
+$$;
 rollback;
 
 begin;
 set local role zoon_org_writer;
-do $
+do $$
 begin
   perform set_config('request.jwt.claim.sub','10000000-0000-4000-8000-000000000001',true);
   begin
@@ -746,7 +746,7 @@ begin
     end if;
   end;
 end
-$;
+$$;
 rollback;
 
 -- Snapshot all seven tables that must remain unchanged when a real COMMIT fails.
@@ -778,7 +778,7 @@ select
   set_config('zoon.commit_message', :'LAST_ERROR_MESSAGE', false);
 \set ON_ERROR_STOP on
 
-do $
+do $$
 begin
   if current_setting('zoon.commit_error', true) is distinct from 'true'
      or current_setting('zoon.commit_sqlstate', true) is distinct from 'P0001'
@@ -787,7 +787,7 @@ begin
     raise exception 'B1_OWNER_GRAPH_COMMIT_FAILURE_NOT_CAPTURED';
   end if;
 end
-$;
+$$;
 
 -- A real COMMIT under zoon_org_writer must fail when the owner's role assignment is absent.
 begin;
@@ -807,7 +807,7 @@ select
   set_config('zoon.commit_message', :'LAST_ERROR_MESSAGE', false);
 \set ON_ERROR_STOP on
 
-do $
+do $$
 begin
   if current_setting('zoon.commit_error', true) is distinct from 'true'
      or current_setting('zoon.commit_sqlstate', true) is distinct from 'P0001'
@@ -816,10 +816,10 @@ begin
     raise exception 'B1_ROLE_GRAPH_COMMIT_FAILURE_NOT_CAPTURED';
   end if;
 end
-$;
+$$;
 
 -- No organization, ownership, membership, role, assignment, receipt or audit row survived.
-do $
+do $$
 declare
   v_before record;
 begin
@@ -844,7 +844,7 @@ begin
     raise exception 'B1_FAILED_COMMIT_LEFT_TEST_ORGANIZATION';
   end if;
 end
-$;
+$$;
 
 -- Remove all test-only objects and fixture identity. The five production constraints remain.
 drop trigger test_b1_suppress_owner_insert on identity.organization_ownerships;
