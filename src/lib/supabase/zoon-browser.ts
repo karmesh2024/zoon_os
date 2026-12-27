@@ -26,6 +26,7 @@ export function getZoonBrowserClient(): SupabaseClient {
     throw new Error("عنوان Zoon Supabase يجب أن يستخدم HTTPS.");
   }
 
-  client = createBrowserClient(parsed.origin, anonKey);
-  return client;
+  const browserClient = createBrowserClient(parsed.origin, anonKey);
+  client = browserClient;
+  return browserClient;
 }
