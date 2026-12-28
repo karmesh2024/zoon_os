@@ -26,7 +26,22 @@ export function getZoonBrowserClient(): SupabaseClient {
     throw new Error("عنوان Zoon Supabase يجب أن يستخدم HTTPS.");
   }
 
-  const browserClient = createBrowserClient(parsed.origin, anonKey);
+  const projectRef = parsed.hostname.split(".")[0];
+  const browserClient = createBrowserClient(parsed.origin, anonKey, {
+    // Prevent @supabase/ssr's global browser singleton from returning or
+    // overwriting the legacy project client in src/lib/supabase/client.ts.
+    isSingleton: false,
+    cookieOptions: {
+      name: `sb-${projectRef}-auth-token`,
+      path: "/",
+      sameSite: "lax",
+    },
+  });
   client = browserClient;
   return browserClient;
+}
+
+/** Test-only reset hook; does not expose credentials. */
+export function resetZoonBrowserClientForTests(): void {
+  client = null;
 }

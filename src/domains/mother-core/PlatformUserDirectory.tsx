@@ -1,7 +1,8 @@
 'use client';
 
-import { useCallback, useEffect, useState } from 'react';
-import { getZoonBrowserClient } from '@/lib/supabase/zoon-browser';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import Link from 'next/link';
+import { fetchWithZoonSession } from '@/lib/auth/fetch-with-zoon-session';
 
 interface DirectoryUser {
   user_id: string;
@@ -20,36 +21,13 @@ function getDirectoryError(status: number): string {
   return 'دليل المستخدمين غير متاح حالياً. تحقق من إعداد قارئ قاعدة البيانات وصلاحياته.';
 }
 
-async function fetchDirectoryWithFreshSession(
-  pageCursor: string | null
-): Promise<Response> {
+function fetchDirectoryPage(pageCursor: string | null): Promise<Response> {
   const query = pageCursor ? `?cursor=${encodeURIComponent(pageCursor)}` : '';
-  const url = `/api/platform/users/directory${query}`;
-  const requestInit: RequestInit = {
+  return fetchWithZoonSession(`/api/platform/users/directory${query}`, {
     method: 'GET',
     cache: 'no-store',
     headers: { accept: 'application/json' },
-  };
-
-  let supabase: ReturnType<typeof getZoonBrowserClient> | null = null;
-  try {
-    supabase = getZoonBrowserClient();
-    await supabase.auth.getSession();
-  } catch {
-    supabase = null;
-  }
-
-  const response = await fetch(url, requestInit);
-  if (response.status === 401 && supabase) {
-    const { data } = await supabase.auth.refreshSession().catch(() => ({
-      data: { session: null },
-    }));
-    if (data.session) {
-      return fetch(url, requestInit);
-    }
-  }
-
-  return response;
+  });
 }
 
 export function PlatformUserDirectory() {
@@ -59,14 +37,21 @@ export function PlatformUserDirectory() {
   const [previousCursors, setPreviousCursors] = useState<Array<string | null>>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [authRequired, setAuthRequired] = useState(false);
+  const requestInFlight = useRef(false);
+  const initialPagePromise = useRef<Promise<{ ok: boolean; status: number; payload: unknown }> | null>(null);
 
   const loadPage = useCallback(async (pageCursor: string | null) => {
+    if (requestInFlight.current) return;
+    requestInFlight.current = true;
     setLoading(true);
     setError(null);
+    setAuthRequired(false);
     try {
-      const response = await fetchDirectoryWithFreshSession(pageCursor);
+      const response = await fetchDirectoryPage(pageCursor);
       const payload: unknown = await response.json().catch(() => ({}));
       if (!response.ok) {
+        setAuthRequired(response.status === 401);
         setError(getDirectoryError(response.status));
         setUsers([]);
         setNextCursor(null);
@@ -84,42 +69,54 @@ export function PlatformUserDirectory() {
       setNextCursor(null);
       setError('تعذر الاتصال بدليل المستخدمين. حاول مرة أخرى.');
     } finally {
+      requestInFlight.current = false;
       setLoading(false);
     }
   }, []);
 
   useEffect(() => {
     let active = true;
+    if (!initialPagePromise.current) {
+      requestInFlight.current = true;
+      initialPagePromise.current = fetchDirectoryPage(null)
+        .then(async (response) => {
+          const payload: unknown = await response.json().catch(() => ({}));
+          return { ok: response.ok, status: response.status, payload };
+        })
+        .finally(() => {
+          requestInFlight.current = false;
+        });
+    }
 
-    const loadInitialPage = async () => {
-      try {
-        const response = await fetchDirectoryWithFreshSession(null);
-        const payload: unknown = await response.json().catch(() => ({}));
+    initialPagePromise.current
+      .then((result) => {
         if (!active) return;
-        if (!response.ok) {
-          setError(getDirectoryError(response.status));
+        if (!result.ok) {
+          setAuthRequired(result.status === 401);
+          setError(getDirectoryError(result.status));
           setUsers([]);
           setNextCursor(null);
           return;
         }
-        const data = payload as DirectoryResponse;
+        const data = result.payload as DirectoryResponse;
         if (!Array.isArray(data.users)) {
           throw new Error('INVALID_DIRECTORY_RESPONSE');
         }
+        setAuthRequired(false);
         setUsers(data.users);
         setNextCursor(typeof data.next_cursor === 'string' ? data.next_cursor : null);
         setCursor(null);
-      } catch {
+      })
+      .catch(() => {
         if (!active) return;
         setUsers([]);
         setNextCursor(null);
         setError('تعذر الاتصال بدليل المستخدمين. حاول مرة أخرى.');
-      } finally {
+      })
+      .finally(() => {
         if (active) setLoading(false);
-      }
-    };
+      });
 
-    void loadInitialPage();
     return () => {
       active = false;
     };
@@ -140,8 +137,16 @@ export function PlatformUserDirectory() {
         </header>
 
         {error && (
-          <section role="alert" className="rounded-xl border border-amber-500/30 bg-amber-950/20 p-4 text-sm leading-7 text-amber-200">
-            {error}
+          <section role="alert" className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-500/30 bg-amber-950/20 p-4 text-sm leading-7 text-amber-200">
+            <span>{error}</span>
+            {authRequired && (
+              <Link
+                href="/sign-in"
+                className="rounded-lg bg-indigo-600 px-3 py-1.5 text-xs font-bold text-white hover:bg-indigo-500"
+              >
+                تسجيل الدخول بحساب Zoon
+              </Link>
+            )}
           </section>
         )}
 

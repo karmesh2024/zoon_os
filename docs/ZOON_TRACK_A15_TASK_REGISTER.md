@@ -1316,3 +1316,73 @@ No remote database changes were performed by this strategy update.
 - The provisioning change is recorded as provision_b1_runtime_login_principals; no passwords or connection strings were included in that database change or committed to GitHub.
 - Remaining runtime gate: set distinct strong passwords through a secure local password-entry workflow, configure ZOON_ORG_WRITER_DATABASE_URL and ZOON_ORG_DIRECTORY_DATABASE_URL in local .env.local only, then start Next.js and verify /mother-core/users and /mother-core/organizations. Never paste secrets into chat or commit them.
 - B1 remains OPEN until authenticated directory loading and an actual UI-driven organization creation/read-back have been verified.
+
+---
+
+### إغلاق مرحلة B2 — أساس قراءة المؤسسات (Organization Read Foundation) (2026-12-28)
+
+**الحالة:** **مغلقة (مقبولة مع متابعات غير مانعة)**
+**موضع المرحلة في الخطة:** وفق تسلسل **ZOON v2.0** (`B0 → B1 → B2 → B3 → BG`) في وثيقة `docs/B1_DEVELOPER_ORGANIZATION_FOUNDATION_DESIGN_2026-12-10.md` (§10)، تمثّل **B2** أساس قراءة وعرض المؤسسات (`organization list/details UI`) داخل Mother Core، وهي مستقلة عن تسمية البوابة الأقدم في القسم 2 (`B2 — schema and policies`) التي كانت تشير إلى ترحيلات الأساس `001–006`.
+**مشروع Supabase:** `jhnubdncxzvgiuoteawd` (`zoon-os`، PostgreSQL `17.12`، المنطقة `eu-central-1`). دون أي اتصال أو اعتماد على Remony.
+**الفرع:** `feature/b1-developer-organization-foundation-2026-12-10` (عند الالتزام `3664e40`، مع بقاء ملفات B2 وإصلاحات `401` الستة عشر متزامنة وغير ملتزم بها محليًا بانتظار اعتماد مستقل).
+
+#### أدلة القبول المتحققة
+
+| المجال | الحالة | الدليل الفعلي |
+|---|---|---|
+| اعتماد قارئ قاعدة البيانات وTLS | **ناجح** | ضُبط `ZOON_ORG_READER_DATABASE_URL` محليًا في `.env.local` (متجاهَل في Git ودون حفظ أي أسرار). تم التحقق عبر `src/lib/database/zoon-pg-tls.ts` على `aws-0-eu-central-1.pooler.supabase.com:5432` باستخدام شهادة `certs/prod-ca-2021.crt` مع `rejectUnauthorized: true`. |
+| أقل امتياز ومنع الكتابة | **ناجح** | أثبت الاتصال الحي أن `current_user = session_user = zoon_org_reader_login` وهو عضو في `zoon_org_reader` بالخصائص: `rolcanlogin = true`، `rolsuper = false`، `rolbypassrls = false`، `rolcreatedb = false`، `rolcreaterole = false`، `rolreplication = false`. صفر منح غير `SELECT` على الجداول أو الأعمدة؛ و`has_table_privilege` أعاد `false` لـ `INSERT`/`UPDATE`/`DELETE`/`TRUNCATE`/`REFERENCES`/`TRIGGER` عبر الجداول الثمانية جميعها، مع `USAGE` على مخطط `identity` فقط (`has_create = false`). |
+| عزل RLS الحي (8 جداول) | **ناجح** | أعاد كلٌّ من المعرّف غير المخوّل (`00000000-0000-4000-8000-000000000001`)، وغياب `request.jwt.claim.sub`، وتمرير `identity.users.id` غير المطابق لـAuth (`da8c38a6-cd00-4c50-bb9f-7036351ab0f0`) صفر صفوف عبر الجداول الثمانية: `identity.organizations`، `organization_ownerships`، `user_profiles`، `organization_memberships`، `organization_roles`، `role_permissions`، `permission_catalog`، `membership_role_assignments`، وأعاد `getPlatformOrganizationDetails` القيمة `null`. |
+| القراءة الحية عبر المستودع (المؤسستان) | **ناجح** | باستخدام `auth_user_id` الخاص بـ`PLATFORM_OWNER` (`4c47968d-8a55-4a75-81db-6e460da724d4`): أعادت `listPlatformOrganizations` المؤسستين النشطتين (`bb5764cc-3dc1-428b-9bf1-efb0b7623a41` `شركة اسكوب زوون للبرمجيات` / `DEVELOPER_COMPANY` / `org-3257ff5f19`؛ و`cb394a07-4967-4110-ac41-9882fb33af82` `ممدوح غانم` / `FREELANCER` / `org-9ec373648c`). وأعادت `getPlatformOrganizationDetails` عدد العضويات النشطة (`1`) لكل منهما، و5 أدوار نظامية لـ`اسكوب`، ودور `FREELANCER_OWNER` (4 صلاحيات) لـ`ممدوح`. |
+| `GET /api/platform/organizations` | **ناجح** | استجابات `200` حية بجلسة `Platform Owner` (`2.5s` و`1874ms`) بطلب واحد لكل تحميل ودون تكرار `401`. |
+| `GET /api/platform/organizations/[organizationId]` | **ناجح (المؤسستان HTTP 200 حيًا)** | • `اسكوب` (`bb5764cc-3dc1-428b-9bf1-efb0b7623a41`): HTTP `200` حي (`1714ms` في `task-786.log`).<br>• `ممدوح` (`cb394a07-4967-4110-ac41-9882fb33af82`): HTTP `200` حي موثّق من سجل جلسة `Platform Owner` (`GET /api/platform/organizations/cb394a07-4967-4110-ac41-9882fb33af82 200 in 2.3s`) إضافةً إلى التحقق الحي عبر مستودع B2 (`FREELANCER_OWNER`، 4 صلاحيات). |
+| رفض الوصول غير الموثّق والمنتحل (`401`) | **ناجح** | `7/7` طلبات حية (غياب الكوكي، انتحال `?authUserId`/`?user_id`/`x-auth-user-id`/`x-user-id`، ترويسة `Basic` مشوّهة، و`Bearer` JWT غير صالح) أعادت `401 {"error":"AUTH_REQUIRED","code":"AUTH_REQUIRED"}` دون أي تسريب للبيانات. |
+| واجهة Mother Core (`/mother-core/organizations`) | **ناجح** | يعرض `PlatformOrganizationRegistry.tsx` المؤسستين الحقيقيتين (`بيانات حقيقية`) ولوحة تفاصيل `اسكوب` كاملةً (5 أدوار مع صلاحياتها) اعتمادًا على `fetchWithZoonSession` ومسارات B2 فقط، دون `localStorage` أو `sessionStorage` أو بيانات تجريبية أو `fallback`، ودون عرض البريد الإلكتروني أو `auth_user_id`. كما أُصلح تباين أزرار `عرض التفاصيل` و`تحميل المزيد من المؤسسات` ومحاذاة RTL وعلامة `<bdi dir="ltr">` مع نجاح `ESLint` و`check:zoon-boundary` (`178` ملفًا، `0` مخالفات) و`git diff --check`. |
+| حواجز عدم الانحدار | **ناجح** | مسار `POST /api/platform/organizations` لم يتغير (مطابق لـ`HEAD` بعد تطبيع نهاية الأسطر). واختبارات Jest لمسارات B2 والهوية والإنشاء `10/10` (`82/82` اختبارًا ناجحًا). |
+
+#### البنود المؤجلة غير المانعة والدَين التوثيقي
+
+- **مؤجل (غير مانع):** اختبار HTTP `403` الحي باستخدام مستخدم مصادَق لا يملك `platform.organizations.read`. لم يُنشأ مستخدم تجريبي ثانٍ؛ والرفض مغطّى باختبارات الوحدات (`route.test.ts` و`[organizationId]/route.test.ts`) وعزل RLS الحي (`0` صفوف). يُعاد التحقق عند توفر مستخدم شرعي غير مخوّل.
+- **تم الإغلاق (2026-12-28):** استُعيد النص الأصلي الحرفي للهجرتين `supabase/migrations/20261227101240_010_b1_owner_graph_trigger_security_definer.sql` و`supabase/migrations/20261227135919_011_b2_platform_organization_reader_access.sql` محليًا من `supabase_migrations.schema_migrations` دون تعديل أو إعادة تطبيق على Supabase. وقد تم اعتماد الإصدار المسجّل فعليًا في Supabase (`20261227101240`) للهجرة `010` وحذف النسخة المكررة المطابقة بايت ببايت ذات الاسم السابق `20261214190000` من Git مع تحديث مراجع CI واختبار PostgreSQL 17.
+- **ملاحظة حوكمة منح الصلاحيات (إجراء خارج الهجرة 011):** نص الهجرة `011` الأصلي يمنح `SELECT` على مستوى أعمدة محددة فقط لكل جدول (مثلاً دون `organization_memberships.created_at` ودون `membership_role_assignments.assigned_by`). أما منح `SELECT` على مستوى الجداول الثمانية جميعها (والذي ظهر لاحقًا في فحص `information_schema.role_column_grants`) فقد كان **إجراءً لاحقًا مستقلًا خارج نص الهجرة `011`**، ولم تُنشأ له هجرة جديدة.
+- **تم الإغلاق (2026-12-28):** توثيق دليل HTTP `200` المستقل لمؤسسة `ممدوح` (`GET /api/platform/organizations/cb394a07-4967-4110-ac41-9882fb33af82 200 in 2.3s`) من سجل جلسة `Platform Owner`.
+- **مفتوح (ملاحظة أقل امتياز بسيطة):** أعاد جدول `identity.membership_role_assignments` صفر صفوف تحت `zoon_org_reader_login` (`SELECT` مقيّد بـRLS دون أي صلاحية كتابة) رغم عدم استخدامه في استعلامات B2 الحالية (وسيُستخدم ضمن قراءة الأعضاء في B3-1). كما أن `REVOKE ALL` على دالة `identity.can_read_platform_organizations()` في نص الهجرة `011` استثنى `PUBLIC, anon, authenticated` دون ذكر `service_role` صراحةً (ملاحظة للمراجعة اللاحقة دون تعديل).
+- **مفتوح (دَين عزل معماري مؤجل):** ما زال `src/lib/supabase/admin.ts` و17 ملفًا تحت `src/core/` و10 سكربتات تحت `src/tests/phase7-p0/` يعتمدون على `ZOON_SUPABASE_URL` الموجّه حاليًا إلى مشروع `remony` القديم (`yytjguijpbahrltqjdks`). لا يؤثر ذلك على B2 أو هوية Zoon (`NEXT_PUBLIC_ZOON_SUPABASE_URL`).
+- **ملاحظة بيانات:** قيمة `primaryOwnerDisplayName` هي `null` حاليًا لأن `identity.user_profiles.display_name` غير مضبوط لسجل المالك؛ لذا تعرض الواجهة المعرّف الداخلي المختصر بأمان.
+- **ملاحظة حد ثقة:** `ZOON_ORG_READER_DATABASE_URL` اعتماد خادمي حصري؛ وسياسات RLS المعتمدة على `request.jwt.claim.sub` لا تحمي من حامل بيانات اعتماد القارئ القادر على انتحال قيمة GUC مباشرةً.
+- **ملاحظة Git:** ملفات B2 وإصلاحات `401` الستة عشر (مع تحسينات `PlatformOrganizationRegistry.tsx`) ما زالت غير ملتزم بها في `D:\karmesh_githup\zoon-os-full` بانتظار إذن `commit`/`push` مستقل.
+
+---
+
+### B3 — إدارة أعضاء المؤسسة (Organization Member Management) (مقترح نطاق — لم يبدأ التنفيذ)
+
+**الحالة:** **مخطّط / لم يبدأ** (بانتظار موافقة `Platform Owner` على النطاق والقرارات المعمارية قبل أي تصميم تفصيلي أو migration أو كود).
+**موضع المرحلة:** وفق تسلسل **ZOON v2.0** (`B0 → B1 → B2 → B3 → BG`) في `docs/B1_DEVELOPER_ORGANIZATION_FOUNDATION_DESIGN_2026-12-10.md` (§10: *member management UI and endpoints (B3)*).
+
+#### الأهداف
+1. تمكين إدارة عضويات مؤسستَي `DEVELOPER_COMPANY` و`FREELANCER` وأدوارها بصورة محكومة وقابلة للتدقيق دون كسر قيود رسم المالك الأساسي أو مبدأ أقل امتياز.
+2. فرض التحقق الخادمي من هوية Zoon وصلاحية المنصة/المؤسسة (`platform.organizations.members.manage` / `developer.members.manage`) مع سياق RLS محلي للمعاملة.
+3. الحفاظ على معمارية Modular Monolith والعزل الكامل عن Remony و`service_role`.
+
+#### المخرجات المقترحة ضمن النطاق
+- **مسار قراءة الأعضاء:** عرض عضويات المؤسسة وحالاتها (`INVITED`, `ACTIVE`, `SUSPENDED`, `LEFT`, `REVOKED`) والأدوار المسندة (`identity.organization_memberships`، `identity.membership_role_assignments`، `identity.organization_roles`) عبر دور قراءة مقيّد دون تسريب البريد الإلكتروني أو معرّفات Auth إلا بموافقة صريحة.
+- **عمليات إدارة دورة الحياة:** أوامر معاملات ذرية ومؤمّنة بـIdempotency والتدقيق (`governance.audit_events` و`internal.idempotency_receipts`) عبر دور كاتب مخصّص أقل امتيازًا لإضافة/دعوة مستخدم نشط مؤهل، وإسناد/سحب الأدوار غير المالكية، وتعليق/إنهاء العضويات.
+- **حماية المالك الأساسي:** الإبقاء على قيد المالك الأساسي النشط الوحيد (الهجرتان `007` و`010`) ومنع أي عملية تترك المؤسسة بلا مالك أو تسحب دوره المالكي خارج مسار مستقل لنقل الملكية.
+- **واجهات API وMother Core:** نقاط نهاية تحت `/api/platform/organizations/[organizationId]/members` ولوحة أعضاء مدمجة في `/mother-core/organizations` بكل الحالات (`loading` / `empty` / `denied` / `unavailable` / `data`) دون بيانات تجريبية أو `localStorage`.
+
+#### خارج النطاق (Non-goals)
+- مؤسسات العملاء والـTenants وتفويضات الناشر للعميل.
+- مسارات المشاريع والأصول والإصدارات في Developer Workspace (مؤجلة إلى `B3-01` / `W1` / `BG` بعد استقرار B3).
+- إرسال رسائل بريد الدعوات عبر SMTP أو إنشاء حسابات Auth خارجية (ما لم يُوافق عليها بشكل مستقل).
+- مسار نقل الملكية الأساسية (ما لم يُدرَج كمهمة فرعية مستقلة).
+- إعادة استخدام `service_role` أو `postgres` أو أي اعتماد على Remony.
+
+#### معايير القبول المقترحة للمرحلة B3
+1. إثبات أدوار قراءة وكتابة مخصّصة أقل امتيازًا حيًا (دون `SUPERUSER` أو `BYPASSRLS` أو DML مباشر خارج الدوال والمنح المعتمدة).
+2. اختبارات RLS وAPI إيجابية وسلبية بين مؤسستين وهويتين لإثبات عدم تسرب القراءة أو الكتابة عبر المؤسسات، ورفض `401`/`403` لغير الموثّق أو غير المخوّل أو المنتحل.
+3. اختبارات الذرية والـIdempotency لإثبات تراجع كامل عند فشل التدقيق وإعادة النتيجة نفسها عند تكرار المفتاح (أو `409` عند اختلاف الحمولة).
+4. اختبارات قيد المالك الأساسي لإثبات رفض حذف أو تعليق أو خفض دور المالك الأساسي الوحيد من داخل قاعدة البيانات.
+5. عرض العضويات والأدوار الحقيقية داخل Mother Core دون بيانات تجريبية أو مصادر بديلة، مع التحقق الحي على مشروع Zoon المستقل.
+6. حفظ ملفات Migrations نصًا حرفيًا في `supabase/migrations/`، واجتياز الاختبارات و`ESLint` و`check:zoon-boundary` و`git diff --check`، وتحديث سجل المهام.
+
+*الانتقال بعد B3:* متابعة مسار `B3-01` / `W1` (تطوير Developer Workspace نحو نموذج Organization → Project والأصول والإصدارات) وفق `docs/BRANCH_REFERENCE_B3_01_ORGANIZATION_WORKSPACE_EVOLUTION.md` و`docs/ZOON_DATABASE_BUILD_EXECUTION_BLUEPRINT_V1.md`.

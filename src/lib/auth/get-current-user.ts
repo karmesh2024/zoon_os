@@ -88,13 +88,24 @@ function getCookieValues(cookieHeader: string): Map<string, string> {
  * Generic legacy cookie names are intentionally not accepted: they could
  * carry a session from Remony or another Supabase project.
  */
-function getAccessTokenFromCookies(request: NextRequest): string | null {
+type CookieTokenResult =
+  | { token: string }
+  | {
+      token: null;
+      reason:
+        | "MISSING_ZOON_PUBLIC_CONFIG"
+        | "MISSING_ZOON_AUTH_COOKIE"
+        | "INCOMPLETE_ZOON_AUTH_COOKIE_CHUNKS"
+        | "INVALID_ZOON_AUTH_COOKIE_PAYLOAD";
+    };
+
+function getAccessTokenFromCookies(request: NextRequest): CookieTokenResult {
   let projectRef: string;
   try {
     const { url } = getZoonPublicSupabaseConfig();
     projectRef = new URL(url).hostname.split(".")[0];
   } catch {
-    return null;
+    return { token: null, reason: "MISSING_ZOON_PUBLIC_CONFIG" };
   }
 
   const cookies = getCookieValues(request.headers.get("cookie") || "");
@@ -103,7 +114,8 @@ function getAccessTokenFromCookies(request: NextRequest): string | null {
 
   if (directValue) {
     const token = extractAccessToken(directValue);
-    if (token) return token;
+    if (token) return { token };
+    return { token: null, reason: "INVALID_ZOON_AUTH_COOKIE_PAYLOAD" };
   }
 
   // Supabase SSR may split large session cookies into numbered chunks.
@@ -116,14 +128,17 @@ function getAccessTokenFromCookies(request: NextRequest): string | null {
     .filter((chunk) => Number.isInteger(chunk.index) && chunk.index >= 0)
     .sort((a, b) => a.index - b.index);
 
-  if (
-    chunks.length > 0 &&
-    chunks.every((chunk, index) => chunk.index === index)
-  ) {
-    return extractAccessToken(chunks.map((chunk) => chunk.value).join(""));
+  if (chunks.length > 0) {
+    if (!chunks.every((chunk, index) => chunk.index === index)) {
+      return { token: null, reason: "INCOMPLETE_ZOON_AUTH_COOKIE_CHUNKS" };
+    }
+    const joined = chunks.map((chunk) => decodeCookieValue(chunk.value)).join("");
+    const token = extractAccessToken(joined);
+    if (token) return { token };
+    return { token: null, reason: "INVALID_ZOON_AUTH_COOKIE_PAYLOAD" };
   }
 
-  return null;
+  return { token: null, reason: "MISSING_ZOON_AUTH_COOKIE" };
 }
 
 async function verifyRequestUser(
@@ -136,13 +151,30 @@ async function verifyRequestUser(
     // A malformed or invalid explicit Authorization header must not fall back
     // to a different identity from browser cookies.
     const match = authorization.match(/^\s*Bearer\s+(.+?)\s*$/i);
-    if (!match) return null;
+    if (!match) {
+      apiLogger.warn("[auth] Rejected malformed Authorization header", {
+        reason: "MALFORMED_AUTHORIZATION_HEADER",
+      });
+      return null;
+    }
     token = match[1].trim();
   } else {
-    token = getAccessTokenFromCookies(request);
+    const cookieResult = getAccessTokenFromCookies(request);
+    if (cookieResult.token === null) {
+      apiLogger.warn("[auth] Zoon session cookie missing or unusable", {
+        reason: cookieResult.reason,
+      });
+      return null;
+    }
+    token = cookieResult.token;
   }
 
-  if (!token || token === "null" || token === "undefined") return null;
+  if (!token || token === "null" || token === "undefined") {
+    apiLogger.warn("[auth] Empty Zoon access token", {
+      reason: "EMPTY_ACCESS_TOKEN",
+    });
+    return null;
+  }
 
   let config;
   try {

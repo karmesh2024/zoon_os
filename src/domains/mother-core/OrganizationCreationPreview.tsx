@@ -1,7 +1,8 @@
 'use client';
 
-import React, { FormEvent, useEffect, useMemo, useState } from 'react';
-import { getZoonBrowserClient } from '@/lib/supabase/zoon-browser';
+import React, { FormEvent, useEffect, useMemo, useRef, useState } from 'react';
+import Link from 'next/link';
+import { fetchWithZoonSession } from '@/lib/auth/fetch-with-zoon-session';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -41,31 +42,6 @@ function makeAutoSlugBase(name: string): string | null {
   return normalized.length >= 2 ? normalized : null;
 }
 
-async function fetchWithFreshZoonSession(
-  url: string,
-  init: RequestInit
-): Promise<Response> {
-  let supabase: ReturnType<typeof getZoonBrowserClient> | null = null;
-  try {
-    supabase = getZoonBrowserClient();
-    await supabase.auth.getSession();
-  } catch {
-    supabase = null;
-  }
-
-  const response = await fetch(url, init);
-  if (response.status === 401 && supabase) {
-    const { data } = await supabase.auth.refreshSession().catch(() => ({
-      data: { session: null },
-    }));
-    if (data.session) {
-      return fetch(url, init);
-    }
-  }
-
-  return response;
-}
-
 function shortenId(value: string) {
   return value.length > 18 ? `${value.slice(0, 8)}…${value.slice(-6)}` : value;
 }
@@ -79,7 +55,10 @@ export function OrganizationCreationPreview() {
   const [directoryLoading, setDirectoryLoading] = useState(true);
   const [directoryLoadingMore, setDirectoryLoadingMore] = useState(false);
   const [directoryError, setDirectoryError] = useState<string | null>(null);
+  const [directoryAuthRequired, setDirectoryAuthRequired] = useState(false);
   const [directoryReloadToken, setDirectoryReloadToken] = useState(0);
+  const directoryRequestInFlight = useRef(false);
+  const initialDirectoryPromise = useRef<Promise<{ ok: boolean; status: number; payload: unknown }> | null>(null);
   const [slug, setSlug] = useState('');
   const [idempotencyKey, setIdempotencyKey] = useState('');
   const [checked, setChecked] = useState(false);
@@ -96,31 +75,45 @@ export function OrganizationCreationPreview() {
 
   useEffect(() => {
     let active = true;
-
-    fetchWithFreshZoonSession('/api/platform/users/directory', {
-      method: 'GET',
-      cache: 'no-store',
-      headers: { accept: 'application/json' },
-    })
-      .then(async (response) => {
-        const payload: unknown = await response.json().catch(() => ({}));
-        if (!response.ok) {
-          throw new Error(response.status === 403
-            ? 'لا تملك صلاحية قراءة دليل المستخدمين.'
-            : response.status === 401
-              ? 'سجّل الدخول بحساب Zoon مخوّل لقراءة دليل المستخدمين.'
-              : 'دليل المستخدمين غير متاح. تحقق من إعداد قارئ قاعدة البيانات.');
-        }
-        return payload as DirectoryResponse;
+    if (!initialDirectoryPromise.current) {
+      directoryRequestInFlight.current = true;
+      initialDirectoryPromise.current = fetchWithZoonSession('/api/platform/users/directory', {
+        method: 'GET',
+        cache: 'no-store',
+        headers: { accept: 'application/json' },
       })
-      .then((data) => {
+        .then(async (response) => {
+          const payload: unknown = await response.json().catch(() => ({}));
+          return { ok: response.ok, status: response.status, payload };
+        })
+        .finally(() => {
+          directoryRequestInFlight.current = false;
+        });
+    }
+
+    initialDirectoryPromise.current
+      .then((result) => {
         if (!active) return;
+        if (!result.ok) {
+          if (result.status === 401) {
+            setDirectoryAuthRequired(true);
+            throw new Error('سجّل الدخول بحساب Zoon مخوّل لقراءة دليل المستخدمين.');
+          }
+          setDirectoryAuthRequired(false);
+          throw new Error(result.status === 403
+            ? 'لا تملك صلاحية قراءة دليل المستخدمين.'
+            : 'دليل المستخدمين غير متاح. تحقق من إعداد قارئ قاعدة البيانات.');
+        }
+        const data = result.payload as DirectoryResponse;
         if (!Array.isArray(data.users)) throw new Error('استجابة دليل المستخدمين غير صالحة.');
+        setDirectoryAuthRequired(false);
         setDirectoryUsers(data.users);
         setDirectoryCursor(typeof data.next_cursor === 'string' ? data.next_cursor : null);
       })
       .catch((error: unknown) => {
         if (!active) return;
+        setDirectoryUsers([]);
+        setDirectoryCursor(null);
         setDirectoryError(error instanceof Error ? error.message : 'تعذر تحميل دليل المستخدمين.');
       })
       .finally(() => {
@@ -133,16 +126,23 @@ export function OrganizationCreationPreview() {
   }, [directoryReloadToken]);
 
   async function loadMoreUsers() {
-    if (!directoryCursor || directoryLoadingMore) return;
+    if (!directoryCursor || directoryLoadingMore || directoryRequestInFlight.current || directoryAuthRequired) return;
+    directoryRequestInFlight.current = true;
     setDirectoryLoadingMore(true);
     setDirectoryError(null);
     try {
-      const response = await fetchWithFreshZoonSession(
+      const response = await fetchWithZoonSession(
         `/api/platform/users/directory?cursor=${encodeURIComponent(directoryCursor)}`,
         { method: 'GET', cache: 'no-store', headers: { accept: 'application/json' } }
       );
       const payload: unknown = await response.json().catch(() => ({}));
-      if (!response.ok) throw new Error('تعذر تحميل بقية دليل المستخدمين.');
+      if (!response.ok) {
+        if (response.status === 401) {
+          setDirectoryAuthRequired(true);
+          throw new Error('انتهت جلسة Zoon. سجّل الدخول مجدداً للمتابعة.');
+        }
+        throw new Error('تعذر تحميل بقية دليل المستخدمين.');
+      }
       const data = payload as DirectoryResponse;
       if (!Array.isArray(data.users)) throw new Error('استجابة دليل المستخدمين غير صالحة.');
       setDirectoryUsers((current) => [...current, ...data.users]);
@@ -150,6 +150,7 @@ export function OrganizationCreationPreview() {
     } catch (error) {
       setDirectoryError(error instanceof Error ? error.message : 'تعذر تحميل بقية المستخدمين.');
     } finally {
+      directoryRequestInFlight.current = false;
       setDirectoryLoadingMore(false);
     }
   }
@@ -160,13 +161,18 @@ export function OrganizationCreationPreview() {
     setServerMessage(null);
     setCreatedOrganization(null);
     try {
-      const response = await fetchWithFreshZoonSession('/api/platform/organizations', {
+      const response = await fetchWithZoonSession('/api/platform/organizations', {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify(preview.requestPayload),
       });
       const payload: unknown = await response.json().catch(() => ({}));
       if (!response.ok) {
+        if (response.status === 401) {
+          setDirectoryAuthRequired(true);
+          setServerMessage('يلزم تسجيل الدخول بحساب Zoon مخوّل قبل إنشاء المؤسسة.');
+          return;
+        }
         const result = payload as { code?: unknown };
         const code = typeof result.code === 'string' ? result.code : 'REQUEST_FAILED';
         const messages: Record<string, string> = {
@@ -289,9 +295,33 @@ export function OrganizationCreationPreview() {
                   {directoryError && (
                     <div role="alert" className="space-y-2 text-xs leading-6 text-amber-300">
                       <p>{directoryError}</p>
-                      <Button type="button" size="sm" variant="outline" disabled={directoryLoading} onClick={() => { setDirectoryError(null); setDirectoryLoading(true); setDirectoryReloadToken((value) => value + 1); }} className="border-slate-700">
-                        إعادة تحميل دليل المستخدمين
-                      </Button>
+                      <div className="flex flex-wrap items-center gap-2">
+                        {directoryAuthRequired && (
+                          <Link
+                            href="/sign-in"
+                            className="inline-flex items-center rounded-md bg-indigo-600 px-3 py-1.5 text-xs font-bold text-white hover:bg-indigo-500"
+                          >
+                            تسجيل الدخول بحساب Zoon
+                          </Link>
+                        )}
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant="outline"
+                          disabled={directoryLoading}
+                          onClick={() => {
+                            if (directoryRequestInFlight.current) return;
+                            initialDirectoryPromise.current = null;
+                            setDirectoryError(null);
+                            setDirectoryAuthRequired(false);
+                            setDirectoryLoading(true);
+                            setDirectoryReloadToken((value) => value + 1);
+                          }}
+                          className="border-slate-700"
+                        >
+                          إعادة تحميل دليل المستخدمين
+                        </Button>
+                      </div>
                     </div>
                   )}
                   {directoryCursor && (

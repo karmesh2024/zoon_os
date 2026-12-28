@@ -185,6 +185,23 @@ describe("Zoon request identity isolation", () => {
     expect(mockGetUser).not.toHaveBeenCalled();
   });
 
+  it("decodes URL-encoded numbered Zoon session-cookie chunks individually before joining", async () => {
+    const encoded = `base64-${btoa(
+      JSON.stringify({ access_token: "url-encoded-chunk-token" })
+    )}`;
+    const chunk0 = encodeURIComponent(encoded.slice(0, 20));
+    const chunk1 = encodeURIComponent(encoded.slice(20));
+    const request = makeRequest({
+      cookie: [
+        `sb-zoon-project-auth-token.0=${chunk0}`,
+        `sb-zoon-project-auth-token.1=${chunk1}`,
+      ].join("; "),
+    });
+
+    await expect(getCurrentUserId(request)).resolves.toBe("zoon-user-1");
+    expect(mockGetUser).toHaveBeenCalledWith("url-encoded-chunk-token");
+  });
+
   it("resolves admin records through the Zoon server-only admin client", async () => {
     const request = makeRequest({
       authorization: "Bearer valid-zoon-access-token",

@@ -5,10 +5,72 @@ import {
   createDeveloperOrganization,
 } from "@/lib/platform/organization-creation-repository";
 import { parseOrganizationCreationInput } from "@/lib/platform/organization-creation-input";
+import { listPlatformOrganizations } from "@/lib/platform/platform-organization-registry-repository";
 
 export const dynamic = "force-dynamic";
 
 const ORGANIZATION_PERMISSION = "platform.organizations.manage";
+const ORGANIZATION_READ_PERMISSION = "platform.organizations.read";
+const UUID_PATTERN =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+
+/**
+ * Lists organizations through the dedicated read-only registry repository.
+ * Requires platform.organizations.read and fails closed when unprovisioned.
+ */
+export async function GET(request: NextRequest) {
+  const authorization = await requirePlatformPermission(
+    request,
+    ORGANIZATION_READ_PERMISSION
+  );
+
+  if (!authorization.ok) {
+    return NextResponse.json(
+      { error: authorization.code, code: authorization.code },
+      { status: authorization.status }
+    );
+  }
+
+  const rawCursor = request.nextUrl.searchParams.get("cursor");
+  if (rawCursor !== null && !UUID_PATTERN.test(rawCursor)) {
+    return NextResponse.json(
+      {
+        error: "INVALID_ORGANIZATION_CURSOR",
+        code: "INVALID_ORGANIZATION_CURSOR",
+      },
+      { status: 400 }
+    );
+  }
+
+  try {
+    const page = await listPlatformOrganizations(
+      authorization.verifiedAuthUserId,
+      rawCursor
+    );
+    return NextResponse.json({
+      organizations: page.organizations.map((org) => ({
+        organization_id: org.organizationId,
+        slug: org.slug,
+        name: org.name,
+        organization_type: org.organizationType,
+        status: org.status,
+        primary_owner_user_id: org.primaryOwnerUserId,
+        primary_owner_display_name: org.primaryOwnerDisplayName,
+        created_at: org.createdAt,
+        updated_at: org.updatedAt,
+      })),
+      next_cursor: page.nextCursor,
+    });
+  } catch {
+    return NextResponse.json(
+      {
+        error: "PLATFORM_ORGANIZATION_REGISTRY_UNAVAILABLE",
+        code: "PLATFORM_ORGANIZATION_REGISTRY_UNAVAILABLE",
+      },
+      { status: 503 }
+    );
+  }
+}
 
 /**
  * Creates an organization only through the dedicated transactional writer.
