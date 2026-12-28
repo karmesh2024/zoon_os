@@ -189,7 +189,7 @@ function mapOrganizationSummary(
   };
 }
 
-async function withOrganizationReaderClient<T>(
+export async function withOrganizationReaderClient<T>(
   verifiedAuthUserId: string,
   operation: (client: PoolClient) => Promise<T>
 ): Promise<T> {

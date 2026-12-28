@@ -6,6 +6,7 @@ import { fetchWithZoonSession } from '@/lib/auth/fetch-with-zoon-session';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
+import { PlatformOrganizationMembersPanel } from '@/domains/mother-core/PlatformOrganizationMembersPanel';
 
 type OrganizationType = 'FREELANCER' | 'DEVELOPER_COMPANY' | 'CUSTOMER' | 'PLATFORM';
 type OrganizationStatus = 'ACTIVE' | 'SUSPENDED' | 'CLOSED';
@@ -587,6 +588,10 @@ export function PlatformOrganizationRegistry() {
                       </ul>
                     )}
                   </div>
+
+                  <PlatformOrganizationMembersPanel
+                    organizationId={detailState.organization.organization_id}
+                  />
                 </div>
               )}
             </CardContent>
