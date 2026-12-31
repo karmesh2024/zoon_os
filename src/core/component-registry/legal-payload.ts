@@ -19,7 +19,6 @@ import {
   CanonicalDigestResult,
   computeCanonicalSha256,
   serializeCanonicalJsonV12,
-  stripUndefinedObjectProperties,
 } from "./canonical-json";
 import { ExecutableMaterialSchema } from "./executable-provenance";
 
@@ -239,6 +238,114 @@ export const ComponentLegalPayloadSchema = z
 
 export type ComponentLegalPayload = z.infer<typeof ComponentLegalPayloadSchema>;
 
+function sanitizeKnownOptionalFields(
+  payload: ComponentLegalPayload
+): ComponentLegalPayload {
+  const cleanRef = <T extends { digest?: string }>(ref: T): T => {
+    if (ref.digest === undefined) {
+      const copy = { ...ref };
+      delete copy.digest;
+      return copy;
+    }
+    return ref;
+  };
+
+  const releaseIdentity = { ...payload.releaseIdentity };
+  if (releaseIdentity.releaseId === undefined) delete releaseIdentity.releaseId;
+
+  const publisherIdentity = { ...payload.publisherIdentity };
+  if (publisherIdentity.displayName === undefined) delete publisherIdentity.displayName;
+
+  const capabilityContract = {
+    ...payload.capabilityContract,
+    declaredDependencyRefs: payload.capabilityContract.declaredDependencyRefs.map(cleanRef),
+  };
+
+  const dependencyClosure =
+    payload.dependencyClosure.status === "SEALED"
+      ? {
+          ...payload.dependencyClosure,
+          pinnedReferences: payload.dependencyClosure.pinnedReferences.map(cleanRef),
+        }
+      : { ...payload.dependencyClosure };
+
+  let manifest = payload.manifest;
+  if (manifest.componentType === "Agent") {
+    manifest = {
+      ...manifest,
+      spec: {
+        ...manifest.spec,
+        allowedToolRefs: manifest.spec.allowedToolRefs.map(cleanRef),
+        allowedSkillRefs: manifest.spec.allowedSkillRefs.map(cleanRef),
+      },
+    };
+  } else if (manifest.componentType === "Skill") {
+    manifest = {
+      ...manifest,
+      spec: {
+        ...manifest.spec,
+        requiredToolRefs: manifest.spec.requiredToolRefs.map(cleanRef),
+      },
+    };
+  } else if (manifest.componentType === "Workflow") {
+    manifest = {
+      ...manifest,
+      spec: {
+        ...manifest.spec,
+        referencedComponentRefs: manifest.spec.referencedComponentRefs.map(cleanRef),
+      },
+    };
+  } else if (manifest.componentType === "Swarm") {
+    manifest = {
+      ...manifest,
+      spec: {
+        ...manifest.spec,
+        participantAgentRefs: manifest.spec.participantAgentRefs.map(cleanRef),
+      },
+    };
+  }
+
+  let executableMaterial = payload.executableMaterial;
+  if (executableMaterial.mode === "EXECUTABLE") {
+    const toolchainIdentity = { ...executableMaterial.toolchainIdentity };
+    if (toolchainIdentity.digest === undefined) delete toolchainIdentity.digest;
+
+    const provenanceAttestation = { ...executableMaterial.provenanceAttestation };
+    if (provenanceAttestation.statementRef === undefined) {
+      delete provenanceAttestation.statementRef;
+    }
+
+    const buildDependencyReferences = executableMaterial.buildDependencyReferences.map((dep) => {
+      const nextDep = { ...dep };
+      if (nextDep.componentRef === undefined) {
+        delete nextDep.componentRef;
+      } else {
+        nextDep.componentRef = cleanRef(nextDep.componentRef);
+      }
+      return nextDep;
+    });
+
+    executableMaterial = {
+      ...executableMaterial,
+      toolchainIdentity,
+      buildDependencyReferences,
+      provenanceAttestation,
+    };
+  }
+
+  // `payload.content` is intentionally NOT stripped so explicit `undefined`
+  // or sparse arrays inside legal content fail canonicalization explicitly.
+  return {
+    ...payload,
+    releaseIdentity,
+    publisherIdentity,
+    manifest,
+    capabilityContract,
+    dependencyClosure,
+    executableMaterial,
+  };
+}
+
 /**
  * Validates the legal payload contract structurally and semantically, then
  * verifies its content can be strictly canonicalized.
@@ -275,7 +382,7 @@ export function validateComponentLegalPayload(
     };
   }
 
-  const clean = stripUndefinedObjectProperties(structuredClone(parsed.data));
+  const clean = sanitizeKnownOptionalFields(structuredClone(parsed.data));
   try {
     serializeCanonicalJsonV12(clean);
   } catch (err) {

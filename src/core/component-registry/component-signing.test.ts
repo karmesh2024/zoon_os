@@ -15,9 +15,12 @@ import {
   computeComponentLegalDigest,
 } from "./legal-payload";
 import {
+  classifyProviderTrustLevel,
   COMPONENT_SIGNATURE_RECORD_FORMAT,
   ComponentSigningService,
+  TRUSTED_PRODUCTION_PROVIDER_IDS,
 } from "./component-signing";
+import { CryptoProvider } from "@/core/security/crypto-provider-contract";
 
 const ORG_ID = "bb5764cc-3dc1-428b-9bf1-efb0b7623a41";
 const RELEASE_ID = "cb394a07-4967-4110-ac41-9882fb33af82";
@@ -293,6 +296,150 @@ describe("Component Registry v1.2 — P2 Signing & Independent Verification", ()
     expect(revokedCheck.valid).toBe(false);
     if (!revokedCheck.valid) {
       expect(revokedCheck.code).toBe("CRYPTOGRAPHIC_VERIFICATION_FAILED");
+    }
+  });
+
+  it("enforces strict production allowlist, rejects staging and unapproved production self-claims", async () => {
+    expect(TRUSTED_PRODUCTION_PROVIDER_IDS.size).toBe(0);
+    expect(classifyProviderTrustLevel("unapproved-kms", "production")).toBe(
+      "UNTRUSTED_PROVIDER"
+    );
+    expect(classifyProviderTrustLevel("zoon-staging-signer", "staging")).toBe(
+      "NON_PRODUCTION_STAGING"
+    );
+    expect(classifyProviderTrustLevel("local-development", "production")).toBe(
+      "NON_PRODUCTION_LOCAL"
+    );
+
+    const { certService, key } = await setup();
+    const payload = makePayload();
+
+    const makeFakeEnvProvider = (
+      providerId: string,
+      environment: CryptoProvider["environment"]
+    ): CryptoProvider => ({
+      providerId,
+      environment,
+      createSigningKey: async () => {
+        throw new Error("NOT_IMPLEMENTED");
+      },
+      createEncryptionKey: async () => {
+        throw new Error("NOT_IMPLEMENTED");
+      },
+      getKeyDescriptor: async () => {
+        throw new Error("NOT_IMPLEMENTED");
+      },
+      sign: async () => {
+        throw new Error("NOT_IMPLEMENTED");
+      },
+      verify: async () => true,
+      sha256: async () => "0".repeat(64),
+      encrypt: async () => {
+        throw new Error("NOT_IMPLEMENTED");
+      },
+      decrypt: async () => {
+        throw new Error("NOT_IMPLEMENTED");
+      },
+    });
+
+    const unapprovedProdService = new ComponentSigningService(
+      makeFakeEnvProvider("unapproved-custom-signer", "production"),
+      certService
+    );
+    await expect(
+      unapprovedProdService.signLegalPayload({
+        payload,
+        certificationId: CERT_ID,
+        keyRefId: key.keyRefId,
+        requireProductionTrust: true,
+      })
+    ).rejects.toThrow("PRODUCTION_TRUST_PROVIDER_REQUIRED");
+
+    const stagingService = new ComponentSigningService(
+      makeFakeEnvProvider("zoon-staging-signer", "staging"),
+      certService
+    );
+    await expect(
+      stagingService.signLegalPayload({
+        payload,
+        certificationId: CERT_ID,
+        keyRefId: key.keyRefId,
+        requireProductionTrust: true,
+      })
+    ).rejects.toThrow("PRODUCTION_TRUST_PROVIDER_REQUIRED");
+  });
+
+  it("rejects providerId, providerEnvironment, or trustLevel tampering and cross-release signature reuse", async () => {
+    const { key, signingService } = await setup();
+    const payload = makePayload();
+    const record = await signingService.signLegalPayload({
+      payload,
+      certificationId: CERT_ID,
+      keyRefId: key.keyRefId,
+    });
+
+    // Tampered providerId
+    const badProviderId = await signingService.verifySignatureRecord({
+      payload,
+      signatureRecord: {
+        ...record,
+        providerId: "unapproved-custom-signer",
+      },
+    });
+    expect(badProviderId.valid).toBe(false);
+    if (!badProviderId.valid) {
+      expect(badProviderId.code).toBe("PROVIDER_METADATA_MISMATCH");
+    }
+
+    // Tampered providerEnvironment
+    const badProviderEnv = await signingService.verifySignatureRecord({
+      payload,
+      signatureRecord: {
+        ...record,
+        providerEnvironment: "production",
+      },
+    });
+    expect(badProviderEnv.valid).toBe(false);
+    if (!badProviderEnv.valid) {
+      expect(badProviderEnv.code).toBe("PROVIDER_METADATA_MISMATCH");
+    }
+
+    // Cross-release signature reuse (retargeting both payload and signature metadata while keeping original envelope)
+    const otherVersionPayload = makePayload();
+    otherVersionPayload.releaseIdentity.version = "2.0.0";
+    const reusedForOtherVersion = await signingService.verifySignatureRecord({
+      payload: otherVersionPayload,
+      signatureRecord: {
+        ...record,
+        releaseIdentity: { ...otherVersionPayload.releaseIdentity },
+        legalPayloadDigest: computeComponentLegalDigest(otherVersionPayload).sha256,
+      },
+    });
+    expect(reusedForOtherVersion.valid).toBe(false);
+    if (!reusedForOtherVersion.valid) {
+      expect(reusedForOtherVersion.code).toBe("CRYPTOGRAPHIC_VERIFICATION_FAILED");
+    }
+
+    // Cross-organization signature reuse
+    const otherOrgId = "99999999-9999-4999-8999-999999999999";
+    const otherOrgPayload = makePayload();
+    otherOrgPayload.componentIdentity.organizationId = otherOrgId;
+    otherOrgPayload.releaseIdentity.organizationId = otherOrgId;
+    otherOrgPayload.publisherIdentity.organizationId = otherOrgId;
+    otherOrgPayload.rightsScope.allowedOrganizationIds = [otherOrgId];
+    const reusedForOtherOrg = await signingService.verifySignatureRecord({
+      payload: otherOrgPayload,
+      signatureRecord: {
+        ...record,
+        componentIdentity: { ...otherOrgPayload.componentIdentity },
+        releaseIdentity: { ...otherOrgPayload.releaseIdentity },
+        publisherIdentity: { ...otherOrgPayload.publisherIdentity },
+        legalPayloadDigest: computeComponentLegalDigest(otherOrgPayload).sha256,
+      },
+    });
+    expect(reusedForOtherOrg.valid).toBe(false);
+    if (!reusedForOtherOrg.valid) {
+      expect(reusedForOtherOrg.code).toBe("CRYPTOGRAPHIC_VERIFICATION_FAILED");
     }
   });
 });

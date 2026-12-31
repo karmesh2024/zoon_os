@@ -43,8 +43,17 @@ export const COMPONENT_SIGNATURE_RECORD_FORMAT =
 
 export const LOCAL_DEVELOPMENT_PROVIDER_ID = "local-development" as const;
 
+/**
+ * Explicit allowlist of approved production signing provider IDs.
+ * Intentionally empty until a real production KMS/HSM provider is integrated
+ * and formally approved. No provider receives PRODUCTION_PROVIDER by default.
+ */
+export const TRUSTED_PRODUCTION_PROVIDER_IDS: ReadonlySet<string> = new Set<string>();
+
 export type SigningTrustLevel =
   | "NON_PRODUCTION_LOCAL"
+  | "NON_PRODUCTION_STAGING"
+  | "UNTRUSTED_PROVIDER"
   | "PRODUCTION_PROVIDER";
 
 export interface ComponentSignatureRecord {
@@ -105,7 +114,16 @@ export function classifyProviderTrustLevel(
   ) {
     return "NON_PRODUCTION_LOCAL";
   }
-  return "PRODUCTION_PROVIDER";
+  if (environment === "staging") {
+    return "NON_PRODUCTION_STAGING";
+  }
+  if (
+    environment === "production" &&
+    TRUSTED_PRODUCTION_PROVIDER_IDS.has(providerId)
+  ) {
+    return "PRODUCTION_PROVIDER";
+  }
+  return "UNTRUSTED_PROVIDER";
 }
 
 function identitiesEqual(a: ComponentIdentity, b: ComponentIdentity): boolean {
@@ -170,7 +188,7 @@ export class ComponentSigningService {
     );
     if (input.requireProductionTrust && trustLevel !== "PRODUCTION_PROVIDER") {
       throw new Error(
-        "PRODUCTION_TRUST_PROVIDER_REQUIRED: local-development or dev/test providers cannot produce production-trusted signatures"
+        `PRODUCTION_TRUST_PROVIDER_REQUIRED: provider '${this.cryptoProvider.providerId}' in environment '${this.cryptoProvider.environment}' is classified as ${trustLevel}`
       );
     }
 
@@ -234,6 +252,18 @@ export class ComponentSigningService {
       };
     }
 
+    if (
+      rec.providerId !== this.cryptoProvider.providerId ||
+      rec.providerEnvironment !== this.cryptoProvider.environment
+    ) {
+      return {
+        valid: false,
+        code: "PROVIDER_METADATA_MISMATCH",
+        reason:
+          "Signature record providerId or providerEnvironment does not match the active verifying provider",
+      };
+    }
+
     const derivedTrustLevel = classifyProviderTrustLevel(
       rec.providerId,
       rec.providerEnvironment
@@ -259,7 +289,7 @@ export class ComponentSigningService {
         valid: false,
         code: "PRODUCTION_TRUST_REQUIRED",
         reason:
-          "Production trust verification rejects local-development or dev/test providers",
+          "Production trust verification rejects unapproved providers and non-production environments",
       };
     }
 

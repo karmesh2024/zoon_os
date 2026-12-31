@@ -130,9 +130,20 @@ function canonicalizeInternal(
   ancestors.add(obj);
   try {
     if (Array.isArray(obj)) {
-      return obj.map((item, idx) =>
-        canonicalizeInternal(item, `${path}[${idx}]`, ancestors)
-      );
+      const normalizedArray: CanonicalJsonValue[] = [];
+      for (let idx = 0; idx < obj.length; idx += 1) {
+        if (!Object.prototype.hasOwnProperty.call(obj, idx)) {
+          throw new CanonicalizationError(
+            "CANONICAL_UNDEFINED_VALUE",
+            `${path}[${idx}]`,
+            "Sparse array hole is not permitted in canonical JSON"
+          );
+        }
+        normalizedArray.push(
+          canonicalizeInternal(obj[idx], `${path}[${idx}]`, ancestors)
+        );
+      }
+      return normalizedArray;
     }
 
     if (!isPlainObject(obj)) {

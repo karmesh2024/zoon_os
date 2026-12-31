@@ -212,4 +212,27 @@ describe("Component Registry v1.2 — P2 Legal Payload & Digest Boundaries", () 
     withNestedSecret.content = { nested: { privateKeyPem: "forbidden" } };
     expect(validateComponentLegalPayload(withNestedSecret).ok).toBe(false);
   });
+
+  it("rejects explicit undefined values and sparse arrays inside content instead of stripping or coercing them", () => {
+    const withUndefinedInContent = makeValidPayload();
+    withUndefinedInContent.content = { a: undefined };
+    expect(validateComponentLegalPayload(withUndefinedInContent).ok).toBe(false);
+    expect(() => computeComponentLegalDigest(withUndefinedInContent)).toThrow(
+      /CANONICAL_UNDEFINED_VALUE/
+    );
+
+    const emptyContent = makeValidPayload();
+    emptyContent.content = {};
+    expect(validateComponentLegalPayload(emptyContent).ok).toBe(true);
+
+    const sparse = new Array<number>(3);
+    sparse[0] = 1;
+    sparse[2] = 3;
+    const withSparseArray = makeValidPayload();
+    withSparseArray.content = { items: sparse };
+    expect(validateComponentLegalPayload(withSparseArray).ok).toBe(false);
+    expect(() => computeComponentLegalDigest(withSparseArray)).toThrow(
+      /CANONICAL_UNDEFINED_VALUE/
+    );
+  });
 });

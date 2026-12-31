@@ -84,6 +84,12 @@ describe("Component Registry v1.2 — P2 Canonical JSON & SHA-256", () => {
     expect(() => serializeCanonicalJsonV12([undefined])).toThrow(
       /CANONICAL_UNDEFINED_VALUE/
     );
+    const sparse = new Array<number>(3);
+    sparse[0] = 1;
+    sparse[2] = 3;
+    expect(() => serializeCanonicalJsonV12({ arr: sparse })).toThrow(
+      /CANONICAL_UNDEFINED_VALUE/
+    );
     expect(() => serializeCanonicalJsonV12({ fn: () => 1 })).toThrow(
       /CANONICAL_UNSUPPORTED_TYPE/
     );
