@@ -1,0 +1,61 @@
+name: ZOON P3-2 Component Registry PostgreSQL 17 Verification
+
+on:
+  push:
+    branches:
+      - feature/b1-developer-organization-foundation-2026-12-10
+    paths:
+      - "docs/sql-drafts/p3_2_component_registry.draft.sql"
+      - "docs/P3_2_COMPONENT_REGISTRY_PERSISTENT_DESIGN.md"
+      - "tests/database/p3-component-registry.postgres17.sql"
+      - "tests/database/p3-component-registry.postgres17.sh"
+      - ".github/workflows/zoon-p3-component-registry-ci.yml"
+  pull_request:
+    branches:
+      - main
+    paths:
+      - "docs/sql-drafts/p3_2_component_registry.draft.sql"
+      - "docs/P3_2_COMPONENT_REGISTRY_PERSISTENT_DESIGN.md"
+      - "tests/database/p3-component-registry.postgres17.sql"
+      - "tests/database/p3-component-registry.postgres17.sh"
+      - ".github/workflows/zoon-p3-component-registry-ci.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: zoon-p3-component-registry-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  pg17-verify:
+    name: P3-2 draft schema, RLS, triggers & concurrency on disposable PostgreSQL 17
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: zoon_p3_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d zoon_p3_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install PostgreSQL client
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes postgresql-client
+
+      - name: Run P3-2 Component Registry PostgreSQL 17 test suite
+        env:
+          ZOON_TEST_DATABASE_URL: postgresql://postgres:postgres@localhost:5432/zoon_p3_test
+        run: bash tests/database/p3-component-registry.postgres17.sh
