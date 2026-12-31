@@ -26,6 +26,7 @@ const GUARDED_ROOTS = [
   "src/core/evals",
   "src/core/safety",
   "src/core/smith",
+  "src/core/component-registry",
   "src/services/mother-core",
 ];
 
