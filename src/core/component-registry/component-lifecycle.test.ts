@@ -677,4 +677,217 @@ describe("Component Registry v1.2 — P1 7-State Lifecycle & Corrections", () =>
       ).toBe(false);
     });
   });
+
+  describe("5. Final Integrity Guards: Ledger Consistency, Rollback Prevention, CompositeKey, Unique IDs & Monotonic Time", () => {
+    it("blocks bypassing post-VALIDATED immutability by rolling back currentState to DRAFT in a cloned record", () => {
+      const validated = advanceToState("VALIDATED");
+      const rolledBackClone: ComponentReleaseRecord = {
+        ...structuredClone(validated),
+        currentState: "DRAFT",
+      };
+
+      const editAttempt = updateComponentReleaseDraft(
+        rolledBackClone,
+        makeValidToolDefinition({ displayName: "Bypass Attempt" })
+      );
+      expect(editAttempt.ok).toBe(false);
+      if (!editAttempt.ok) {
+        expect(editAttempt.code).toBe("INVALID_RECORD_INTEGRITY");
+      }
+
+      const transitionAttempt = transitionComponentReleaseState(rolledBackClone, {
+        transitionId: TX_ID_3,
+        timestamp: TS_3,
+        targetState: "VALIDATED",
+        actor: DEVELOPER_ACTOR,
+      });
+      expect(transitionAttempt.ok).toBe(false);
+      if (!transitionAttempt.ok) {
+        expect(transitionAttempt.code).toBe("INVALID_RECORD_INTEGRITY");
+      }
+    });
+
+    it("rejects empty, malformed, out-of-order, or mismatched transitionLedger histories", () => {
+      const signed = advanceToState("SIGNED");
+
+      // Empty ledger
+      const emptyLedger: ComponentReleaseRecord = {
+        ...structuredClone(signed),
+        transitionLedger: [],
+      };
+      const emptyRes = transitionComponentReleaseState(emptyLedger, {
+        transitionId: TX_ID_4,
+        timestamp: TS_4,
+        targetState: "PUBLISHED",
+        actor: PLATFORM_SECURITY_ACTOR,
+      });
+      expect(emptyRes.ok).toBe(false);
+      if (!emptyRes.ok) expect(emptyRes.code).toBe("INVALID_TRANSITION_LEDGER");
+
+      // Broken chain (skip previousState match)
+      const clonedLedger = structuredClone(signed.transitionLedger) as StateTransitionRecord[];
+      clonedLedger[2] = {
+        ...clonedLedger[2],
+        previousState: "DRAFT",
+      };
+      const brokenChain: ComponentReleaseRecord = {
+        ...structuredClone(signed),
+        transitionLedger: clonedLedger,
+      };
+      const brokenRes = transitionComponentReleaseState(brokenChain, {
+        transitionId: TX_ID_4,
+        timestamp: TS_4,
+        targetState: "PUBLISHED",
+        actor: PLATFORM_SECURITY_ACTOR,
+      });
+      expect(brokenRes.ok).toBe(false);
+      if (!brokenRes.ok) expect(brokenRes.code).toBe("INVALID_TRANSITION_LEDGER");
+
+      // Mismatched currentState vs last ledger entry
+      const stateMismatch: ComponentReleaseRecord = {
+        ...structuredClone(signed),
+        currentState: "VALIDATED",
+      };
+      const mismatchRes = transitionComponentReleaseState(stateMismatch, {
+        transitionId: TX_ID_4,
+        timestamp: TS_4,
+        targetState: "SIGNED",
+        actor: PLATFORM_SECURITY_ACTOR,
+      });
+      expect(mismatchRes.ok).toBe(false);
+      if (!mismatchRes.ok) expect(mismatchRes.code).toBe("INVALID_RECORD_INTEGRITY");
+
+      // Duplicate transitionId inside existing ledger
+      const dupLedger = structuredClone(signed.transitionLedger) as StateTransitionRecord[];
+      dupLedger[2] = {
+        ...dupLedger[2],
+        transitionId: dupLedger[0].transitionId,
+      };
+      const dupInLedgerRes = transitionComponentReleaseState(
+        {
+          ...structuredClone(signed),
+          transitionLedger: dupLedger,
+        },
+        {
+          transitionId: TX_ID_4,
+          timestamp: TS_4,
+          targetState: "PUBLISHED",
+          actor: PLATFORM_SECURITY_ACTOR,
+        }
+      );
+      expect(dupInLedgerRes.ok).toBe(false);
+      if (!dupInLedgerRes.ok) expect(dupInLedgerRes.code).toBe("DUPLICATE_TRANSITION_ID");
+
+      // Non-monotonic timestamp inside existing ledger
+      const nonMonoLedger = structuredClone(signed.transitionLedger) as StateTransitionRecord[];
+      nonMonoLedger[2] = {
+        ...nonMonoLedger[2],
+        timestamp: TS_1,
+      };
+      const nonMonoLedgerRes = transitionComponentReleaseState(
+        {
+          ...structuredClone(signed),
+          transitionLedger: nonMonoLedger,
+        },
+        {
+          transitionId: TX_ID_4,
+          timestamp: TS_4,
+          targetState: "PUBLISHED",
+          actor: PLATFORM_SECURITY_ACTOR,
+        }
+      );
+      expect(nonMonoLedgerRes.ok).toBe(false);
+      if (!nonMonoLedgerRes.ok) expect(nonMonoLedgerRes.code).toBe("NON_MONOTONIC_TIMESTAMP");
+    });
+
+    it("rejects compositeKey tampering and invalid validatedAt metadata", () => {
+      const validated = advanceToState("VALIDATED");
+
+      const tamperedCompositeKey: ComponentReleaseRecord = {
+        ...structuredClone(validated),
+        compositeKey: `${ORG_ID}:Tool:zoon.tools.other@1.0.0`,
+      };
+      const keyRes = transitionComponentReleaseState(tamperedCompositeKey, {
+        transitionId: TX_ID_3,
+        timestamp: TS_3,
+        targetState: "SIGNED",
+        actor: PLATFORM_SECURITY_ACTOR,
+      });
+      expect(keyRes.ok).toBe(false);
+      if (!keyRes.ok) expect(keyRes.code).toBe("INVALID_RECORD_INTEGRITY");
+
+      const missingValidatedAt: ComponentReleaseRecord = {
+        ...structuredClone(validated),
+        validatedAt: null,
+      };
+      const valAtNullRes = transitionComponentReleaseState(missingValidatedAt, {
+        transitionId: TX_ID_3,
+        timestamp: TS_3,
+        targetState: "SIGNED",
+        actor: PLATFORM_SECURITY_ACTOR,
+      });
+      expect(valAtNullRes.ok).toBe(false);
+      if (!valAtNullRes.ok) expect(valAtNullRes.code).toBe("INVALID_RECORD_INTEGRITY");
+
+      const mismatchedValidatedAt: ComponentReleaseRecord = {
+        ...structuredClone(validated),
+        validatedAt: TS_3,
+      };
+      const valAtMismatchRes = transitionComponentReleaseState(mismatchedValidatedAt, {
+        transitionId: TX_ID_3,
+        timestamp: TS_3,
+        targetState: "SIGNED",
+        actor: PLATFORM_SECURITY_ACTOR,
+      });
+      expect(valAtMismatchRes.ok).toBe(false);
+      if (!valAtMismatchRes.ok) expect(valAtMismatchRes.code).toBe("INVALID_RECORD_INTEGRITY");
+
+      const draft = advanceToState("DRAFT");
+      const forgedDraftValidatedAt: ComponentReleaseRecord = {
+        ...structuredClone(draft),
+        validatedAt: TS_1,
+      };
+      const forgedDraftRes = updateComponentReleaseDraft(
+        forgedDraftValidatedAt,
+        makeValidToolDefinition({ displayName: "Should fail integrity" })
+      );
+      expect(forgedDraftRes.ok).toBe(false);
+      if (!forgedDraftRes.ok) expect(forgedDraftRes.code).toBe("INVALID_RECORD_INTEGRITY");
+    });
+
+    it("rejects duplicate transitionId and non-monotonic timestamps on new transitions", () => {
+      const validated = advanceToState("VALIDATED");
+
+      const duplicateIdRes = transitionComponentReleaseState(validated, {
+        transitionId: TX_ID_2, // already used in DRAFT -> VALIDATED
+        timestamp: TS_3,
+        targetState: "SIGNED",
+        actor: PLATFORM_SECURITY_ACTOR,
+      });
+      expect(duplicateIdRes.ok).toBe(false);
+      if (!duplicateIdRes.ok) {
+        expect(duplicateIdRes.code).toBe("DUPLICATE_TRANSITION_ID");
+      }
+
+      const olderTimestampRes = transitionComponentReleaseState(validated, {
+        transitionId: TX_ID_3,
+        timestamp: TS_1, // earlier than VALIDATED TS_2
+        targetState: "SIGNED",
+        actor: PLATFORM_SECURITY_ACTOR,
+      });
+      expect(olderTimestampRes.ok).toBe(false);
+      if (!olderTimestampRes.ok) {
+        expect(olderTimestampRes.code).toBe("NON_MONOTONIC_TIMESTAMP");
+      }
+
+      // Same timestamp as previous entry is accepted (>= monotonic)
+      const equalTimestampRes = transitionComponentReleaseState(validated, {
+        transitionId: TX_ID_3,
+        timestamp: TS_2,
+        targetState: "SIGNED",
+        actor: PLATFORM_SECURITY_ACTOR,
+      });
+      expect(equalTimestampRes.ok).toBe(true);
+    });
+  });
 });

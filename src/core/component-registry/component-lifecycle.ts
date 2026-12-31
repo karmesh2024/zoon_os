@@ -21,7 +21,13 @@ import {
  *   SIGNED, PUBLISHED) and fails closed until an explicit retirement eligibility
  *   verifier confirms dependency usage, retention, and legal-hold clearance.
  * - Runtime immutability via recursive Object.freeze plus a frozen
- *   `validatedDefinitionSnapshot` sealed at VALIDATED.
+ *   `validatedDefinitionSnapshot` sealed at VALIDATED and full record/ledger
+ *   integrity verification (`compositeKey`, `validatedAt`, ledger chain,
+ *   unique `transitionId`, and monotonic timestamps).
+ * - Trust boundary: `RetirementEligibilityVerifier` is a trusted server-side
+ *   dependency injected by trusted server composition, not client input or an
+ *   authorization check. Role-based authorization lives outside this pure state
+ *   machine in the server authorization layer.
  * - Cryptographic signing on VALIDATED -> SIGNED is wired in P2.
  * - Persistent PostgreSQL storage and RLS ledger persistence are wired in P3.
  */
@@ -109,6 +115,10 @@ export type RetirementEligibilityVerdict =
   | { eligible: true }
   | { eligible: false; reason: string };
 
+/**
+ * Trusted server-side verification hook injected by trusted server composition.
+ * Never accept a verifier or self-asserted evidence directly from untrusted callers.
+ */
 export type RetirementEligibilityVerifier = (context: {
   record: ComponentReleaseRecord;
   timestamp: string;
@@ -260,6 +270,10 @@ export interface TransitionLifecycleRequest {
   retirementEvidence?: unknown;
 }
 
+/**
+ * Trusted dependencies injected by server composition.
+ * Role-based authorization is enforced outside this domain module.
+ */
 export interface TransitionLifecycleOptions {
   retirementEligibilityVerifier?: RetirementEligibilityVerifier;
 }
@@ -267,6 +281,10 @@ export interface TransitionLifecycleOptions {
 export type LifecycleErrorCode =
   | "INVALID_COMPONENT_DEFINITION"
   | "INVALID_TRANSITION_INPUT"
+  | "INVALID_RECORD_INTEGRITY"
+  | "INVALID_TRANSITION_LEDGER"
+  | "DUPLICATE_TRANSITION_ID"
+  | "NON_MONOTONIC_TIMESTAMP"
   | "TERMINAL_STATE_LOCKED"
   | "INVALID_STATE_TRANSITION"
   | "REVOCATION_REASON_REQUIRED"
@@ -444,13 +462,18 @@ export function createComponentReleaseDraft(
 }
 
 /**
- * Updates a release definition while and ONLY while currentState === "DRAFT".
- * Rejects any edit after VALIDATED with MUTATION_ONLY_ALLOWED_IN_DRAFT.
+ * Updates a release definition while and ONLY while currentState === "DRAFT"
+ * and record integrity passes. Rejects rolled-back or post-VALIDATED edits.
  */
 export function updateComponentReleaseDraft(
   record: ComponentReleaseRecord,
   nextDefinitionInput: unknown
 ): LifecycleResult {
+  const integrityCheck = verifyReleaseRecordIntegrity(record);
+  if (!integrityCheck.ok) {
+    return integrityCheck;
+  }
+
   if (record.currentState !== "DRAFT") {
     return {
       ok: false,
@@ -479,12 +502,160 @@ export function updateComponentReleaseDraft(
   };
 }
 
-function verifyRecordPostValidationIntegrity(
+function parseIsoTimestampMs(isoTimestamp: string): number {
+  // Deterministic ISO-8601 string parsing (reads zero wall-clock state).
+  return Date.parse(isoTimestamp);
+}
+
+function verifyTransitionLedgerIntegrity(
   record: ComponentReleaseRecord
-): { ok: true } | { ok: false; code: LifecycleErrorCode; message: string } {
-  if (record.currentState === "DRAFT") {
-    return { ok: true };
+):
+  | { ok: true; validatedTimestamp: string | null; lastTimestamp: string }
+  | { ok: false; code: LifecycleErrorCode; message: string } {
+  if (!Array.isArray(record.transitionLedger) || record.transitionLedger.length === 0) {
+    return {
+      ok: false,
+      code: "INVALID_TRANSITION_LEDGER",
+      message: "transitionLedger must be a non-empty array of transition records",
+    };
   }
+
+  const seenTransitionIds = new Set<string>();
+  let previousEntry: StateTransitionRecord | null = null;
+  let validatedTimestamp: string | null = null;
+
+  for (let i = 0; i < record.transitionLedger.length; i += 1) {
+    const parsedEntry = StateTransitionRecordSchema.safeParse(record.transitionLedger[i]);
+    if (!parsedEntry.success) {
+      return {
+        ok: false,
+        code: "INVALID_TRANSITION_LEDGER",
+        message: `Invalid transitionLedger entry at index ${i}`,
+      };
+    }
+
+    const entry = parsedEntry.data;
+    if (seenTransitionIds.has(entry.transitionId)) {
+      return {
+        ok: false,
+        code: "DUPLICATE_TRANSITION_ID",
+        message: `Duplicate transitionId ${entry.transitionId} detected in transitionLedger`,
+      };
+    }
+    seenTransitionIds.add(entry.transitionId);
+
+    if (i === 0) {
+      if (entry.previousState !== null || entry.nextState !== "DRAFT") {
+        return {
+          ok: false,
+          code: "INVALID_TRANSITION_LEDGER",
+          message: "Initial transitionLedger entry must be null -> DRAFT",
+        };
+      }
+    } else if (previousEntry) {
+      if (entry.previousState !== previousEntry.nextState) {
+        return {
+          ok: false,
+          code: "INVALID_TRANSITION_LEDGER",
+          message: `Broken transitionLedger chain at index ${i}: expected previousState ${previousEntry.nextState}, got ${entry.previousState ?? "null"}`,
+        };
+      }
+      if (parseIsoTimestampMs(entry.timestamp) < parseIsoTimestampMs(previousEntry.timestamp)) {
+        return {
+          ok: false,
+          code: "NON_MONOTONIC_TIMESTAMP",
+          message: `Non-monotonic timestamp in transitionLedger at index ${i}`,
+        };
+      }
+    }
+
+    if (entry.nextState === "VALIDATED") {
+      if (validatedTimestamp !== null) {
+        return {
+          ok: false,
+          code: "INVALID_TRANSITION_LEDGER",
+          message: "transitionLedger cannot enter VALIDATED more than once",
+        };
+      }
+      validatedTimestamp = entry.timestamp;
+    }
+
+    previousEntry = entry;
+  }
+
+  const lastEntry = previousEntry!;
+  if (lastEntry.nextState !== record.currentState) {
+    return {
+      ok: false,
+      code: "INVALID_RECORD_INTEGRITY",
+      message: `currentState (${record.currentState}) does not match last transitionLedger nextState (${lastEntry.nextState})`,
+    };
+  }
+
+  return {
+    ok: true,
+    validatedTimestamp,
+    lastTimestamp: lastEntry.timestamp,
+  };
+}
+
+function verifyReleaseRecordIntegrity(
+  record: ComponentReleaseRecord
+):
+  | { ok: true; lastTimestamp: string }
+  | { ok: false; code: LifecycleErrorCode; message: string } {
+  if (!record || typeof record !== "object") {
+    return {
+      ok: false,
+      code: "INVALID_RECORD_INTEGRITY",
+      message: "Release record must be an object",
+    };
+  }
+
+  const defResult = validateComponentDefinition(record.definition);
+  if (!defResult.ok) {
+    return {
+      ok: false,
+      code: "INVALID_COMPONENT_DEFINITION",
+      message: defResult.issues.map((i) => `${i.path}: ${i.message}`).join("; "),
+    };
+  }
+
+  const expectedCompositeKey = formatReleaseCompositeKey(
+    extractReleaseIdentity(defResult.data)
+  );
+  if (record.compositeKey !== expectedCompositeKey) {
+    return {
+      ok: false,
+      code: "INVALID_RECORD_INTEGRITY",
+      message: `compositeKey mismatch: expected '${expectedCompositeKey}', got '${record.compositeKey}'`,
+    };
+  }
+
+  const ledgerCheck = verifyTransitionLedgerIntegrity(record);
+  if (!ledgerCheck.ok) {
+    return ledgerCheck;
+  }
+
+  if (record.currentState === "DRAFT") {
+    if (record.validatedAt !== null || record.validatedDefinitionSnapshot !== null) {
+      return {
+        ok: false,
+        code: "INVALID_RECORD_INTEGRITY",
+        message: "DRAFT release must not carry validatedAt or validatedDefinitionSnapshot",
+      };
+    }
+    return { ok: true, lastTimestamp: ledgerCheck.lastTimestamp };
+  }
+
+  if (!ledgerCheck.validatedTimestamp || record.validatedAt !== ledgerCheck.validatedTimestamp) {
+    return {
+      ok: false,
+      code: "INVALID_RECORD_INTEGRITY",
+      message: "Post-validation release requires validatedAt matching the VALIDATED ledger entry timestamp",
+    };
+  }
+
   if (!record.validatedDefinitionSnapshot) {
     return {
       ok: false,
@@ -492,10 +663,20 @@ function verifyRecordPostValidationIntegrity(
       message: `Post-validation release in state ${record.currentState} is missing sealed validatedDefinitionSnapshot`,
     };
   }
+
+  const snapshotResult = validateComponentDefinition(record.validatedDefinitionSnapshot);
+  if (!snapshotResult.ok) {
+    return {
+      ok: false,
+      code: "IMMUTABLE_POST_VALIDATION_MUTATION",
+      message: "validatedDefinitionSnapshot failed structural contract validation",
+    };
+  }
+
   if (
     !isPostValidationDefinitionImmutable(
-      record.validatedDefinitionSnapshot,
-      record.definition
+      snapshotResult.data,
+      defResult.data
     )
   ) {
     return {
@@ -504,7 +685,8 @@ function verifyRecordPostValidationIntegrity(
       message: `Component release definition was altered after VALIDATED (current state: ${record.currentState})`,
     };
   }
-  return { ok: true };
+
+  return { ok: true, lastTimestamp: ledgerCheck.lastTimestamp };
 }
 
 function validateTransitionMetadata(
@@ -597,7 +779,7 @@ export function transitionComponentReleaseState(
   requestInput: TransitionLifecycleRequest,
   options?: TransitionLifecycleOptions
 ): LifecycleResult {
-  const integrityCheck = verifyRecordPostValidationIntegrity(record);
+  const integrityCheck = verifyReleaseRecordIntegrity(record);
   if (!integrityCheck.ok) {
     return integrityCheck;
   }
@@ -615,6 +797,25 @@ export function transitionComponentReleaseState(
 
   const req = parsedRequest.data;
   const fromState = record.currentState;
+
+  if (record.transitionLedger.some((entry) => entry.transitionId === req.transitionId)) {
+    return {
+      ok: false,
+      code: "DUPLICATE_TRANSITION_ID",
+      message: `transitionId ${req.transitionId} already exists in transitionLedger`,
+    };
+  }
+
+  if (
+    parseIsoTimestampMs(req.timestamp) <
+    parseIsoTimestampMs(integrityCheck.lastTimestamp)
+  ) {
+    return {
+      ok: false,
+      code: "NON_MONOTONIC_TIMESTAMP",
+      message: `Transition timestamp (${req.timestamp}) cannot precede previous ledger timestamp (${integrityCheck.lastTimestamp})`,
+    };
+  }
 
   if (isTerminalLifecycleState(fromState)) {
     return {
