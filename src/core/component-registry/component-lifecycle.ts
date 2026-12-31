@@ -1,21 +1,27 @@
-import { randomUUID } from "node:crypto";
 import { z } from "zod";
 import {
   ComponentDefinition,
-  formatReleaseCompositeKey,
   extractReleaseIdentity,
+  formatReleaseCompositeKey,
+  UuidSchema,
   validateComponentDefinition,
+  ValidationResult,
 } from "./component-contracts";
 
 /**
  * ZOON — Component Registry v1.2 (P1 Release Lifecycle State Machine)
  *
- * Pure 7-state lifecycle governance for component releases:
+ * Pure deterministic 7-state lifecycle governance for component releases:
  *   DRAFT -> VALIDATED -> SIGNED -> PUBLISHED -> DEPRECATED -> REVOKED / RETIRED
  *
- * Note on phased scope:
- * - P1 validates lifecycle transition rules, revocation metadata, terminal locks,
- *   audit transition ledger structure, and post-VALIDATED structural immutability.
+ * P1 design invariants:
+ * - Zero implicit UUID generation or wall-clock access inside the domain layer;
+ *   `transitionId` and `timestamp` are explicit inputs.
+ * - `RETIRED` is reachable ONLY from `DEPRECATED` (forbidden from DRAFT, VALIDATED,
+ *   SIGNED, PUBLISHED) and fails closed until an explicit retirement eligibility
+ *   verifier confirms dependency usage, retention, and legal-hold clearance.
+ * - Runtime immutability via recursive Object.freeze plus a frozen
+ *   `validatedDefinitionSnapshot` sealed at VALIDATED.
  * - Cryptographic signing on VALIDATED -> SIGNED is wired in P2.
  * - Persistent PostgreSQL storage and RLS ledger persistence are wired in P3.
  */
@@ -38,12 +44,16 @@ export const ComponentLifecycleStateSchema = z.enum(COMPONENT_LIFECYCLE_STATES);
 export const TERMINAL_LIFECYCLE_STATES: ReadonlySet<ComponentLifecycleState> =
   new Set<ComponentLifecycleState>(["REVOKED", "RETIRED"]);
 
+/**
+ * Allowed lifecycle transitions.
+ * RETIRED is exclusively reachable from DEPRECATED after explicit eligibility proof.
+ */
 export const ALLOWED_LIFECYCLE_TRANSITIONS: Readonly<
   Record<ComponentLifecycleState, readonly ComponentLifecycleState[]>
 > = {
-  DRAFT: ["VALIDATED", "RETIRED"],
-  VALIDATED: ["SIGNED", "RETIRED"],
-  SIGNED: ["PUBLISHED", "REVOKED", "RETIRED"],
+  DRAFT: ["VALIDATED"],
+  VALIDATED: ["SIGNED"],
+  SIGNED: ["PUBLISHED", "REVOKED"],
   PUBLISHED: ["DEPRECATED", "REVOKED"],
   DEPRECATED: ["REVOKED", "RETIRED"],
   REVOKED: [],
@@ -79,38 +89,179 @@ export const TransitionActorSchema = z
 
 export type TransitionActor = z.infer<typeof TransitionActorSchema>;
 
-export interface StateTransitionRecord {
-  transitionId: string;
-  previousState: ComponentLifecycleState | null;
-  nextState: ComponentLifecycleState;
-  actor: TransitionActor;
+export const IsoDateTimeOffsetSchema = z.string().datetime({ offset: true });
+
+export const RetirementEligibilityEvidenceSchema = z
+  .object({
+    noActiveDependentReleasesVerified: z.literal(true),
+    retentionPolicyClearedVerified: z.literal(true),
+    legalHoldClearVerified: z.literal(true),
+    evidenceIssuer: z.string().trim().min(2).max(120),
+    verifiedAt: IsoDateTimeOffsetSchema,
+  })
+  .strict();
+
+export type RetirementEligibilityEvidence = z.infer<
+  typeof RetirementEligibilityEvidenceSchema
+>;
+
+export type RetirementEligibilityVerdict =
+  | { eligible: true }
+  | { eligible: false; reason: string };
+
+export type RetirementEligibilityVerifier = (context: {
+  record: ComponentReleaseRecord;
   timestamp: string;
-  reason: string | null;
-  scope: RevocationScope | null;
-  revocationWithoutFullNotification: boolean;
+  evidence?: unknown;
+}) => RetirementEligibilityVerdict;
+
+export function isTerminalLifecycleState(
+  state: ComponentLifecycleState
+): boolean {
+  return TERMINAL_LIFECYCLE_STATES.has(state);
+}
+
+export function isTransitionAllowed(
+  fromState: ComponentLifecycleState,
+  toState: ComponentLifecycleState
+): boolean {
+  return ALLOWED_LIFECYCLE_TRANSITIONS[fromState].includes(toState);
+}
+
+/**
+ * Runtime schema enforcing structural and semantic invariants of a lifecycle transition record.
+ */
+export const StateTransitionRecordSchema = z
+  .object({
+    transitionId: UuidSchema,
+    previousState: ComponentLifecycleStateSchema.nullable(),
+    nextState: ComponentLifecycleStateSchema,
+    actor: TransitionActorSchema,
+    timestamp: IsoDateTimeOffsetSchema,
+    reason: z.string().trim().min(1).max(1000).nullable(),
+    scope: RevocationScopeSchema.nullable(),
+    revocationWithoutFullNotification: z.boolean(),
+  })
+  .strict()
+  .superRefine((entry, ctx) => {
+    if (entry.previousState === null) {
+      if (entry.nextState !== "DRAFT") {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ["nextState"],
+          message: "Initial transition with previousState=null must enter DRAFT",
+        });
+      }
+    } else if (!isTransitionAllowed(entry.previousState, entry.nextState)) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ["nextState"],
+        message: `Transition ${entry.previousState} -> ${entry.nextState} is not allowed`,
+      });
+    }
+
+    if (entry.nextState === "REVOKED") {
+      if (!entry.reason || entry.reason.trim().length < 5) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ["reason"],
+          message: "REVOKED transition record requires reason of at least 5 characters",
+        });
+      }
+      if (entry.scope === null) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ["scope"],
+          message: "REVOKED transition record requires non-null revocation scope",
+        });
+      }
+      return;
+    }
+
+    if (entry.scope !== null) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ["scope"],
+        message: "scope must be null unless nextState is REVOKED",
+      });
+    }
+    if (entry.revocationWithoutFullNotification !== false) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ["revocationWithoutFullNotification"],
+        message:
+          "revocationWithoutFullNotification must be false unless nextState is REVOKED",
+      });
+    }
+    if (
+      (entry.nextState === "DEPRECATED" || entry.nextState === "RETIRED") &&
+      (!entry.reason || entry.reason.trim().length < 3)
+    ) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ["reason"],
+        message: `${entry.nextState} transition record requires reason of at least 3 characters`,
+      });
+    }
+  });
+
+export type StateTransitionRecord = z.infer<typeof StateTransitionRecordSchema>;
+
+export function validateStateTransitionRecord(
+  input: unknown
+): ValidationResult<StateTransitionRecord> {
+  const parsed = StateTransitionRecordSchema.safeParse(input);
+  if (!parsed.success) {
+    return {
+      ok: false,
+      issues: parsed.error.issues.map((issue) => ({
+        path: issue.path.map(String).join(".") || "$root",
+        message: issue.message,
+      })),
+    };
+  }
+  return { ok: true, data: deepFreeze(structuredClone(parsed.data)) };
 }
 
 export interface ComponentReleaseRecord {
-  compositeKey: string;
-  currentState: ComponentLifecycleState;
-  definition: ComponentDefinition;
-  validatedAt: string | null;
-  transitionLedger: readonly StateTransitionRecord[];
+  readonly compositeKey: string;
+  readonly currentState: ComponentLifecycleState;
+  readonly definition: ComponentDefinition;
+  readonly validatedDefinitionSnapshot: ComponentDefinition | null;
+  readonly validatedAt: string | null;
+  readonly transitionLedger: readonly StateTransitionRecord[];
+}
+
+export interface CreateReleaseDraftRequest {
+  transitionId: string;
+  timestamp: string;
+  actor: TransitionActor;
+  reason?: string;
 }
 
 export interface TransitionLifecycleRequest {
+  transitionId: string;
+  timestamp: string;
   targetState: ComponentLifecycleState;
   actor: TransitionActor;
   reason?: string;
   scope?: RevocationScope;
   revocationWithoutFullNotification?: boolean;
-  timestamp?: string;
   /**
    * Optional candidate definition supplied during transition.
    * Permitted only to confirm structural equivalence after VALIDATED; any
    * structural change after VALIDATED is rejected fail-closed.
    */
   candidateDefinition?: unknown;
+  /**
+   * Optional retirement eligibility evidence evaluated only by an injected
+   * authoritative verifier during DEPRECATED -> RETIRED.
+   */
+  retirementEvidence?: unknown;
+}
+
+export interface TransitionLifecycleOptions {
+  retirementEligibilityVerifier?: RetirementEligibilityVerifier;
 }
 
 export type LifecycleErrorCode =
@@ -121,6 +272,8 @@ export type LifecycleErrorCode =
   | "REVOCATION_REASON_REQUIRED"
   | "REVOCATION_SCOPE_REQUIRED"
   | "GOVERNANCE_REASON_REQUIRED"
+  | "RETIREMENT_ELIGIBILITY_VERIFICATION_UNAVAILABLE"
+  | "RETIREMENT_ELIGIBILITY_NOT_MET"
   | "IMMUTABLE_POST_VALIDATION_MUTATION"
   | "MUTATION_ONLY_ALLOWED_IN_DRAFT";
 
@@ -128,20 +281,44 @@ export type LifecycleResult =
   | { ok: true; record: ComponentReleaseRecord }
   | { ok: false; code: LifecycleErrorCode; message: string };
 
+const CreateDraftMetaSchema = z
+  .object({
+    transitionId: UuidSchema,
+    timestamp: IsoDateTimeOffsetSchema,
+    actor: TransitionActorSchema,
+    reason: z.string().trim().min(1).max(1000).optional(),
+  })
+  .strict();
+
 const TransitionRequestSchema = z
   .object({
+    transitionId: UuidSchema,
+    timestamp: IsoDateTimeOffsetSchema,
     targetState: ComponentLifecycleStateSchema,
     actor: TransitionActorSchema,
     reason: z.string().trim().optional(),
     scope: RevocationScopeSchema.optional(),
     revocationWithoutFullNotification: z.boolean().optional(),
-    timestamp: z.string().datetime({ offset: true }).optional(),
     candidateDefinition: z.unknown().optional(),
+    retirementEvidence: z.unknown().optional(),
   })
   .strict();
 
-function clonePlain<T>(value: T): T {
-  return structuredClone(value);
+function deepFreeze<T>(value: T): T {
+  if (value === null || typeof value !== "object") {
+    return value;
+  }
+  if (Array.isArray(value)) {
+    for (const item of value) {
+      deepFreeze(item);
+    }
+    return Object.freeze(value);
+  }
+  const obj = value as Record<string, unknown>;
+  for (const key of Object.keys(obj)) {
+    deepFreeze(obj[key]);
+  }
+  return Object.freeze(value);
 }
 
 function stableEqual(a: unknown, b: unknown): boolean {
@@ -180,19 +357,6 @@ function stableEqual(a: unknown, b: unknown): boolean {
   return false;
 }
 
-export function isTerminalLifecycleState(
-  state: ComponentLifecycleState
-): boolean {
-  return TERMINAL_LIFECYCLE_STATES.has(state);
-}
-
-export function isTransitionAllowed(
-  fromState: ComponentLifecycleState,
-  toState: ComponentLifecycleState
-): boolean {
-  return ALLOWED_LIFECYCLE_TRANSITIONS[fromState].includes(toState);
-}
-
 export function isPostValidationDefinitionImmutable(
   baseline: ComponentDefinition,
   candidate: ComponentDefinition
@@ -200,13 +364,29 @@ export function isPostValidationDefinitionImmutable(
   return stableEqual(baseline, candidate);
 }
 
+function buildFrozenRecord(record: ComponentReleaseRecord): ComponentReleaseRecord {
+  return deepFreeze(structuredClone(record));
+}
+
 /**
- * Creates an initial release record in DRAFT state with an immutable origin ledger entry.
+ * Default fail-closed retirement eligibility guard.
+ * Until Usage Index, retention policy, and legal-hold proof mechanisms exist,
+ * DEPRECATED -> RETIRED must fail closed.
+ */
+export const failClosedRetirementEligibilityVerifier: RetirementEligibilityVerifier =
+  () => ({
+    eligible: false,
+    reason:
+      "RETIREMENT_ELIGIBILITY_VERIFIER_REQUIRED: Dependency usage, retention, and legal-hold proof mechanisms are not implemented in P1",
+  });
+
+/**
+ * Creates an initial release record in DRAFT state with explicit deterministic
+ * transitionId and timestamp (no implicit clock or UUID generation).
  */
 export function createComponentReleaseDraft(
   definitionInput: unknown,
-  actorInput: TransitionActor,
-  options?: { timestamp?: string; reason?: string }
+  metaInput: CreateReleaseDraftRequest
 ): LifecycleResult {
   const defResult = validateComponentDefinition(definitionInput);
   if (!defResult.ok) {
@@ -217,47 +397,49 @@ export function createComponentReleaseDraft(
     };
   }
 
-  const actorResult = TransitionActorSchema.safeParse(actorInput);
-  if (!actorResult.success) {
+  const metaResult = CreateDraftMetaSchema.safeParse(metaInput);
+  if (!metaResult.success) {
     return {
       ok: false,
       code: "INVALID_TRANSITION_INPUT",
-      message: "Invalid transition actor metadata",
+      message: metaResult.error.issues
+        .map((i) => `${i.path.join(".") || "$root"}: ${i.message}`)
+        .join("; "),
     };
   }
 
-  const timestamp = options?.timestamp ?? new Date().toISOString();
-  if (!z.string().datetime({ offset: true }).safeParse(timestamp).success) {
+  const definition = structuredClone(defResult.data);
+  const entryCheck = StateTransitionRecordSchema.safeParse({
+    transitionId: metaResult.data.transitionId,
+    previousState: null,
+    nextState: "DRAFT",
+    actor: metaResult.data.actor,
+    timestamp: metaResult.data.timestamp,
+    reason: metaResult.data.reason ?? "Initial draft created",
+    scope: null,
+    revocationWithoutFullNotification: false,
+  });
+
+  if (!entryCheck.success) {
     return {
       ok: false,
       code: "INVALID_TRANSITION_INPUT",
-      message: "timestamp must be a valid ISO-8601 datetime with offset",
+      message: entryCheck.error.issues
+        .map((i) => `${i.path.join(".") || "$root"}: ${i.message}`)
+        .join("; "),
     };
   }
-
-  const definition = clonePlain(defResult.data);
-  const compositeKey = formatReleaseCompositeKey(extractReleaseIdentity(definition));
 
   return {
     ok: true,
-    record: {
-      compositeKey,
+    record: buildFrozenRecord({
+      compositeKey: formatReleaseCompositeKey(extractReleaseIdentity(definition)),
       currentState: "DRAFT",
       definition,
+      validatedDefinitionSnapshot: null,
       validatedAt: null,
-      transitionLedger: [
-        {
-          transitionId: randomUUID(),
-          previousState: null,
-          nextState: "DRAFT",
-          actor: clonePlain(actorResult.data),
-          timestamp,
-          reason: options?.reason?.trim() || "Initial draft created",
-          scope: null,
-          revocationWithoutFullNotification: false,
-        },
-      ],
-    },
+      transitionLedger: [entryCheck.data],
+    }),
   };
 }
 
@@ -286,15 +468,43 @@ export function updateComponentReleaseDraft(
     };
   }
 
-  const definition = clonePlain(defResult.data);
+  const definition = structuredClone(defResult.data);
   return {
     ok: true,
-    record: {
-      ...clonePlain(record),
+    record: buildFrozenRecord({
+      ...structuredClone(record),
       compositeKey: formatReleaseCompositeKey(extractReleaseIdentity(definition)),
       definition,
-    },
+    }),
   };
+}
+
+function verifyRecordPostValidationIntegrity(
+  record: ComponentReleaseRecord
+): { ok: true } | { ok: false; code: LifecycleErrorCode; message: string } {
+  if (record.currentState === "DRAFT") {
+    return { ok: true };
+  }
+  if (!record.validatedDefinitionSnapshot) {
+    return {
+      ok: false,
+      code: "IMMUTABLE_POST_VALIDATION_MUTATION",
+      message: `Post-validation release in state ${record.currentState} is missing sealed validatedDefinitionSnapshot`,
+    };
+  }
+  if (
+    !isPostValidationDefinitionImmutable(
+      record.validatedDefinitionSnapshot,
+      record.definition
+    )
+  ) {
+    return {
+      ok: false,
+      code: "IMMUTABLE_POST_VALIDATION_MUTATION",
+      message: `Component release definition was altered after VALIDATED (current state: ${record.currentState})`,
+    };
+  }
+  return { ok: true };
 }
 
 function validateTransitionMetadata(
@@ -329,15 +539,69 @@ function validateTransitionMetadata(
   return { ok: true };
 }
 
+function checkRetirementEligibility(
+  record: ComponentReleaseRecord,
+  timestamp: string,
+  retirementEvidence: unknown,
+  options?: TransitionLifecycleOptions
+): { ok: true } | { ok: false; code: LifecycleErrorCode; message: string } {
+  const verifier = options?.retirementEligibilityVerifier;
+  if (!verifier) {
+    const defaultVerdict = failClosedRetirementEligibilityVerifier({
+      record,
+      timestamp,
+      evidence: retirementEvidence,
+    });
+    return {
+      ok: false,
+      code: "RETIREMENT_ELIGIBILITY_VERIFICATION_UNAVAILABLE",
+      message: defaultVerdict.eligible
+        ? "RETIREMENT_ELIGIBILITY_VERIFICATION_UNAVAILABLE"
+        : defaultVerdict.reason,
+    };
+  }
+
+  const parsedEvidence =
+    RetirementEligibilityEvidenceSchema.safeParse(retirementEvidence);
+  if (!parsedEvidence.success) {
+    return {
+      ok: false,
+      code: "RETIREMENT_ELIGIBILITY_NOT_MET",
+      message:
+        "Retirement requires verified dependency usage, retention clearance, and legal-hold clearance evidence",
+    };
+  }
+
+  const verdict = verifier({
+    record,
+    timestamp,
+    evidence: parsedEvidence.data,
+  });
+  if (!verdict.eligible) {
+    return {
+      ok: false,
+      code: "RETIREMENT_ELIGIBILITY_NOT_MET",
+      message: verdict.reason,
+    };
+  }
+
+  return { ok: true };
+}
+
 /**
  * Transitions a component release across the v1.2 7-state lifecycle.
- * Enforces allowed edges, terminal locks, revocation metadata, ledger append,
- * and post-VALIDATED structural immutability.
+ * Pure and deterministic: requires explicit transitionId and timestamp.
  */
 export function transitionComponentReleaseState(
   record: ComponentReleaseRecord,
-  requestInput: TransitionLifecycleRequest
+  requestInput: TransitionLifecycleRequest,
+  options?: TransitionLifecycleOptions
 ): LifecycleResult {
+  const integrityCheck = verifyRecordPostValidationIntegrity(record);
+  if (!integrityCheck.ok) {
+    return integrityCheck;
+  }
+
   const parsedRequest = TransitionRequestSchema.safeParse(requestInput);
   if (!parsedRequest.success) {
     return {
@@ -373,7 +637,19 @@ export function transitionComponentReleaseState(
     return metaCheck;
   }
 
-  let nextDefinition = clonePlain(record.definition);
+  if (req.targetState === "RETIRED") {
+    const retirementCheck = checkRetirementEligibility(
+      record,
+      req.timestamp,
+      req.retirementEvidence,
+      options
+    );
+    if (!retirementCheck.ok) {
+      return retirementCheck;
+    }
+  }
+
+  let nextDefinition = structuredClone(record.definition);
   if (req.candidateDefinition !== undefined) {
     const candidateParsed = validateComponentDefinition(req.candidateDefinition);
     if (!candidateParsed.ok) {
@@ -393,16 +669,15 @@ export function transitionComponentReleaseState(
         message: `Component release definition cannot be mutated after VALIDATED (current state: ${fromState})`,
       };
     }
-    nextDefinition = clonePlain(candidateParsed.data);
+    nextDefinition = structuredClone(candidateParsed.data);
   }
 
-  const timestamp = req.timestamp ?? new Date().toISOString();
-  const entry: StateTransitionRecord = {
-    transitionId: randomUUID(),
+  const candidateEntry = {
+    transitionId: req.transitionId,
     previousState: fromState,
     nextState: req.targetState,
-    actor: clonePlain(req.actor),
-    timestamp,
+    actor: req.actor,
+    timestamp: req.timestamp,
     reason: req.reason?.trim() ?? null,
     scope: req.targetState === "REVOKED" ? req.scope ?? null : null,
     revocationWithoutFullNotification:
@@ -411,15 +686,33 @@ export function transitionComponentReleaseState(
         : false,
   };
 
+  const entryValidated = StateTransitionRecordSchema.safeParse(candidateEntry);
+  if (!entryValidated.success) {
+    return {
+      ok: false,
+      code: "INVALID_TRANSITION_INPUT",
+      message: entryValidated.error.issues
+        .map((i) => `${i.path.join(".") || "$root"}: ${i.message}`)
+        .join("; "),
+    };
+  }
+
+  const sealedSnapshot =
+    record.validatedDefinitionSnapshot ??
+    (req.targetState === "VALIDATED" ? structuredClone(nextDefinition) : null);
+
   return {
     ok: true,
-    record: {
+    record: buildFrozenRecord({
       compositeKey: formatReleaseCompositeKey(extractReleaseIdentity(nextDefinition)),
       currentState: req.targetState,
       definition: nextDefinition,
+      validatedDefinitionSnapshot: sealedSnapshot
+        ? structuredClone(sealedSnapshot)
+        : null,
       validatedAt:
-        record.validatedAt ?? (req.targetState === "VALIDATED" ? timestamp : null),
-      transitionLedger: [...clonePlain(record.transitionLedger), entry],
-    },
+        record.validatedAt ?? (req.targetState === "VALIDATED" ? req.timestamp : null),
+      transitionLedger: [...structuredClone(record.transitionLedger), entryValidated.data],
+    }),
   };
 }
