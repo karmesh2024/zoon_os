@@ -1,0 +1,95 @@
+name: ZOON P3-3 Component Registry Integration Verification
+
+on:
+  push:
+    branches:
+      - feature/b1-developer-organization-foundation-2026-12-10
+    paths:
+      - "src/core/component-registry/**"
+      - "src/lib/platform/pg-component-registry-client.ts"
+      - "src/lib/platform/pg-trust-anchor-resolver.ts"
+      - "src/lib/platform/pg-trust-anchor-resolver.test.ts"
+      - "src/lib/platform/pg-component-registry-repository.ts"
+      - "src/lib/platform/pg-component-registry-repository.test.ts"
+      - "src/lib/platform/component-registry-server-factory.ts"
+      - "src/lib/platform/component-registry-server-factory.test.ts"
+      - "docs/sql-drafts/p3_2_component_registry.draft.sql"
+      - "tests/database/p3-3-component-registry-integration.ts"
+      - "tests/database/p3-3-component-registry-integration.sh"
+      - "scripts/check-zoon-db-boundary.mjs"
+      - ".github/workflows/zoon-p3-3-integration-ci.yml"
+  pull_request:
+    branches:
+      - main
+    paths:
+      - "src/core/component-registry/**"
+      - "src/lib/platform/pg-component-registry-client.ts"
+      - "src/lib/platform/pg-trust-anchor-resolver.ts"
+      - "src/lib/platform/pg-trust-anchor-resolver.test.ts"
+      - "src/lib/platform/pg-component-registry-repository.ts"
+      - "src/lib/platform/pg-component-registry-repository.test.ts"
+      - "src/lib/platform/component-registry-server-factory.ts"
+      - "src/lib/platform/component-registry-server-factory.test.ts"
+      - "docs/sql-drafts/p3_2_component_registry.draft.sql"
+      - "tests/database/p3-3-component-registry-integration.ts"
+      - "tests/database/p3-3-component-registry-integration.sh"
+      - "scripts/check-zoon-db-boundary.mjs"
+      - ".github/workflows/zoon-p3-3-integration-ci.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: zoon-p3-3-integration-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  pg17-integration:
+    name: P3-3 Repository, TrustAnchorResolver & Permanent Resolve on PostgreSQL 17
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: zoon_p3_3_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d zoon_p3_3_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install locked dependencies
+        run: npm ci
+
+      - name: Install PostgreSQL client
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes postgresql-client
+
+      - name: Run P3-3 unit tests and boundary check
+        run: |
+          npx jest --runInBand \
+            src/lib/platform/pg-trust-anchor-resolver.test.ts \
+            src/lib/platform/pg-component-registry-repository.test.ts \
+            src/lib/platform/component-registry-server-factory.test.ts \
+            src/core/component-registry/
+          npm run check:zoon-boundary
+
+      - name: Run P3-3 real PostgreSQL 17 integration suite
+        env:
+          ZOON_TEST_DATABASE_URL: postgresql://postgres:postgres@localhost:5432/zoon_p3_3_test
+        run: bash tests/database/p3-3-component-registry-integration.sh

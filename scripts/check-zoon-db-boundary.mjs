@@ -16,6 +16,7 @@ const EXTENSIONS = new Set([".ts", ".tsx", ".js", ".jsx", ".mjs", ".cjs"]);
 const GUARDED_ROOTS = [
   "src/lib/auth",
   "src/lib/database",
+  "src/lib/platform",
   "src/lib/supabase/zoon-config.ts",
   "src/lib/supabase/zoon-admin.ts",
   "src/core/security",
