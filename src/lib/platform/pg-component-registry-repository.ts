@@ -281,6 +281,29 @@ function extractOptionalPublisherDisplayName(
   return undefined;
 }
 
+function extractSignedReleaseIdIfMatching(
+  canonicalPayloadText: string | null,
+  expectedReleaseId: string
+): string | undefined {
+  if (!canonicalPayloadText) {
+    return undefined;
+  }
+  try {
+    const parsed = JSON.parse(canonicalPayloadText) as {
+      releaseIdentity?: {
+        releaseId?: unknown;
+      };
+    };
+    const signedReleaseId = parsed.releaseIdentity?.releaseId;
+    if (typeof signedReleaseId === "string" && signedReleaseId === expectedReleaseId) {
+      return signedReleaseId;
+    }
+  } catch {
+    // Keep undefined; content integrity checks happen explicitly in Resolver.
+  }
+  return undefined;
+}
+
 function mapReleaseRow(row: ReleaseRow): StoredComponentReleaseRecord {
   return {
     releaseId: row.release_id,
@@ -833,6 +856,10 @@ export class PgComponentRegistryRepository implements ComponentRegistryRepositor
           row.publisher_organization_id,
           row.publisher_key
         );
+        const signedReleaseId = extractSignedReleaseIdIfMatching(
+          row.canonical_payload_text,
+          row.release_id
+        );
 
         return {
           format: COMPONENT_SIGNATURE_RECORD_FORMAT,
@@ -843,7 +870,7 @@ export class PgComponentRegistryRepository implements ComponentRegistryRepositor
             componentKey: row.component_key,
           },
           releaseIdentity: {
-            releaseId: row.release_id,
+            ...(signedReleaseId !== undefined ? { releaseId: signedReleaseId } : {}),
             organizationId: row.organization_id,
             componentType: row.component_type,
             componentKey: row.component_key,

@@ -490,10 +490,54 @@ describe("PgComponentRegistryRepository (P3-3)", () => {
       context: makeContext(),
       releaseId: RELEASE_ID,
     });
+    expect(sig?.releaseIdentity.releaseId).toBe(RELEASE_ID);
     expect(sig?.publisherIdentity.displayName).toBe("Zoon Core Publisher");
     expect(sig?.authorizationBoundary).toBe(
       "SIGNATURE_DOES_NOT_GRANT_PUBLISHER_AUTHORIZATION"
     );
+
+    // When the signed payload omitted releaseId (DB-generated UUID), getSignatureRecord
+    // must NOT fabricate releaseIdentity.releaseId from row.release_id.
+    const payloadWithoutReleaseId = makePayload();
+    delete payloadWithoutReleaseId.releaseIdentity.releaseId;
+    const canonicalNoReleaseId = canonicalizeComponentLegalPayload(payloadWithoutReleaseId);
+    const noReleaseIdReader = makeMockPool(async (text) => {
+      if (text.includes("from platform.component_release_signatures")) {
+        return {
+          rows: [
+            {
+              release_id: RELEASE_ID,
+              organization_id: ORG_ID,
+              component_type: "Tool",
+              component_key: payload.componentIdentity.componentKey,
+              version: "1.0.0",
+              publisher_organization_id: ORG_ID,
+              publisher_key: payload.publisherIdentity.publisherKey,
+              canonical_payload_text: canonicalNoReleaseId,
+              certification_id: CERT_ID,
+              digest_algorithm: "SHA-256",
+              signed_legal_payload_digest: digest,
+              signature_algorithm: "ED25519_BASE64",
+              key_ref_id: "zoon-key-1",
+              key_version: 1,
+              provider_id: "local-development",
+              provider_environment: "test",
+              trust_level: "NON_PRODUCTION_LOCAL",
+              certification_envelope_text: JSON.stringify(envelope),
+            },
+          ],
+        };
+      }
+      return { rows: [] };
+    });
+    const sigNoReleaseId = await new PgComponentRegistryRepository({
+      resolveVerifiedAuthUserId: async () => AUTH_UID,
+      readerPool: noReleaseIdReader.pool,
+    }).getSignatureRecord({
+      context: makeContext(),
+      releaseId: RELEASE_ID,
+    });
+    expect(sigNoReleaseId?.releaseIdentity.releaseId).toBeUndefined();
 
     const history = await repo.listTransitionHistory({
       context: makeContext(),

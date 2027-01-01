@@ -412,6 +412,27 @@ async function main() {
       reference: { ...baseRef, digest: legalDigest },
       context: ctxDevA,
     });
+    if (resolved.status !== "RESOLVED") {
+      const diag =
+        resolved.status === "DIGEST_MISMATCH"
+          ? {
+              category: resolved.diagnostic.category,
+              reasonCode: resolved.diagnostic.reasonCode,
+              message: resolved.diagnostic.message,
+              details: resolved.diagnostic.details ?? null,
+            }
+          : resolved.status === "UNRESOLVABLE_REFERENCE"
+            ? { reasonCode: resolved.reasonCode, message: resolved.message }
+            : { message: resolved.message, contentStorageRef: resolved.contentStorageRef };
+      console.error(
+        "P3-3 RESOLVED check diagnostics:",
+        JSON.stringify({
+          actualStatus: resolved.status,
+          expectedDigest: legalDigest,
+          diagnostic: diag,
+        })
+      );
+    }
     assert.equal(resolved.status, "RESOLVED");
     assert.equal(resolved.legalPayloadDigest, legalDigest);
     assert.equal(resolved.trustLevel, "NON_PRODUCTION_LOCAL");
