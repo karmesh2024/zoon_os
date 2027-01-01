@@ -15,6 +15,8 @@ declare
   v_plat_user  uuid := '33333333-3333-4333-8333-333333333332';
   v_role_a uuid;
   v_role_b uuid;
+  v_owner_role_a uuid;
+  v_owner_role_b uuid;
   v_mem_a uuid;
   v_mem_b uuid;
   v_plat_role_id uuid;
@@ -43,6 +45,16 @@ begin
   insert into identity.organization_memberships(organization_id, user_id, status, joined_at)
     values (v_org_b, v_dev_b_user, 'ACTIVE', now()) returning id into v_mem_b;
 
+  -- Satisfy Migration 007/010 owner-graph invariant: exactly one active primary owner per DEVELOPER_COMPANY
+  insert into identity.organization_ownerships(organization_id, user_id, is_primary, started_at, ended_at) values
+    (v_org_a, v_dev_a_user, true, now(), null),
+    (v_org_b, v_dev_b_user, true, now(), null);
+
+  insert into identity.organization_roles(organization_id, role_key, name, is_system)
+    values (v_org_a, 'DEVELOPER_OWNER', 'Developer Owner', true) returning id into v_owner_role_a;
+  insert into identity.organization_roles(organization_id, role_key, name, is_system)
+    values (v_org_b, 'DEVELOPER_OWNER', 'Developer Owner', true) returning id into v_owner_role_b;
+
   insert into identity.organization_roles(organization_id, role_key, name, is_system)
     values (v_org_a, 'DEV_MANAGER', 'Dev Manager', true) returning id into v_role_a;
   insert into identity.organization_roles(organization_id, role_key, name, is_system)
@@ -58,8 +70,11 @@ begin
   from identity.permission_catalog
   where permission_key in ('developer.components.manage','developer.components.validate','developer.components.deprecate','developer.components.resolve');
 
-  insert into identity.membership_role_assignments(membership_id, organization_id, role_id)
-    values (v_mem_a, v_org_a, v_role_a), (v_mem_b, v_org_b, v_role_b);
+  insert into identity.membership_role_assignments(membership_id, organization_id, role_id) values
+    (v_mem_a, v_org_a, v_owner_role_a),
+    (v_mem_b, v_org_b, v_owner_role_b),
+    (v_mem_a, v_org_a, v_role_a),
+    (v_mem_b, v_org_b, v_role_b);
 
   -- Create separate platform signer+publisher+trust-anchor-admin role assignment for platform user
   select id into v_plat_role_id from identity.platform_roles where role_key = 'PLATFORM_SECURITY_ADMIN';
