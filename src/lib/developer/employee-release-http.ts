@@ -1,0 +1,89 @@
+import "server-only";
+
+import { NextResponse, type NextRequest } from "next/server";
+import { EmployeeReleaseRepositoryError } from "./employee-release-repository";
+
+const IDEMPOTENCY_KEY_PATTERN = /^[A-Za-z0-9._:-]{8,128}$/;
+
+export function extractIdempotencyKey(
+  request: NextRequest,
+  body?: unknown
+): string | null {
+  const headerVal = request.headers.get("idempotency-key")?.trim();
+  if (headerVal && IDEMPOTENCY_KEY_PATTERN.test(headerVal)) {
+    return headerVal;
+  }
+  if (body && typeof body === "object" && "idempotencyKey" in body) {
+    const raw = (body as { idempotencyKey?: unknown }).idempotencyKey;
+    if (typeof raw === "string") {
+      const trimmed = raw.trim();
+      if (IDEMPOTENCY_KEY_PATTERN.test(trimmed)) {
+        return trimmed;
+      }
+    }
+  }
+  return null;
+}
+
+export function employeeRepoErrorToResponse(err: unknown): NextResponse {
+  if (err instanceof EmployeeReleaseRepositoryError) {
+    switch (err.code) {
+      case "AUTHORIZATION_DENIED":
+        return NextResponse.json(
+          { error: "PERMISSION_DENIED", code: "PERMISSION_DENIED" },
+          { status: 403 }
+        );
+      case "NOT_FOUND":
+        return NextResponse.json(
+          { error: "EMPLOYEE_PACKAGE_NOT_FOUND", code: "NOT_FOUND" },
+          { status: 404 }
+        );
+      case "VERSION_CONFLICT":
+        return NextResponse.json(
+          { error: "PACKAGE_VERSION_ALREADY_EXISTS", code: "VERSION_CONFLICT" },
+          { status: 409 }
+        );
+      case "IMMUTABLE_PACKAGE":
+        return NextResponse.json(
+          { error: "PACKAGE_IS_IMMUTABLE", code: "IMMUTABLE_PACKAGE" },
+          { status: 409 }
+        );
+      case "INVALID_STATE_TRANSITION":
+        return NextResponse.json(
+          {
+            error: "INVALID_STATE_TRANSITION",
+            code: "INVALID_STATE_TRANSITION",
+          },
+          { status: 409 }
+        );
+      case "IDEMPOTENCY_CONFLICT":
+        return NextResponse.json(
+          { error: "IDEMPOTENCY_CONFLICT", code: "IDEMPOTENCY_CONFLICT" },
+          { status: 409 }
+        );
+      case "DIGEST_MISMATCH":
+        return NextResponse.json(
+          { error: "DIGEST_MISMATCH", code: "DIGEST_MISMATCH" },
+          { status: 409 }
+        );
+      case "DATABASE_NOT_CONFIGURED":
+      case "UNAVAILABLE":
+      default:
+        return NextResponse.json(
+          {
+            error: "EMPLOYEE_RELEASE_REGISTRY_UNAVAILABLE",
+            code: "REGISTRY_UNAVAILABLE",
+          },
+          { status: 503 }
+        );
+    }
+  }
+
+  return NextResponse.json(
+    {
+      error: "EMPLOYEE_RELEASE_REGISTRY_UNAVAILABLE",
+      code: "REGISTRY_UNAVAILABLE",
+    },
+    { status: 503 }
+  );
+}

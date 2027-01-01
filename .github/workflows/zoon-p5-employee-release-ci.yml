@@ -1,0 +1,83 @@
+name: ZOON P5 Employee Release Package Verification
+
+on:
+  push:
+    branches:
+      - feature/b1-developer-organization-foundation-2026-12-10
+    paths:
+      - "src/core/employee-release/**"
+      - "src/lib/developer/**"
+      - "src/app/api/developer/**"
+      - "src/domains/developer-platform/EmployeeReleaseConsole.tsx"
+      - "src/app/developer/employees/page.tsx"
+      - "docs/sql-drafts/p5_employee_release_packages.draft.sql"
+      - "tests/database/p5-employee-release-packages.postgres17.sql"
+      - "tests/database/p5-employee-release-packages.postgres17.sh"
+      - ".github/workflows/zoon-p5-employee-release-ci.yml"
+  pull_request:
+    branches:
+      - main
+    paths:
+      - "src/core/employee-release/**"
+      - "src/lib/developer/**"
+      - "src/app/api/developer/**"
+      - "src/domains/developer-platform/EmployeeReleaseConsole.tsx"
+      - "src/app/developer/employees/page.tsx"
+      - "docs/sql-drafts/p5_employee_release_packages.draft.sql"
+      - "tests/database/p5-employee-release-packages.postgres17.sql"
+      - "tests/database/p5-employee-release-packages.postgres17.sh"
+      - ".github/workflows/zoon-p5-employee-release-ci.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: zoon-p5-employee-release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  employee-release-verify:
+    name: P5 Unit Tests & Disposable PostgreSQL 17 Schema Verification
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: zoon_p5_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d zoon_p5_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install locked dependencies
+        run: npm ci
+
+      - name: Install PostgreSQL client
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes postgresql-client
+
+      - name: Run P5 unit tests and Zoon boundary check
+        run: |
+          npx jest --runInBand src/core/employee-release/ src/app/api/developer/
+          npm run check:zoon-boundary
+
+      - name: Run P5 Employee Release Package PostgreSQL 17 test suite
+        env:
+          ZOON_TEST_DATABASE_URL: postgresql://postgres:postgres@localhost:5432/zoon_p5_test
+        run: bash tests/database/p5-employee-release-packages.postgres17.sh
