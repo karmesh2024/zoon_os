@@ -43,6 +43,11 @@ export class EmployeeReleaseRepositoryError extends Error {
       | "INVALID_STATE_TRANSITION"
       | "IDEMPOTENCY_CONFLICT"
       | "DIGEST_MISMATCH"
+      | "EMPLOYEE_PACKAGE_COMPONENTS_EMPTY"
+      | "COMPONENT_NOT_PUBLISHED"
+      | "COMPONENT_DIGEST_MISMATCH"
+      | "COMPONENT_SIGNATURE_OR_ANCHOR_INVALID"
+      | "COMPONENT_PRIVATE_ORG_ACCESS_DENIED"
       | "UNAVAILABLE",
     message?: string
   ) {
@@ -285,6 +290,21 @@ function mapDbError(err: unknown): EmployeeReleaseRepositoryError {
   if (msg.includes("IDEMPOTENCY_CONFLICT")) {
     return new EmployeeReleaseRepositoryError("IDEMPOTENCY_CONFLICT", msg);
   }
+  if (msg.includes("EMPLOYEE_PACKAGE_COMPONENTS_EMPTY")) {
+    return new EmployeeReleaseRepositoryError("EMPLOYEE_PACKAGE_COMPONENTS_EMPTY", msg);
+  }
+  if (msg.includes("COMPONENT_PRIVATE_ORG_ACCESS_DENIED")) {
+    return new EmployeeReleaseRepositoryError("COMPONENT_PRIVATE_ORG_ACCESS_DENIED", msg);
+  }
+  if (msg.includes("COMPONENT_NOT_PUBLISHED")) {
+    return new EmployeeReleaseRepositoryError("COMPONENT_NOT_PUBLISHED", msg);
+  }
+  if (msg.includes("COMPONENT_DIGEST_MISMATCH")) {
+    return new EmployeeReleaseRepositoryError("COMPONENT_DIGEST_MISMATCH", msg);
+  }
+  if (msg.includes("COMPONENT_SIGNATURE_OR_ANCHOR_INVALID")) {
+    return new EmployeeReleaseRepositoryError("COMPONENT_SIGNATURE_OR_ANCHOR_INVALID", msg);
+  }
   if (msg.includes("DIGEST_MISMATCH")) {
     return new EmployeeReleaseRepositoryError("DIGEST_MISMATCH", msg);
   }
@@ -352,11 +372,16 @@ function mapDetail(
 }
 
 export async function listPublishedComponentsForEmployeeBuilder(
-  verifiedAuthUserId: string
+  verifiedAuthUserId: string,
+  organizationId: string
 ): Promise<PublishedComponentOption[]> {
+  if (!UUID_PATTERN.test(organizationId)) {
+    throw new EmployeeReleaseRepositoryError("AUTHORIZATION_DENIED");
+  }
   try {
     return await withComponentReaderClient(verifiedAuthUserId, async (client) => {
-      const res = await client.query<PublishedComponentRow>(`
+      const res = await client.query<PublishedComponentRow>(
+        `
         select
           r.id::text as release_id,
           r.organization_id::text as organization_id,
@@ -373,9 +398,16 @@ export async function listPublishedComponentsForEmployeeBuilder(
         join developer.components c on c.id = r.component_id
         where r.lifecycle_state = 'PUBLISHED'
           and r.legal_payload_digest is not null
+          and (
+            r.organization_id = $1::uuid
+            or r.visibility = 'MARKETPLACE_LISTED'
+            or $1::uuid = any(r.allowed_organization_ids)
+          )
         order by r.component_type asc, r.component_key asc, r.version desc
         limit 200
-      `);
+      `,
+        [organizationId]
+      );
       return res.rows.map((row) => ({
         releaseId: row.release_id,
         organizationId: row.organization_id,

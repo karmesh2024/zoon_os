@@ -110,7 +110,15 @@ function validDraftBody(overrides?: Record<string, unknown>) {
 function samplePackageDetail(
   lifecycleState: "DRAFT" | "VERIFIED" | "ISSUED",
   packageDigest: string | null = null,
-  draftRevision = 1
+  draftRevision = 1,
+  overrides?: {
+    canonicalPayloadText?: string | null;
+    integrityCheck?:
+      | { status: "VALID"; recomputedDigest: string }
+      | { status: "TAMPERED"; expectedDigest: string; recomputedDigest: string }
+      | { status: "INVALID_PAYLOAD"; message: string }
+      | null;
+  }
 ) {
   return {
     packageId: PKG_ID,
@@ -135,11 +143,21 @@ function samplePackageDetail(
     createdAt: "2027-01-01T00:00:00.000Z",
     updatedAt: "2027-01-01T00:00:00.000Z",
     payloadFormat: "ZOON_EMPLOYEE_RELEASE_PACKAGE_V1",
-    canonicalPayloadText: null,
+    canonicalPayloadText:
+      overrides?.canonicalPayloadText !== undefined
+        ? overrides.canonicalPayloadText
+        : lifecycleState === "DRAFT"
+          ? null
+          : '{"payloadFormat":"ZOON_EMPLOYEE_RELEASE_PACKAGE_V1"}',
     componentBindings: validDraftBody().componentBindings,
     compatibility: validDraftBody().compatibility,
     verificationEvidence: null,
-    integrityCheck: null,
+    integrityCheck:
+      overrides?.integrityCheck !== undefined
+        ? overrides.integrityCheck
+        : lifecycleState === "DRAFT" || !packageDigest
+          ? null
+          : { status: "VALID", recomputedDigest: packageDigest },
     transitions: [],
   };
 }
@@ -485,8 +503,24 @@ describe("Developer Employee Release Package API routes", () => {
     expect(mockIssuePackage).not.toHaveBeenCalled();
   });
 
-  it("issues a VERIFIED package when expectedPackageDigest matches", async () => {
+  it("issues a VERIFIED package when expectedPackageDigest matches and re-verification passes", async () => {
     mockGetPackageDetail.mockResolvedValue(samplePackageDetail("VERIFIED", DIGEST_A));
+    mockVerifyComposition.mockResolvedValue({
+      ok: true,
+      canonicalPayloadJson: '{"payloadFormat":"ZOON_EMPLOYEE_RELEASE_PACKAGE_V1"}',
+      packageDigest: DIGEST_A,
+      computedClosure: { status: "SEALED", closureDigest: DIGEST_B, pinnedReferences: [] },
+      allPinnedReferences: [],
+      evidence: {
+        format: "ZOON_EMPLOYEE_RELEASE_VERIFICATION_V1",
+        verifiedAt: "2027-01-01T00:04:00.000Z",
+        overallStatus: "VERIFIED",
+        bindingResults: [],
+        dependencyClosureDigest: DIGEST_B,
+        transitiveReferenceCount: 1,
+        computedPackageDigest: DIGEST_A,
+      },
+    });
     mockIssuePackage.mockResolvedValue(samplePackageDetail("ISSUED", DIGEST_A));
 
     const req = new NextRequest(
@@ -508,6 +542,168 @@ describe("Developer Employee Release Package API routes", () => {
     });
     expect(res.status).toBe(200);
     expect((await res.json()).package.lifecycleState).toBe("ISSUED");
+    expect(mockVerifyComposition).toHaveBeenCalledWith(
+      expect.objectContaining({ enforceDeclaredClosureMatch: true })
+    );
     expect(mockIssuePackage).toHaveBeenCalledTimes(1);
+  });
+
+  it("blocks POST /issue with 409 when stored canonical payload fails integrityCheck", async () => {
+    mockGetPackageDetail.mockResolvedValue(
+      samplePackageDetail("VERIFIED", DIGEST_A, 1, {
+        integrityCheck: {
+          status: "TAMPERED",
+          expectedDigest: DIGEST_A,
+          recomputedDigest: DIGEST_B,
+        },
+      })
+    );
+
+    const req = new NextRequest(
+      `http://localhost/api/developer/employee-packages/${PKG_ID}/issue`,
+      {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          "idempotency-key": "emp-issue-tampered",
+        },
+        body: JSON.stringify({
+          organizationId: ORG_ID,
+          expectedPackageDigest: DIGEST_A,
+        }),
+      }
+    );
+    const res = await issuePackage(req, {
+      params: Promise.resolve({ packageId: PKG_ID }),
+    });
+    expect(res.status).toBe(409);
+    expect((await res.json()).code).toBe("DIGEST_MISMATCH");
+    expect(mockVerifyComposition).not.toHaveBeenCalled();
+    expect(mockIssuePackage).not.toHaveBeenCalled();
+  });
+
+  it("blocks POST /issue with 422 when component or trust anchor re-verification fails", async () => {
+    mockGetPackageDetail.mockResolvedValue(samplePackageDetail("VERIFIED", DIGEST_A));
+    mockVerifyComposition.mockResolvedValue({
+      ok: false,
+      code: "COMPONENT_VERIFICATION_FAILED",
+      message: "Component was revoked after verification",
+      evidence: {
+        format: "ZOON_EMPLOYEE_RELEASE_VERIFICATION_V1",
+        verifiedAt: "2027-01-01T00:04:00.000Z",
+        overallStatus: "FAILED",
+        bindingResults: [
+          {
+            slotKey: "primary-agent",
+            referenceKey: "k1",
+            pinnedDigest: DIGEST_A,
+            status: "UNRESOLVABLE_REFERENCE",
+            reasonCode: "STATE_NOT_RESOLVABLE",
+            message: "Release lifecycle state 'REVOKED' is not allowed",
+          },
+        ],
+        dependencyClosureDigest: null,
+        transitiveReferenceCount: 0,
+        computedPackageDigest: null,
+      },
+    });
+
+    const req = new NextRequest(
+      `http://localhost/api/developer/employee-packages/${PKG_ID}/issue`,
+      {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          "idempotency-key": "emp-issue-revoked",
+        },
+        body: JSON.stringify({
+          organizationId: ORG_ID,
+          expectedPackageDigest: DIGEST_A,
+        }),
+      }
+    );
+    const res = await issuePackage(req, {
+      params: Promise.resolve({ packageId: PKG_ID }),
+    });
+    expect(res.status).toBe(422);
+    const body = await res.json();
+    expect(body.evidence.bindingResults[0].reasonCode).toBe("STATE_NOT_RESOLVABLE");
+    expect(mockIssuePackage).not.toHaveBeenCalled();
+  });
+
+  it("passes organizationId when listing published components", async () => {
+    mockListPublishedComponents.mockResolvedValue([]);
+    const res = await getPublishedComponents(
+      new NextRequest(
+        `http://localhost/api/developer/published-components?organizationId=${ORG_ID}`
+      )
+    );
+    expect(res.status).toBe(200);
+    expect(mockListPublishedComponents).toHaveBeenCalledWith(AUTH_UID, ORG_ID);
+  });
+
+  it("maps atomic DB R2 anchor revocation and PRIVATE_ORG denial cleanly", async () => {
+    mockGetPackageDetail.mockResolvedValue(samplePackageDetail("VERIFIED", DIGEST_A));
+    mockVerifyComposition.mockResolvedValue({
+      ok: true,
+      canonicalPayloadJson: '{"payloadFormat":"ZOON_EMPLOYEE_RELEASE_PACKAGE_V1"}',
+      packageDigest: DIGEST_A,
+      computedClosure: { status: "SEALED", closureDigest: DIGEST_B, pinnedReferences: [] },
+      allPinnedReferences: [],
+      evidence: {
+        format: "ZOON_EMPLOYEE_RELEASE_VERIFICATION_V1",
+        verifiedAt: "2027-01-01T00:04:00.000Z",
+        overallStatus: "VERIFIED",
+        bindingResults: [],
+        dependencyClosureDigest: DIGEST_B,
+        transitiveReferenceCount: 1,
+        computedPackageDigest: DIGEST_A,
+      },
+    });
+    mockIssuePackage.mockRejectedValueOnce(
+      new EmployeeReleaseRepositoryError("COMPONENT_SIGNATURE_OR_ANCHOR_INVALID")
+    );
+    const res1 = await issuePackage(
+      new NextRequest(
+        `http://localhost/api/developer/employee-packages/${PKG_ID}/issue`,
+        {
+          method: "POST",
+          headers: {
+            "content-type": "application/json",
+            "idempotency-key": "emp-issue-anchor-race",
+          },
+          body: JSON.stringify({
+            organizationId: ORG_ID,
+            expectedPackageDigest: DIGEST_A,
+          }),
+        }
+      ),
+      { params: Promise.resolve({ packageId: PKG_ID }) }
+    );
+    expect(res1.status).toBe(422);
+    expect((await res1.json()).code).toBe("COMPONENT_SIGNATURE_OR_ANCHOR_INVALID");
+
+    mockIssuePackage.mockRejectedValueOnce(
+      new EmployeeReleaseRepositoryError("COMPONENT_PRIVATE_ORG_ACCESS_DENIED")
+    );
+    const res2 = await issuePackage(
+      new NextRequest(
+        `http://localhost/api/developer/employee-packages/${PKG_ID}/issue`,
+        {
+          method: "POST",
+          headers: {
+            "content-type": "application/json",
+            "idempotency-key": "emp-issue-private-org",
+          },
+          body: JSON.stringify({
+            organizationId: ORG_ID,
+            expectedPackageDigest: DIGEST_A,
+          }),
+        }
+      ),
+      { params: Promise.resolve({ packageId: PKG_ID }) }
+    );
+    expect(res2.status).toBe(403);
+    expect((await res2.json()).code).toBe("COMPONENT_PRIVATE_ORG_ACCESS_DENIED");
   });
 });

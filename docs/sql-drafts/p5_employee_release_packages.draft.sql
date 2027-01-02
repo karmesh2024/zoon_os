@@ -687,13 +687,17 @@ create or replace function internal.issue_employee_release_package(
 returns jsonb
 language plpgsql
 security definer
-set search_path = pg_catalog, identity, developer, governance, internal
+set search_path = pg_catalog, identity, developer, platform, governance, internal
 as $$
 declare
   v_actor_id uuid;
   v_pkg developer.employee_release_packages%rowtype;
   v_existing internal.idempotency_receipts%rowtype;
   v_last_occurred timestamptz;
+  v_comp_count integer;
+  v_comp record;
+  v_release developer.component_releases%rowtype;
+  v_has_active_sig boolean;
   v_response jsonb;
 begin
   v_actor_id := internal.resolve_component_actor_user_id();
@@ -733,6 +737,95 @@ begin
   if v_pkg.package_digest is distinct from p_expected_package_digest then
     raise exception 'EMPLOYEE_PACKAGE_DIGEST_MISMATCH';
   end if;
+
+  select count(*) into v_comp_count
+  from developer.employee_release_package_components
+  where package_id = v_pkg.id
+    and organization_id = v_pkg.organization_id;
+
+  if v_comp_count < 1 then
+    raise exception 'EMPLOYEE_PACKAGE_COMPONENTS_EMPTY';
+  end if;
+
+  -- Lock order: package (FOR UPDATE) -> component_releases (ORDER BY id, FOR SHARE)
+  -- -> signing_trust_anchors (ORDER BY id, FOR SHARE).
+  -- FOR SHARE (NOT FOR KEY SHARE) strictly blocks concurrent UPDATEs to lifecycle_state/status.
+  perform r.id
+  from developer.component_releases r
+  join developer.employee_release_package_components c
+    on c.component_organization_id = r.organization_id
+   and c.component_type = r.component_type
+   and c.component_key = r.component_key
+   and c.component_version = r.version
+  where c.package_id = v_pkg.id
+    and c.organization_id = v_pkg.organization_id
+  order by r.id asc
+  for share of r;
+
+  perform a.id
+  from platform.signing_trust_anchors a
+  join platform.component_release_signatures s
+    on s.trust_anchor_id = a.id
+  join developer.component_releases r
+    on r.id = s.release_id
+  join developer.employee_release_package_components c
+    on c.component_organization_id = r.organization_id
+   and c.component_type = r.component_type
+   and c.component_key = r.component_key
+   and c.component_version = r.version
+  where c.package_id = v_pkg.id
+    and c.organization_id = v_pkg.organization_id
+  order by a.id asc
+  for share of a;
+
+  -- Re-verify every pinned component AFTER locks are acquired (strict: PUBLISHED + ACTIVE only).
+  for v_comp in
+    select
+      c.component_organization_id,
+      c.component_type,
+      c.component_key,
+      c.component_version,
+      c.component_digest
+    from developer.employee_release_package_components c
+    where c.package_id = v_pkg.id
+      and c.organization_id = v_pkg.organization_id
+    order by c.component_organization_id, c.component_type, c.component_key, c.component_version
+  loop
+    select * into v_release
+    from developer.component_releases r
+    where r.organization_id = v_comp.component_organization_id
+      and r.component_type = v_comp.component_type
+      and r.component_key = v_comp.component_key
+      and r.version = v_comp.component_version;
+
+    if not found or v_release.lifecycle_state <> 'PUBLISHED' then
+      raise exception 'COMPONENT_NOT_PUBLISHED';
+    end if;
+
+    if v_release.legal_payload_digest is distinct from v_comp.component_digest then
+      raise exception 'COMPONENT_DIGEST_MISMATCH';
+    end if;
+
+    if v_release.visibility = 'PRIVATE_ORG'
+       and v_release.organization_id <> v_pkg.organization_id
+       and not (v_pkg.organization_id = any(v_release.allowed_organization_ids)) then
+      raise exception 'COMPONENT_PRIVATE_ORG_ACCESS_DENIED';
+    end if;
+
+    select exists (
+      select 1
+      from platform.component_release_signatures s
+      join platform.signing_trust_anchors a on a.id = s.trust_anchor_id
+      where s.release_id = v_release.id
+        and s.organization_id = v_release.organization_id
+        and s.signed_legal_payload_digest = v_comp.component_digest
+        and a.status = 'ACTIVE'
+    ) into v_has_active_sig;
+
+    if not v_has_active_sig then
+      raise exception 'COMPONENT_SIGNATURE_OR_ANCHOR_INVALID';
+    end if;
+  end loop;
 
   select max(occurred_at) into v_last_occurred
   from developer.employee_release_package_transitions

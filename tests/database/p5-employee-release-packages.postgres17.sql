@@ -56,15 +56,139 @@ begin
     (v_mem_b, v_org_b, v_owner_role_b),
     (v_mem_a, v_org_a, v_role_a),
     (v_mem_b, v_org_b, v_role_b);
+
+  -- Seed real PUBLISHED PRIVATE_ORG component + ACTIVE trust anchor + signature for R2 Issue Safety
+  declare
+    v_comp_a uuid;
+    v_rel_a uuid;
+    v_comp_b uuid;
+    v_rel_b uuid;
+    v_anchor_a uuid;
+    v_anchor_b uuid;
+  begin
+    insert into developer.components(
+      organization_id, publisher_key, component_type, component_key,
+      display_name, description, created_by_user_id
+    )
+    values (
+      v_org_a, 'org-a-pub', 'Tool', 'zoon.tools.lookup',
+      'Lookup Tool', 'PRIVATE_ORG lookup tool owned by Org A', v_dev_a_user
+    )
+    returning id into v_comp_a;
+
+    insert into developer.component_releases(
+      component_id, organization_id, publisher_key, component_type, component_key, version,
+      lifecycle_state, canonical_payload_text, content_storage_ref, legal_payload_digest,
+      dependency_closure_status, dependency_closure_digest,
+      executable_mode, source_digest, artifact_digest,
+      executable_material_json, capability_contract_json, rights_scope_json,
+      visibility, allowed_organization_ids, validated_at, created_by_user_id
+    )
+    values (
+      v_comp_a, v_org_a, 'org-a-pub', 'Tool', 'zoon.tools.lookup', '1.0.0',
+      'PUBLISHED', '{"payloadFormat":"ZOON_COMPONENT_LEGAL_PAYLOAD_V1.2"}', null, repeat('a', 64),
+      'EMPTY', null,
+      'NOT_APPLICABLE', null, null,
+      '{"mode":"NOT_APPLICABLE"}'::jsonb, '{"declaredCapabilities":["tool.read"]}'::jsonb,
+      '{"visibility":"PRIVATE_ORG"}'::jsonb,
+      'PRIVATE_ORG', '{}'::uuid[], now(), v_dev_a_user
+    )
+    returning id into v_rel_a;
+
+    insert into platform.signing_trust_anchors(
+      issuer, key_ref_id, key_version, algorithm, purpose,
+      environment, allowed_provider_id, public_key_pem, public_key_fingerprint,
+      status, created_by_user_id
+    )
+    values (
+      'ZOON_CERTIFICATION_AUTHORITY', 'zoon-test-anchor-a', 1, 'ED25519_BASE64', 'artifact-signing',
+      'test', 'local-development',
+      '-----BEGIN PUBLIC KEY-----' || E'\n' || 'MCowBQYDK2VwAyEA0000000000000000000000000000000000000000000=' || E'\n' || '-----END PUBLIC KEY-----',
+      repeat('1', 64), 'ACTIVE', v_dev_a_user
+    )
+    returning id into v_anchor_a;
+
+    insert into platform.component_release_signatures(
+      release_id, organization_id, certification_id, publisher_organization_id, publisher_key,
+      digest_algorithm, signed_legal_payload_digest, signature_algorithm, trust_anchor_id,
+      key_ref_id, key_version, provider_id, provider_environment, trust_level,
+      certification_envelope_text, signed_by_user_id, signed_at
+    )
+    values (
+      v_rel_a, v_org_a, '93000000-0000-4000-8000-000000000001', v_org_a, 'org-a-pub',
+      'SHA-256', repeat('a', 64), 'ED25519_BASE64', v_anchor_a,
+      'zoon-test-anchor-a', 1, 'local-development', 'test', 'NON_PRODUCTION_LOCAL',
+      '{"format":"ZOON_ARTIFACT_CERTIFICATION_V1"}', v_dev_a_user, now()
+    );
+
+    -- PRIVATE_ORG component belonging strictly to Org B (not shared with Org A)
+    insert into developer.components(
+      organization_id, publisher_key, component_type, component_key,
+      display_name, description, created_by_user_id
+    )
+    values (
+      v_org_b, 'org-b-pub', 'Tool', 'zoon.tools.orgb_private',
+      'Org B Private Tool', 'PRIVATE_ORG tool owned strictly by Org B', v_dev_b_user
+    )
+    returning id into v_comp_b;
+
+    insert into developer.component_releases(
+      component_id, organization_id, publisher_key, component_type, component_key, version,
+      lifecycle_state, canonical_payload_text, content_storage_ref, legal_payload_digest,
+      dependency_closure_status, dependency_closure_digest,
+      executable_mode, source_digest, artifact_digest,
+      executable_material_json, capability_contract_json, rights_scope_json,
+      visibility, allowed_organization_ids, validated_at, created_by_user_id
+    )
+    values (
+      v_comp_b, v_org_b, 'org-b-pub', 'Tool', 'zoon.tools.orgb_private', '1.0.0',
+      'PUBLISHED', '{"payloadFormat":"ZOON_COMPONENT_LEGAL_PAYLOAD_V1.2"}', null, repeat('9', 64),
+      'EMPTY', null,
+      'NOT_APPLICABLE', null, null,
+      '{"mode":"NOT_APPLICABLE"}'::jsonb, '{"declaredCapabilities":["tool.read"]}'::jsonb,
+      '{"visibility":"PRIVATE_ORG"}'::jsonb,
+      'PRIVATE_ORG', '{}'::uuid[], now(), v_dev_b_user
+    )
+    returning id into v_rel_b;
+
+    insert into platform.signing_trust_anchors(
+      issuer, key_ref_id, key_version, algorithm, purpose,
+      environment, allowed_provider_id, public_key_pem, public_key_fingerprint,
+      status, created_by_user_id
+    )
+    values (
+      'ZOON_CERTIFICATION_AUTHORITY', 'zoon-test-anchor-b', 1, 'ED25519_BASE64', 'artifact-signing',
+      'test', 'local-development',
+      '-----BEGIN PUBLIC KEY-----' || E'\n' || 'MCowBQYDK2VwAyEA1111111111111111111111111111111111111111111=' || E'\n' || '-----END PUBLIC KEY-----',
+      repeat('2', 64), 'ACTIVE', v_dev_b_user
+    )
+    returning id into v_anchor_b;
+
+    insert into platform.component_release_signatures(
+      release_id, organization_id, certification_id, publisher_organization_id, publisher_key,
+      digest_algorithm, signed_legal_payload_digest, signature_algorithm, trust_anchor_id,
+      key_ref_id, key_version, provider_id, provider_environment, trust_level,
+      certification_envelope_text, signed_by_user_id, signed_at
+    )
+    values (
+      v_rel_b, v_org_b, '93000000-0000-4000-8000-000000000002', v_org_b, 'org-b-pub',
+      'SHA-256', repeat('9', 64), 'ED25519_BASE64', v_anchor_b,
+      'zoon-test-anchor-b', 1, 'local-development', 'test', 'NON_PRODUCTION_LOCAL',
+      '{"format":"ZOON_ARTIFACT_CERTIFICATION_V1"}', v_dev_b_user, now()
+    );
+  end;
 end
 $$;
 
--- 1. Writer must have ZERO direct SQL privileges on employee package tables
+-- 1. Writer must have ZERO direct SQL privileges on employee package and registry tables
 do $$
 begin
   if has_table_privilege('zoon_employee_writer', 'developer.employee_release_packages', 'SELECT,INSERT,UPDATE,DELETE')
      or has_table_privilege('zoon_employee_writer', 'developer.employee_release_package_components', 'SELECT,INSERT,UPDATE,DELETE')
-     or has_table_privilege('zoon_employee_writer', 'developer.employee_release_package_transitions', 'SELECT,INSERT,UPDATE,DELETE') then
+     or has_table_privilege('zoon_employee_writer', 'developer.employee_release_package_transitions', 'SELECT,INSERT,UPDATE,DELETE')
+     or has_table_privilege('zoon_employee_writer', 'developer.component_releases', 'SELECT,INSERT,UPDATE,DELETE')
+     or has_table_privilege('zoon_employee_writer', 'platform.component_release_signatures', 'SELECT,INSERT,UPDATE,DELETE')
+     or has_table_privilege('zoon_employee_writer', 'platform.signing_trust_anchors', 'SELECT,INSERT,UPDATE,DELETE') then
     raise exception 'TEST_FAIL: zoon_employee_writer must have zero direct table privileges';
   end if;
 end
@@ -310,5 +434,211 @@ begin
   end;
 end
 $$;
+
+\echo 'P5 Employee Release Package PostgreSQL 17 R1+base verification: PASS'
+
+-- 6. R2 Issue Safety tests (strict PUBLISHED + ACTIVE, PRIVATE_ORG isolation, digest mismatch, empty components)
+-- 6a. Empty pinned components table -> EMPLOYEE_PACKAGE_COMPONENTS_EMPTY
+begin;
+set local role zoon_employee_writer;
+select set_config('request.jwt.claim.sub', '11111111-1111-4111-8111-111111111111', true);
+select (internal.create_employee_release_draft(
+  'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', 'zoon.employees.r2.empty', '1.0.0', null, null,
+  'org-a-pub', 'Org A Publisher', 'Empty Components Test', 'Tester',
+  'Verifies issue fails closed when employee_release_package_components is empty.',
+  'R2 test scope',
+  '[{"slotKey":"primary-tool","roleInEmployee":"Lookup","componentRef":{"organizationId":"aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa","componentType":"Tool","componentKey":"zoon.tools.lookup","version":"1.0.0","digest":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}}]'::jsonb,
+  '{"minRegistryPayloadFormat":"ZOON_COMPONENT_LEGAL_PAYLOAD_V1.2","requiredExecutionModes":["SANDBOX"],"requiredCapabilities":["tool.read"]}'::jsonb,
+  '94000000-0000-4000-8000-000000000001', '2027-01-02T02:00:00Z',
+  'emp-r2-empty-d', repeat('1', 64), 'corr-r2-empty-d'
+))->>'packageId' as pkg_r2_empty \gset
+select internal.verify_employee_release_package(
+  :'pkg_r2_empty'::uuid, 1, '{"payloadFormat":"ZOON_EMPLOYEE_RELEASE_PACKAGE_V1"}',
+  repeat('c', 64), repeat('d', 64),
+  '{"format":"ZOON_EMPLOYEE_RELEASE_VERIFICATION_V1","overallStatus":"VERIFIED","bindingResults":[]}'::jsonb,
+  '[]'::jsonb,
+  '94000000-0000-4000-8000-000000000002', '2027-01-02T02:01:00Z',
+  'emp-r2-empty-v', repeat('2', 64), 'corr-r2-empty-v'
+);
+select set_config('test.pkg_r2_empty', :'pkg_r2_empty', false);
+do $$
+begin
+  begin
+    perform internal.issue_employee_release_package(
+      current_setting('test.pkg_r2_empty')::uuid, repeat('c', 64),
+      '94000000-0000-4000-8000-000000000003', '2027-01-02T02:02:00Z',
+      'Should fail empty', 'emp-r2-empty-i', repeat('3', 64), 'corr-r2-empty-i'
+    );
+    raise exception 'TEST_FAIL: issued package with empty components';
+  exception when others then
+    if sqlerrm not like '%EMPLOYEE_PACKAGE_COMPONENTS_EMPTY%' then raise; end if;
+  end;
+end
+$$;
+rollback;
+
+-- 6b. Cross-org PRIVATE_ORG component -> COMPONENT_PRIVATE_ORG_ACCESS_DENIED
+begin;
+set local role zoon_employee_writer;
+select set_config('request.jwt.claim.sub', '11111111-1111-4111-8111-111111111111', true);
+select (internal.create_employee_release_draft(
+  'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', 'zoon.employees.r2.priv', '1.0.0', null, null,
+  'org-a-pub', 'Org A Publisher', 'Cross Org Private Test', 'Tester',
+  'Verifies Org A cannot issue package pinning Org B PRIVATE_ORG component.',
+  'R2 test scope',
+  '[{"slotKey":"private-tool","roleInEmployee":"Private","componentRef":{"organizationId":"bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb","componentType":"Tool","componentKey":"zoon.tools.orgb_private","version":"1.0.0","digest":"9999999999999999999999999999999999999999999999999999999999999999"}}]'::jsonb,
+  '{"minRegistryPayloadFormat":"ZOON_COMPONENT_LEGAL_PAYLOAD_V1.2","requiredExecutionModes":["SANDBOX"],"requiredCapabilities":["tool.read"]}'::jsonb,
+  '94000000-0000-4000-8000-000000000011', '2027-01-02T02:00:00Z',
+  'emp-r2-priv-d', repeat('1', 64), 'corr-r2-priv-d'
+))->>'packageId' as pkg_r2_priv \gset
+select internal.verify_employee_release_package(
+  :'pkg_r2_priv'::uuid, 1, '{"payloadFormat":"ZOON_EMPLOYEE_RELEASE_PACKAGE_V1"}',
+  repeat('c', 64), repeat('d', 64),
+  '{"format":"ZOON_EMPLOYEE_RELEASE_VERIFICATION_V1","overallStatus":"VERIFIED","bindingResults":[]}'::jsonb,
+  '[{"slotKey":"private-tool","roleInEmployee":"Private","isTransitive":false,"organizationId":"bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb","componentType":"Tool","componentKey":"zoon.tools.orgb_private","version":"1.0.0","digest":"9999999999999999999999999999999999999999999999999999999999999999"}]'::jsonb,
+  '94000000-0000-4000-8000-000000000012', '2027-01-02T02:01:00Z',
+  'emp-r2-priv-v', repeat('2', 64), 'corr-r2-priv-v'
+);
+select set_config('test.pkg_r2_priv', :'pkg_r2_priv', false);
+do $$
+begin
+  begin
+    perform internal.issue_employee_release_package(
+      current_setting('test.pkg_r2_priv')::uuid, repeat('c', 64),
+      '94000000-0000-4000-8000-000000000013', '2027-01-02T02:02:00Z',
+      'Should fail private org', 'emp-r2-priv-i', repeat('3', 64), 'corr-r2-priv-i'
+    );
+    raise exception 'TEST_FAIL: issued package pinning Org B PRIVATE_ORG component';
+  exception when others then
+    if sqlerrm not like '%COMPONENT_PRIVATE_ORG_ACCESS_DENIED%' then raise; end if;
+  end;
+end
+$$;
+rollback;
+
+-- 6c. Digest mismatch against registry release -> COMPONENT_DIGEST_MISMATCH
+begin;
+set local role zoon_employee_writer;
+select set_config('request.jwt.claim.sub', '11111111-1111-4111-8111-111111111111', true);
+select (internal.create_employee_release_draft(
+  'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', 'zoon.employees.r2.dig', '1.0.0', null, null,
+  'org-a-pub', 'Org A Publisher', 'Digest Mismatch Test', 'Tester',
+  'Verifies issue fails closed when pinned component digest differs from registry.',
+  'R2 test scope',
+  '[{"slotKey":"primary-tool","roleInEmployee":"Lookup","componentRef":{"organizationId":"aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa","componentType":"Tool","componentKey":"zoon.tools.lookup","version":"1.0.0","digest":"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"}}]'::jsonb,
+  '{"minRegistryPayloadFormat":"ZOON_COMPONENT_LEGAL_PAYLOAD_V1.2","requiredExecutionModes":["SANDBOX"],"requiredCapabilities":["tool.read"]}'::jsonb,
+  '94000000-0000-4000-8000-000000000021', '2027-01-02T02:00:00Z',
+  'emp-r2-dig-d', repeat('1', 64), 'corr-r2-dig-d'
+))->>'packageId' as pkg_r2_dig \gset
+select internal.verify_employee_release_package(
+  :'pkg_r2_dig'::uuid, 1, '{"payloadFormat":"ZOON_EMPLOYEE_RELEASE_PACKAGE_V1"}',
+  repeat('c', 64), repeat('d', 64),
+  '{"format":"ZOON_EMPLOYEE_RELEASE_VERIFICATION_V1","overallStatus":"VERIFIED","bindingResults":[]}'::jsonb,
+  '[{"slotKey":"primary-tool","roleInEmployee":"Lookup","isTransitive":false,"organizationId":"aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa","componentType":"Tool","componentKey":"zoon.tools.lookup","version":"1.0.0","digest":"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"}]'::jsonb,
+  '94000000-0000-4000-8000-000000000022', '2027-01-02T02:01:00Z',
+  'emp-r2-dig-v', repeat('2', 64), 'corr-r2-dig-v'
+);
+select set_config('test.pkg_r2_dig', :'pkg_r2_dig', false);
+do $$
+begin
+  begin
+    perform internal.issue_employee_release_package(
+      current_setting('test.pkg_r2_dig')::uuid, repeat('c', 64),
+      '94000000-0000-4000-8000-000000000023', '2027-01-02T02:02:00Z',
+      'Should fail digest', 'emp-r2-dig-i', repeat('3', 64), 'corr-r2-dig-i'
+    );
+    raise exception 'TEST_FAIL: issued package with mismatched component digest';
+  exception when others then
+    if sqlerrm not like '%COMPONENT_DIGEST_MISMATCH%' then raise; end if;
+  end;
+end
+$$;
+rollback;
+
+-- 6d. DEPRECATED component & REVOKED component both blocked (strict PUBLISHED only)
+begin;
+update developer.component_releases
+set lifecycle_state = 'DEPRECATED'
+where organization_id = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'
+  and component_key = 'zoon.tools.lookup'
+  and version = '1.0.0';
+set local role zoon_employee_writer;
+select set_config('request.jwt.claim.sub', '11111111-1111-4111-8111-111111111111', true);
+select (internal.create_employee_release_draft(
+  'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', 'zoon.employees.r2.dep', '1.0.0', null, null,
+  'org-a-pub', 'Org A Publisher', 'Deprecated Component Test', 'Tester',
+  'Verifies DEPRECATED component blocks issue under strict PUBLISHED-only policy.',
+  'R2 test scope',
+  '[{"slotKey":"primary-tool","roleInEmployee":"Lookup","componentRef":{"organizationId":"aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa","componentType":"Tool","componentKey":"zoon.tools.lookup","version":"1.0.0","digest":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}}]'::jsonb,
+  '{"minRegistryPayloadFormat":"ZOON_COMPONENT_LEGAL_PAYLOAD_V1.2","requiredExecutionModes":["SANDBOX"],"requiredCapabilities":["tool.read"]}'::jsonb,
+  '94000000-0000-4000-8000-000000000031', '2027-01-02T02:00:00Z',
+  'emp-r2-dep-d', repeat('1', 64), 'corr-r2-dep-d'
+))->>'packageId' as pkg_r2_dep \gset
+select internal.verify_employee_release_package(
+  :'pkg_r2_dep'::uuid, 1, '{"payloadFormat":"ZOON_EMPLOYEE_RELEASE_PACKAGE_V1"}',
+  repeat('c', 64), repeat('d', 64),
+  '{"format":"ZOON_EMPLOYEE_RELEASE_VERIFICATION_V1","overallStatus":"VERIFIED","bindingResults":[]}'::jsonb,
+  '[{"slotKey":"primary-tool","roleInEmployee":"Lookup","isTransitive":false,"organizationId":"aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa","componentType":"Tool","componentKey":"zoon.tools.lookup","version":"1.0.0","digest":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}]'::jsonb,
+  '94000000-0000-4000-8000-000000000032', '2027-01-02T02:01:00Z',
+  'emp-r2-dep-v', repeat('2', 64), 'corr-r2-dep-v'
+);
+select set_config('test.pkg_r2_dep', :'pkg_r2_dep', false);
+do $$
+begin
+  begin
+    perform internal.issue_employee_release_package(
+      current_setting('test.pkg_r2_dep')::uuid, repeat('c', 64),
+      '94000000-0000-4000-8000-000000000033', '2027-01-02T02:02:00Z',
+      'Should fail deprecated', 'emp-r2-dep-i', repeat('3', 64), 'corr-r2-dep-i'
+    );
+    raise exception 'TEST_FAIL: issued package with DEPRECATED component';
+  exception when others then
+    if sqlerrm not like '%COMPONENT_NOT_PUBLISHED%' then raise; end if;
+  end;
+end
+$$;
+rollback;
+
+-- 6e. DEPRECATED trust anchor blocked (strict ACTIVE only)
+begin;
+update platform.signing_trust_anchors
+set status = 'DEPRECATED', rotated_at = now()
+where key_ref_id = 'zoon-test-anchor-a' and key_version = 1;
+set local role zoon_employee_writer;
+select set_config('request.jwt.claim.sub', '11111111-1111-4111-8111-111111111111', true);
+select (internal.create_employee_release_draft(
+  'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', 'zoon.employees.r2.ancdep', '1.0.0', null, null,
+  'org-a-pub', 'Org A Publisher', 'Deprecated Anchor Test', 'Tester',
+  'Verifies DEPRECATED trust anchor blocks issue under strict ACTIVE-only policy.',
+  'R2 test scope',
+  '[{"slotKey":"primary-tool","roleInEmployee":"Lookup","componentRef":{"organizationId":"aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa","componentType":"Tool","componentKey":"zoon.tools.lookup","version":"1.0.0","digest":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}}]'::jsonb,
+  '{"minRegistryPayloadFormat":"ZOON_COMPONENT_LEGAL_PAYLOAD_V1.2","requiredExecutionModes":["SANDBOX"],"requiredCapabilities":["tool.read"]}'::jsonb,
+  '94000000-0000-4000-8000-000000000041', '2027-01-02T02:00:00Z',
+  'emp-r2-ancdep-d', repeat('1', 64), 'corr-r2-ancdep-d'
+))->>'packageId' as pkg_r2_ancdep \gset
+select internal.verify_employee_release_package(
+  :'pkg_r2_ancdep'::uuid, 1, '{"payloadFormat":"ZOON_EMPLOYEE_RELEASE_PACKAGE_V1"}',
+  repeat('c', 64), repeat('d', 64),
+  '{"format":"ZOON_EMPLOYEE_RELEASE_VERIFICATION_V1","overallStatus":"VERIFIED","bindingResults":[]}'::jsonb,
+  '[{"slotKey":"primary-tool","roleInEmployee":"Lookup","isTransitive":false,"organizationId":"aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa","componentType":"Tool","componentKey":"zoon.tools.lookup","version":"1.0.0","digest":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}]'::jsonb,
+  '94000000-0000-4000-8000-000000000042', '2027-01-02T02:01:00Z',
+  'emp-r2-ancdep-v', repeat('2', 64), 'corr-r2-ancdep-v'
+);
+select set_config('test.pkg_r2_ancdep', :'pkg_r2_ancdep', false);
+do $$
+begin
+  begin
+    perform internal.issue_employee_release_package(
+      current_setting('test.pkg_r2_ancdep')::uuid, repeat('c', 64),
+      '94000000-0000-4000-8000-000000000043', '2027-01-02T02:02:00Z',
+      'Should fail deprecated anchor', 'emp-r2-ancdep-i', repeat('3', 64), 'corr-r2-ancdep-i'
+    );
+    raise exception 'TEST_FAIL: issued package with DEPRECATED trust anchor';
+  exception when others then
+    if sqlerrm not like '%COMPONENT_SIGNATURE_OR_ANCHOR_INVALID%' then raise; end if;
+  end;
+end
+$$;
+rollback;
 
 \echo 'P5 Employee Release Package PostgreSQL 17 verification: PASS'

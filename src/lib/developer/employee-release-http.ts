@@ -71,6 +71,29 @@ export function employeeRepoErrorToResponse(err: unknown): NextResponse {
           { error: "IDEMPOTENCY_CONFLICT", code: "IDEMPOTENCY_CONFLICT" },
           { status: 409 }
         );
+      case "COMPONENT_PRIVATE_ORG_ACCESS_DENIED":
+        return NextResponse.json(
+          {
+            error: "COMPONENT_PRIVATE_ORG_ACCESS_DENIED",
+            code: "COMPONENT_PRIVATE_ORG_ACCESS_DENIED",
+            message:
+              "One or more PRIVATE_ORG components are not accessible to this organization.",
+          },
+          { status: 403 }
+        );
+      case "EMPLOYEE_PACKAGE_COMPONENTS_EMPTY":
+      case "COMPONENT_NOT_PUBLISHED":
+      case "COMPONENT_DIGEST_MISMATCH":
+      case "COMPONENT_SIGNATURE_OR_ANCHOR_INVALID":
+        return NextResponse.json(
+          {
+            error: err.code,
+            code: err.code,
+            message:
+              "Package cannot be issued because one or more pinned components or trust anchors are no longer valid.",
+          },
+          { status: 422 }
+        );
       case "DIGEST_MISMATCH":
         return NextResponse.json(
           { error: "DIGEST_MISMATCH", code: "DIGEST_MISMATCH" },

@@ -1,7 +1,17 @@
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { Sha256HexSchema } from "@/core/component-registry";
-import { resolveDeveloperEmployeeSession } from "@/lib/developer/employee-release-auth";
+import { ComponentReleaseResolver } from "@/core/component-registry/p3-index";
+import {
+  verifyEmployeeReleaseComposition,
+  type EmployeeReleaseLegalPayload,
+} from "@/core/employee-release";
+import { PgComponentRegistryRepository } from "@/lib/platform/pg-component-registry-repository";
+import { PgTrustAnchorResolver } from "@/lib/platform/pg-trust-anchor-resolver";
+import {
+  getBoundAuthUserIdForDeveloperContext,
+  resolveDeveloperEmployeeSession,
+} from "@/lib/developer/employee-release-auth";
 import {
   employeeRepoErrorToResponse,
   extractIdempotencyKey,
@@ -10,6 +20,7 @@ import {
   getEmployeeReleasePackageDetail,
   issueEmployeeReleasePackageRecord,
 } from "@/lib/developer/employee-release-repository";
+import { PublicKeyTrustAnchorSignatureVerifier } from "@/lib/developer/public-key-signature-verifier";
 
 export const dynamic = "force-dynamic";
 
@@ -126,6 +137,88 @@ export async function POST(
       );
     }
 
+    if (
+      !existing.canonicalPayloadText ||
+      !existing.integrityCheck ||
+      existing.integrityCheck.status !== "VALID"
+    ) {
+      return NextResponse.json(
+        {
+          error: "DIGEST_MISMATCH",
+          code: "DIGEST_MISMATCH",
+          message:
+            "Stored canonical package payload failed integrity verification before issuance.",
+        },
+        { status: 409 }
+      );
+    }
+
+    let storedLegalPayload: EmployeeReleaseLegalPayload;
+    try {
+      storedLegalPayload = JSON.parse(
+        existing.canonicalPayloadText
+      ) as EmployeeReleaseLegalPayload;
+    } catch {
+      return NextResponse.json(
+        {
+          error: "INVALID_EMPLOYEE_PAYLOAD",
+          code: "INVALID_EMPLOYEE_PAYLOAD",
+          message: "Stored canonical package payload is not valid JSON.",
+        },
+        { status: 422 }
+      );
+    }
+
+    const repository = new PgComponentRegistryRepository({
+      resolveVerifiedAuthUserId: async (ctx) =>
+        getBoundAuthUserIdForDeveloperContext(ctx),
+    });
+    const trustAnchorResolver = new PgTrustAnchorResolver(
+      process.env.NODE_ENV === "production" ? "production" : "test",
+      session.verifiedAuthUserId
+    );
+    const verifier = new PublicKeyTrustAnchorSignatureVerifier(
+      trustAnchorResolver
+    );
+    const resolver = new ComponentReleaseResolver(repository, verifier);
+
+    // Server-side cryptographic re-verification complements the atomic DB FOR SHARE check.
+    const recheck = await verifyEmployeeReleaseComposition({
+      payload: storedLegalPayload,
+      context: session.resolverContext,
+      resolver,
+      verifiedAt: new Date().toISOString(),
+      requireProductionTrust: process.env.NODE_ENV === "production",
+      enforceDeclaredClosureMatch: true,
+    });
+
+    if (!recheck.ok) {
+      return NextResponse.json(
+        {
+          error: recheck.code,
+          code: recheck.code,
+          message: recheck.message,
+          evidence: recheck.evidence,
+        },
+        { status: 422 }
+      );
+    }
+
+    if (
+      recheck.packageDigest !== existing.packageDigest ||
+      recheck.packageDigest !== parsed.data.expectedPackageDigest
+    ) {
+      return NextResponse.json(
+        {
+          error: "DIGEST_MISMATCH",
+          code: "DIGEST_MISMATCH",
+          message:
+            "Re-verified package digest does not match expectedPackageDigest.",
+        },
+        { status: 409 }
+      );
+    }
+
     const issued = await issueEmployeeReleasePackageRecord({
       verifiedAuthUserId: session.verifiedAuthUserId,
       packageId,
@@ -134,7 +227,10 @@ export async function POST(
       idempotencyKey,
     });
 
-    return NextResponse.json({ package: issued });
+    return NextResponse.json({
+      package: issued,
+      reverificationEvidence: recheck.evidence,
+    });
   } catch (err) {
     return employeeRepoErrorToResponse(err);
   }

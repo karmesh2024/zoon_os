@@ -22,7 +22,8 @@ export async function GET(request: NextRequest) {
 
   try {
     const components = await listPublishedComponentsForEmployeeBuilder(
-      session.verifiedAuthUserId
+      session.verifiedAuthUserId,
+      session.organizationId
     );
     return NextResponse.json({
       organizationId: session.organizationId,
