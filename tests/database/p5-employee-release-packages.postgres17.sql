@@ -714,7 +714,11 @@ $$;
 rollback;
 
 -- Direct SQL INSERT bypassing function must still fail at table FK fk_emp_pkg_previous
+-- Use version='2.0.0' (<> previous_package_version '1.0.0') so check constraints pass
+-- and PostgreSQL reaches the composite foreign key fk_emp_pkg_previous.
 do $$
+declare
+  v_constraint text;
 begin
   begin
     insert into developer.employee_release_packages(
@@ -724,7 +728,7 @@ begin
       component_bindings_json, compatibility_json, created_by_user_id
     )
     values (
-      'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', 'zoon.employees.other', '1.0.0',
+      'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', 'zoon.employees.other', '2.0.0',
       current_setting('test.pkg_v1')::uuid, '1.0.0',
       'org-a-pub', 'Direct Insert Bypass', 'Support',
       'Table-level composite FK must block cross-employee lineage.', 'Scope', 'DRAFT',
@@ -734,7 +738,10 @@ begin
     );
     raise exception 'TEST_FAIL: direct table INSERT bypassed fk_emp_pkg_previous';
   exception when foreign_key_violation then
-    null;
+    get stacked diagnostics v_constraint = CONSTRAINT_NAME;
+    if v_constraint <> 'fk_emp_pkg_previous' then
+      raise exception 'TEST_FAIL: expected fk_emp_pkg_previous, got %', v_constraint;
+    end if;
   end;
 end
 $$;
