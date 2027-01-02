@@ -39,18 +39,35 @@ These closures are based on their recorded commits and CI evidence. They are not
 
 Employee Release Package remains a separate Developer Domain object, not a Registry type.
 
-- **R1 — Verify/draft concurrency safety:** closed at daf0d4b and follow-up test-harness correction cd8ef98; GitHub Actions run 53223563635 succeeded. Bidirectional draft-edit/verify race tests passed.
-- **R2 — Issue safety:** closed at 26ff6f0; GitHub Actions run 53280811713 succeeded. PostgreSQL 17 suite passed, including four concurrency cases for component revocation and trust-anchor revocation in both lock orders.
-- **P5 overall:** not declared closed by this document. The remaining integrity, authorization/role, migration/runtime binding, package-signature, and release-composition requirements must be assessed against the minimum safe installation scope and recorded before Installation is authorized.
+- **R1 — Verify/draft concurrency safety:** closed at `daf0d4b` and follow-up test-harness correction `cd8ef98`; GitHub Actions run `53223563635` succeeded. Bidirectional draft-edit/verify race tests passed.
+- **R2 — Issue safety:** closed at `26ff6f0`; GitHub Actions run `53280811713` succeeded. PostgreSQL 17 suite passed, including four concurrency cases for component revocation and trust-anchor revocation in both lock orders.
+- **P5 overall:** **OPEN.** `Installation V1` is **NOT authorized** until the `P5-R3` corrective gates, `End-to-End` proof (`F2`), and independent closure review are completed.
 
-### Next controlled gates
+### P5-R3 corrective gates (next implementation sequence)
 
-1. **P5 closure assessment:** review remaining known findings and classify each as (a) blocker for any installation, (b) blocker only for production/external distribution, or (c) deferred improvement. At minimum, verify legal payload/digest binding, dependency-closure binding, component reference integrity, tenant/role authorization, migration and runtime database-role provisioning, idempotent lifecycle behavior, and package-level issuer trust.
-2. **Installation Lifecycle V1:** only after P5 installation blockers are closed. Install only an ISSUED package; pin exact package and component identities; enforce tenant ownership/authorization; record installation lifecycle and evidence; provide safe uninstall/disable/upgrade semantics as required by the first controlled use case.
-3. **First operational employee:** select a narrow real business task and domain; configure role, knowledge scope, capabilities, tools, workflow, policy, and evaluation; install and assign the employee; run a real task.
-4. **First real external action:** execute one explicitly authorized, bounded action through Tool Gateway, with idempotency, human approval where risk requires it, and correlated evidence.
+Each gate must pass its stated PostgreSQL 17 / API evidence before advancing to the next gate:
+
+| Gate | Scope | Findings |
+|---|---|---|
+| **P5-R3-A** | Explicit role/permission matrix, ordered migration & backfill for existing organizations, new-organization permission initialization, alignment across server auth, resolver context, DB grants, and RLS (positive & negative tests). | `F1` |
+| **P5-R3-B** | Enforce `previous_package_id` lineage belongs to the same `employee_key` and organization context, with cross-employee negative tests. | `F9` |
+| **P5-R3-C** | Stable, atomic idempotency for `verify` and `issue` retries after a lost response; reject key reuse with changed request content without masking legitimate state conflicts. | `F10` |
+| **P5-R3-D** | Package integrity and tenant safety: PostgreSQL-native SHA-256 binding alongside P2 canonicalization, dependency-closure & binding consistency, multi-slot preservation for the same component, and rejection of missing/duplicated/incompatible/`PLATFORM_INTERNAL` tenant references; derive trusted actor identity via server/DB path only. | `F8`, `F11`, `F12` |
+| **P5-R3-E** | Isolated non-production trust profile per [ADR-020](ZOON_ARCHITECTURE_DECISIONS.md#adr-020--non-production-trust-profile): independent of `NODE_ENV` alone, rejects production deployment activation, keeps `TRUSTED_PRODUCTION_PROVIDER_IDS` empty, records trust profile identity in evidence, tested with real local Ed25519 keys. | `F3` |
+| **P5 End-to-End Proof** | Real signed component published and then used through the actual API routes to create, verify, and issue an `EmployeeReleasePackage` against PostgreSQL 17 (mocks alone do not suffice). | `F2` |
+
+**Follow-up workstreams tracked separately from P5-R3:**
+- **`F4` — Legacy `next build` repair:** tracked independently; do not mix unrelated legacy build fixes into P5-R3 commits.
+- **`F13` — CI dependency path coverage:** expand workflow `paths` triggers cleanly in a dedicated CI-hygiene follow-up.
+
+### Next controlled phases after P5 closure
+
+1. **Installation Lifecycle V1 (NOT authorized yet):** only after P5-R3, End-to-End proof (`F2`), and independent P5 closure review. Install only an `ISSUED`, non-revoked package (per `ADR-019`); keep customer configuration strictly separate from the package; enforce mandatory risk-bound evaluation requirements; revalidate immutable revocation records (`F7`) at installation; provide safe uninstall/disable/upgrade semantics.
+2. **Runtime V1 (distinct future phase after Installation V1):** durable `WorkflowDefinition → WorkflowRun → WorkflowNode → Task` execution outside model/session lifetime (`F6`), with revocation revalidation on resume and before external effects (`F7`).
+3. **First operational employee:** narrow real business task/domain using an installed package and bounded real configuration.
+4. **First real external action:** one explicitly authorized, bounded action through Tool Gateway with effect-time authorization, idempotency, human approval where risk requires it, and correlated evidence.
 5. **Operational hardening:** structured handoff, bounded retry/time/token/resource budgets, durable human wait/resume, observability/cost attribution, and tenant-local evaluation.
-6. **Second-domain portability proof:** demonstrate the same core can support a second domain (for example ERP/finance, marketing/sales, operations, HR, or healthcare administration) without hard-coding the first domain into the core.
+6. **Second-domain portability proof:** demonstrate the same core supports a second domain without hard-coding the first domain into the core.
 
 ## 4. Phase gates
 
@@ -73,7 +90,10 @@ Before authorizing Installation V1, the architecture review must establish:
 - An issued package cannot be altered or confused with another employee/version.
 - Package payload, digest, component pins, and transitive dependency closure are mutually bound and independently verifiable.
 - Every referenced component exists, is permitted for the target organization, and satisfies required trust/revocation policy.
-- Issuer identity and package authenticity have a defined trust model; digest is not treated as a signature.
+- Issuer identity and package authenticity have a defined trust model (`ADR-015` / `ADR-020`); digest is not treated as a signature, and non-production trust profiles are rejected in production deployments.
+- Mandatory evaluation-suite requirements for the declared risk level and release/installation policy are satisfied (`ADR-019`).
+- Package revocation uses a separate immutable revocation event/record (`F7`) without mutating the issued package or deleting issuance evidence, and is revalidated at installation, resume, and before external effects.
+- `PLATFORM_INTERNAL` components are rejected from tenant employee packages (`F12`).
 - Role permissions and runtime database identities are least-privileged and provisioned through a controlled migration/deployment path.
 - Tenant isolation is tested through the actual API/repository/database path.
 - Issue/install operations have safe idempotency and recovery semantics.

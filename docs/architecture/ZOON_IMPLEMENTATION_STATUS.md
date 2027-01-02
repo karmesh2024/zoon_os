@@ -3,7 +3,8 @@
 **Last verified update:** 2027-01-02  
 **Repository:** karmesh2024/zoon_os  
 **Active working branch:** feature/b1-developer-organization-foundation-2026-12-10  
-**Latest verified implementation commit at time of this update:** 26ff6f0fca2093e143f79673308c9c2f69b5f450
+**Latest verified implementation commit at time of this update:** `26ff6f0fca2093e143f79673308c9c2f69b5f450`  
+**Latest architecture baseline commit prior to this documentation gate:** `59c0a2c56329d0c9cdbc9301d3d75541710f2b6f`
 
 > This file is an evidence snapshot, not a substitute for checking the live branch and CI. Update it after each material phase closure. Do not describe reported local work as independently verified.
 
@@ -13,7 +14,8 @@
 - P5 R1 (draft/verify concurrency safety) is closed.
 - P5 R2 (issue safety) is closed based on GitHub Actions run 53280811713, which completed with conclusion success.
 - **P5 as a whole remains open.**
-- Installation and Runtime have not been authorized by this status record.
+- **ADR-019** (Employee Release Package V1) and **ADR-020** (Non-Production Trust Profile) are accepted architectural decisions awaiting P5-R3 implementation.
+- **Installation V1 is NOT authorized.** **Runtime V1** is a distinct future phase after Installation V1.
 
 ## 2. Verified phase evidence
 
@@ -46,36 +48,62 @@ The R2 PostgreSQL suite includes four concurrency cases:
 
 R2 also includes issue-time revalidation of pinned component publication state, digest, signature/trust-anchor state, and PRIVATE_ORG organization access, plus server-side composition/integrity rechecks. These statements describe the implemented/tested scope; they do not certify remote Supabase deployment or production KMS/HSM readiness.
 
-## 4. Remaining P5 closure assessment
+## 4. ZOON Architecture Baseline Review findings (2027-01-02)
 
-The following areas were identified in the independent P5 review and must be explicitly dispositioned before Installation is authorized:
+Disposition of `F1`–`F13` against the approved architecture decisions and execution roadmap:
 
-- **Package integrity:** database-enforced binding of canonical payload text to package digest; binding of declared component pins and dependency-closure digest to the legal payload; rejection of missing/duplicate/conflicting references.
-- **Version lineage:** previous package version must belong to the same employee identity/key.
-- **Actor provenance:** verified/issued actor IDs must derive from trusted server/database identity context.
-- **Permissions:** documented role/permission matrix and least-privilege grants for employee and component operations.
-- **PRIVATE_ORG and multi-organization behavior:** end-to-end authorization and filtering through session, resolver context, repository, and database RLS.
-- **Persistence/deployment:** determine the required ordered migrations and runtime reader/writer login-role binding. Current SQL drafts are not evidence that remote Supabase has been migrated.
-- **Idempotency:** safe retry behavior after a lost response for verify/issue lifecycle operations.
-- **Package authenticity:** decide whether Employee Release Package needs its own signature (issuer/key/trust-anchor/rotation/revocation binding) before installation or external distribution. Digest alone is not a signature.
-- **Production trust provider:** TRUSTED_PRODUCTION_PROVIDER_IDS remains empty (fail-closed) pending an explicit KMS/HSM and production trust decision.
+| ID | Finding | Disposition / Target Gate | Status |
+|---|---|---|---|
+| **F1** | Employee package permissions, role grants, backfill & new-org initialization | **P5-R3-A** (Installation blocker) | Open |
+| **F2** | Missing real-key End-to-End test (`publish → create → verify → issue` via API against PG17) | **P5 End-to-End Proof** (P5 closure requirement) | Open |
+| **F3** | Isolated non-production trust profile independent of `NODE_ENV` | **ADR-020 / P5-R3-E** | Open |
+| **F4** | Legacy `next build` failures | **Separate follow-up workstream** (outside P5-R3) | Open (Deferred) |
+| **F5** | Complete employee definition inside package (Agent, capability ceiling, knowledge refs, default policies, risk-bound evaluation) | **ADR-019** (contract & validation) | Open |
+| **F6** | Runtime V1 must be a distinct phase after Installation V1 | **Architecture & Roadmap aligned** (`MASTER`, `ROADMAP`) | Documented |
+| **F7** | Immutable separate revocation event/record for issued packages; revalidate at install, resume & before external effects | **ADR-019 / Installation V1 & Runtime V1 gates** | Documented / Open |
+| **F8** | Canonical payload, PG-native SHA-256, dependency-closure & identity binding | **P5-R3-D** (Installation blocker) | Open |
+| **F9** | Employee lineage (`previous_package_id` same `employee_key` & org) | **P5-R3-B** | Open |
+| **F10** | Idempotent `verify`/`issue` retry after lost response & changed-payload rejection | **P5-R3-C** | Open |
+| **F11** | Preserve multiple component slots referencing the same component (canonical payload = source of truth) | **P5-R3-D** | Open |
+| **F12** | Reject `PLATFORM_INTERNAL` components inside tenant employee packages | **P5-R3-D** | Open |
+| **F13** | Incomplete CI workflow `paths` dependency coverage | **Separate follow-up workstream** (outside P5-R3) | Open (Deferred) |
 
-Each item must be classified as an installation blocker, production/external-distribution blocker, or deferred improvement, with rationale and evidence. Do not automatically expand P5 into every future platform capability.
+Additional cross-cutting items tracked under `ADR-015` / `ADR-020` / `ADR-019`:
+- **Actor provenance:** verified/issued actor IDs must derive strictly from trusted server/database identity context (`P5-R3-D`).
+- **Package-level issuer authenticity:** digest alone is not a signature; package-level signing/trust model remains explicitly tracked before external distribution / Installation.
+- **Production trust provider:** `TRUSTED_PRODUCTION_PROVIDER_IDS` remains empty (fail-closed) pending an approved KMS/HSM provider decision.
+- **Remote deployment readiness:** current SQL drafts are not evidence that remote Supabase has been migrated; ordered migrations and login-role provisioning remain pending separate approval.
 
-## 5. Environment and operational boundaries
+## 5. Legacy documentation classification (evidence-based; no files moved or deleted)
+
+> Only documents inspected during the 2027-01-02 preflight are classified below. Any document not read in full is marked `Pending Individual Review`—no assumption is made.
+
+| File / Group | Classification | Replacement / Authority | Evidence Basis |
+|---|---|---|---|
+| `docs/architecture/*.md` (5 files) | **CURRENT** | Governing suite | Read in full (2027-01-02) |
+| `docs/zoon_os_strategic_vision_final.md` | **Pending Individual Review** (preliminarily `SUPERSEDED` as master architecture) | `ZOON_ARCHITECTURE_MASTER.md` | Header only inspected (`v4.0`, Aug 2026); full text not read |
+| `docs/ZOON_B0_ARCHITECTURE_AND_DATABASE_READINESS_CLOSURE.md` | **Pending Individual Review** (preliminarily `HISTORICAL` `B0` closure record) | `ZOON_IMPLEMENTATION_STATUS.md` | Header only inspected (`2026-12-07`); full text not read |
+| `docs/ZOON_TRACK_A15_TASK_REGISTER.md` | **Pending Individual Review** (preliminarily `SUPERSEDED` as live status board) | `ZOON_IMPLEMENTATION_STATUS.md` / `ZOON_EXECUTION_ROADMAP.md` | Header only inspected (stale `B0 OPEN` snapshot); full text not read |
+| `docs/C4_DEVELOPER_ECOSYSTEM_MASTER_PLAN.md`, `docs/c4-adrs/C4.0_MASTER_ADR_SUITE.md` | **Pending Individual Review** (preliminarily historical/superseded `v3.1.4` plans) | `ZOON_ARCHITECTURE_DECISIONS.md` / `ZOON_EXECUTION_ROADMAP.md` | Headers only inspected; full text not re-read |
+| `docs/P0_*.md` (9 files) | **Pending Individual Review** (preliminarily historical `v3.1.4` pilot/baseline specs) | `ZOON_EXECUTION_ROADMAP.md` / `ZOON_ARCHITECTURE_MASTER.md` | Headers only inspected; individual contract reuse not yet audited |
+| `docs/ZOON_TRACK_A3..A16` (remaining 105 files) & `docs/BRANCH_REFERENCE_TRACK_A_*.md` | **Pending Individual Review** | `ZOON_IMPLEMENTATION_STATUS.md` (status only) | Directory census & sample headers only |
+| `docs/B1_*.md` & `docs/ZOON_B1_*.md` | **Pending Individual Review** (some contracts underpin applied migrations `007`–`010`) | Cross-check `ZOON_B1_DEVELOPER_ROLE_PERMISSION_MATRIX_V1.md` during `P5-R3-A` | Headers only inspected |
+| `docs/Zoon_OS_Ecosystem_Architecture_and_Constitutional_Contracts_Master_Spec.md` (`V3.2`) | **Pending Individual Review** | Partial overlap with `ZOON_ARCHITECTURE_MASTER.md` | Header only inspected |
+
+## 6. Environment and operational boundaries
 
 - No remote Supabase changes are evidenced by the R1/R2 work described here.
 - Do not infer that remote migrations, grants, policies, or deployment have occurred.
 - Do not infer browser verification from CI.
-- Do not merge to main without separate approval.
+- Do not merge to `main` without separate approval.
 - Preserve unrelated local working-tree changes; this GitHub status document does not describe the local working tree as clean.
 - Current feature branch remains the implementation line unless explicitly changed.
 
-## 6. Next authorized review gate
+## 7. Next authorized gate
 
-The next step is a focused **P5 Installation Readiness Assessment** against the remaining items in section 4. It must identify the minimum blockers for a controlled first installation, separate them from production hardening, and propose a bounded corrective scope. Installation V1 must not begin until that assessment and its required blockers are approved and closed.
+The next step after approving this documentation gate is **P5-R3-A (`F1` permissions matrix, ordered migration & backfill, and positive/negative tests)**, executed sequentially gate by gate through **P5-R3-E (`ADR-020`)** and the **End-to-End proof (`F2`)**. `Installation V1` remains **NOT authorized** until P5 is independently reviewed and closed.
 
-## 7. Update discipline
+## 8. Update discipline
 
 For each update:
 - verify the live branch and exact HEAD;

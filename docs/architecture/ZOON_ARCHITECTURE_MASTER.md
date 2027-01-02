@@ -46,9 +46,19 @@ Registry lifecycle and employee installation/runtime lifecycle remain separate.
 
 ### 3.4 Employee Release Package
 
-The package is an immutable, versioned composition owned by Developer Domain. It pins exact component identities and dependency-closure evidence. Its lifecycle currently targets DRAFT → VERIFIED → ISSUED. Issuance must revalidate current component and trust state atomically; a previously successful verification is not a permanent authorization to issue.
+The package is an immutable, versioned, reproducible composition owned by Developer Domain (`ADR-019`). It pins exact component identities (including at least one `Agent`, required `Workflow`/`Skill`/`Tool` composition where applicable, capability ceiling, knowledge requirements/descriptors, default policy constraints, and evaluation-suite reference or explicit `not-configured` state) and dependency-closure evidence. Evaluation is risk-bound—when mandatory for the declared risk level and release/installation policy, operational installation must not proceed without it. `PLATFORM_INTERNAL` components are excluded from tenant employee packages.
 
-### 3.5 Execution Core
+Customer installation configuration—actual organization knowledge and data, granted permissions within the package capability ceiling, approval rules, connector credentials, and more restrictive policies—remains strictly separate from the package. **The package defines what the employee is; installation defines what the employee may do inside the customer organization.**
+
+Its release lifecycle targets `DRAFT → VERIFIED → ISSUED`. Issuance must revalidate current component and trust state atomically; a previously successful verification is not a permanent authorization to issue.
+
+**Revocation:** revoking an issued package is recorded in a separate, immutable revocation event/record. Revocation must never mutate the issued package record or delete issuance evidence, and must be revalidated at installation, at execution resume, and before external effects.
+
+Non-production end-to-end proof uses an explicitly configured, isolated non-production trust profile (`ADR-020`) independent of `NODE_ENV` alone, while keeping `TRUSTED_PRODUCTION_PROVIDER_IDS` empty (`ADR-015`).
+
+### 3.5 Execution Core (Runtime V1 — Distinct Future Phase)
+
+Runtime V1 is a distinct lifecycle and architectural phase after `Installation V1`—never conflated with Component Registry or Employee Release Package. Execution Core turns approved work on an installed employee into durable operations. The accepted execution hierarchy is:
 
 Execution Core turns approved work into durable operations. The accepted execution hierarchy is:
 
@@ -131,4 +141,4 @@ The architecture must support tenant isolation and deployments that may have res
 - [Independent Review Charter](ZOON_INDEPENDENT_REVIEW_CHARTER.md) — continuous architecture and implementation review.
 - [Implementation Status](ZOON_IMPLEMENTATION_STATUS.md) — current evidence-backed status.
 
-If documents conflict: explicit accepted architecture decisions govern architectural questions; the execution roadmap governs sequencing; current implementation status records facts but cannot silently change either. A proposed change must be raised as a decision, impact-assessed, and approved before implementation.
+If documents conflict: explicit accepted architecture decisions (`ADR-001` through `ADR-020`) govern architectural questions; the execution roadmap governs sequencing; current implementation status records facts but cannot silently change either. A proposed change must be raised as a decision, impact-assessed, and approved before implementation.

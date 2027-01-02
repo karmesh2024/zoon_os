@@ -62,7 +62,7 @@ Separate User, Employee, Organization, and Platform memory/knowledge scopes. Eac
 
 ## ADR-015 — Trust and production provider posture
 **Status:** Accepted  
-Fail closed for unknown or untrusted providers. TRUSTED_PRODUCTION_PROVIDER_IDS remains empty until an explicit production trust-anchor/KMS/HSM decision and implementation. Do not weaken this allowlist to make tests pass.
+Fail closed for unknown or untrusted providers. `TRUSTED_PRODUCTION_PROVIDER_IDS` remains empty until an explicit production trust-anchor/KMS/HSM decision and implementation. Do not weaken this allowlist to make tests pass. Controlled non-production end-to-end verification is governed separately by [ADR-020](#adr-020--non-production-trust-profile), which never relaxes production fail-closed behavior or expands `TRUSTED_PRODUCTION_PROVIDER_IDS`.
 
 ## ADR-016 — Tenant and deployment isolation
 **Status:** Accepted  
@@ -75,6 +75,46 @@ A phase closes only against its stated acceptance criteria and recorded evidence
 ## ADR-018 — External system connectivity
 **Status:** Accepted  
 Zoon's own database is the source of truth for Zoon platform state. This does not prohibit connectors to customer systems such as Oracle, SAP, Odoo, or other authorized systems.
+
+## ADR-019 — Employee Release Package V1
+**Status:** Accepted (2027-01-02)  
+Employee Release Package V1 is an immutable, reproducible, developer-published definition of a digital employee release. It remains an independent Developer Domain entity—never a sixth Component Registry type and never a runtime entity.
+
+The V1 package contract must explicitly represent:
+- at least one pinned `Agent`;
+- exact pinned component references, SemVer versions, SHA-256 digests, and transitive dependency closure (including preserving multiple slots referencing the same component, with the canonical legal payload as the single source of truth);
+- required capability ceiling validated for compatibility against the actual pinned components;
+- knowledge requirements and versioned references or scope descriptors—never customer knowledge contents;
+- default policy constraints that never grant customer operational authority by themselves;
+- a pinned evaluation-suite reference and version, or an explicit `not-configured` state—evaluation is not a formality: its mandate is bound to the declared risk level, release policy, and installation policy, and operational installation must not proceed when mandatory evaluation requirements are unmet;
+- required `Workflow`, `Skill`, and `Tool` composition where applicable;
+- strict tenant eligibility: `PLATFORM_INTERNAL` components must not enter tenant employee packages.
+
+Customer installation configuration remains strictly separate from the package:
+- actual organization knowledge and data;
+- permissions granted by the customer strictly within the package capability ceiling;
+- customer approval rules;
+- connector credentials and external-system configuration;
+- more restrictive customer policies.
+
+**Constitutional invariant:** *The package defines what the employee is; installation defines what the employee may do inside the customer organization.*
+
+**Revocation lifecycle (F7):** revoking an issued package must be recorded as a separate, immutable revocation event/record. Revocation must never mutate the issued package record or delete issuance evidence. Revocation state must be revalidated at installation, at run resume, and before external effects.
+
+## ADR-020 — Non-Production Trust Profile
+**Status:** Accepted (2027-01-02)  
+An explicitly configured, isolated non-production trust profile is permitted for controlled development and the first end-to-end release-to-installation proof. It complements [ADR-015](#adr-015--trust-and-production-provider-posture) without modifying or weakening production posture.
+
+Mandatory constraints:
+- Explicit configuration independent of `NODE_ENV` alone.
+- Must reject activation in any actual production deployment environment.
+- Strictly separates non-production trust anchors and keys from production trust material.
+- Never expands `TRUSTED_PRODUCTION_PROVIDER_IDS` (which remains empty until an approved KMS/HSM provider is integrated).
+- Never weakens production fail-closed behavior and never claims production signing readiness.
+- Records the active trust profile identity in verification evidence.
+- Reuses the established P2 trust, canonicalization, and Ed25519 signature abstractions—no parallel cryptographic implementation.
+
+If safe isolation between non-production and production trust cannot be guaranteed, verification must stop and fail closed.
 
 ## Decision change procedure
 

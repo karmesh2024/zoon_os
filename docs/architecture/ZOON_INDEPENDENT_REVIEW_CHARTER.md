@@ -41,6 +41,8 @@ Do not assume this charter replaces technical source inspection.
 - Inspect API → service/repository → database paths, not only isolated functions.
 - Verify positive, negative, isolation, and concurrency behavior proportionate to risk.
 - Check migration, runtime-role, deployment, rollback, and observability implications.
+- Check `ADR-020` trust-profile isolation so non-production trust cannot activate in production deployments and `TRUSTED_PRODUCTION_PROVIDER_IDS` remains untouched.
+- Check CI workflow `paths` coverage (`F13`) so changes to indirect dependencies do not silently skip required checks.
 - Inspect CI run identity, commit SHA, job conclusions, and executed steps.
 
 ### D. Independent challenge
@@ -115,6 +117,7 @@ Implementation and Git actions occur through the user's authorized local workflo
 - After implementation: diff, API/DB path, security, test, and CI review.
 - At phase closure: evidence-backed closure verdict and roadmap update.
 - When new research or product needs emerge: propose an ADR; do not silently rewrite the architecture.
+- Classify legacy documentation strictly from inspected evidence as `CURRENT`, `HISTORICAL`, `SUPERSEDED`, or `Pending Individual Review`—never delete, move, or rename legacy records during routine reviews.
 
 ## 10. Primary success measure
 
