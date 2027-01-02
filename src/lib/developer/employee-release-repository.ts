@@ -371,6 +371,74 @@ function mapDetail(
   };
 }
 
+export interface DeveloperOrgPrincipal {
+  readonly authorized: true;
+  readonly userId: string;
+  readonly organizationId: string;
+  readonly membershipId: string;
+  readonly roleKeys: readonly string[];
+  readonly permissions: readonly string[];
+}
+
+export interface DeniedDeveloperOrgPrincipal {
+  readonly authorized: false;
+  readonly userId: string;
+  readonly reason: string;
+}
+
+export async function resolveDeveloperOrgPrincipal(
+  verifiedAuthUserId: string,
+  organizationId: string
+): Promise<DeveloperOrgPrincipal | DeniedDeveloperOrgPrincipal> {
+  if (!UUID_PATTERN.test(organizationId)) {
+    throw new EmployeeReleaseRepositoryError("AUTHORIZATION_DENIED");
+  }
+  try {
+    return await withEmployeeClient(
+      getEmployeeReaderPool(),
+      true,
+      verifiedAuthUserId,
+      async (client) => {
+        const res = await client.query<{
+          principal: {
+            authorized: boolean;
+            userId: string;
+            organizationId?: string;
+            membershipId?: string;
+            roleKeys?: string[];
+            permissions?: string[];
+            reason?: string;
+          } | null;
+        }>(
+          `select internal.resolve_developer_org_principal($1::uuid) as principal`,
+          [organizationId]
+        );
+        const raw = res.rows[0]?.principal;
+        if (!raw || typeof raw.userId !== "string") {
+          throw new EmployeeReleaseRepositoryError("UNAVAILABLE");
+        }
+        if (!raw.authorized) {
+          return {
+            authorized: false,
+            userId: raw.userId,
+            reason: raw.reason ?? "ORGANIZATION_MEMBERSHIP_REQUIRED",
+          };
+        }
+        return {
+          authorized: true,
+          userId: raw.userId,
+          organizationId: raw.organizationId ?? organizationId,
+          membershipId: raw.membershipId ?? "",
+          roleKeys: Array.isArray(raw.roleKeys) ? raw.roleKeys : [],
+          permissions: Array.isArray(raw.permissions) ? raw.permissions : [],
+        };
+      }
+    );
+  } catch (err) {
+    throw mapDbError(err);
+  }
+}
+
 export async function listPublishedComponentsForEmployeeBuilder(
   verifiedAuthUserId: string,
   organizationId: string

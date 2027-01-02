@@ -54,7 +54,8 @@ export async function POST(
 
   const session = await resolveDeveloperEmployeeSession(
     request,
-    organizationIdInput
+    organizationIdInput,
+    "developer.employees.issue"
   );
   if (!session.ok) {
     return NextResponse.json(

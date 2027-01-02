@@ -14,7 +14,11 @@ export const dynamic = "force-dynamic";
 
 export async function GET(request: NextRequest) {
   const organizationId = request.nextUrl.searchParams.get("organizationId");
-  const session = await resolveDeveloperEmployeeSession(request, organizationId);
+  const session = await resolveDeveloperEmployeeSession(
+    request,
+    organizationId,
+    "developer.employees.read"
+  );
   if (!session.ok) {
     return NextResponse.json(
       { error: session.code, code: session.code },
@@ -54,7 +58,8 @@ export async function POST(request: NextRequest) {
 
   const session = await resolveDeveloperEmployeeSession(
     request,
-    organizationIdInput
+    organizationIdInput,
+    "developer.employees.manage"
   );
   if (!session.ok) {
     return NextResponse.json(

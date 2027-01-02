@@ -46,7 +46,8 @@ export async function POST(
 
   const session = await resolveDeveloperEmployeeSession(
     request,
-    organizationIdInput
+    organizationIdInput,
+    "developer.employees.verify"
   );
   if (!session.ok) {
     return NextResponse.json(

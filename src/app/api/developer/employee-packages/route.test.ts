@@ -706,4 +706,145 @@ describe("Developer Employee Release Package API routes", () => {
     expect(res2.status).toBe(403);
     expect((await res2.json()).code).toBe("COMPONENT_PRIVATE_ORG_ACCESS_DENIED");
   });
+
+  it("enforces exact ORGANIZATION permission per endpoint (P5-R3-A / F1)", async () => {
+    mockListPublishedComponents.mockResolvedValue([]);
+    await getPublishedComponents(
+      new NextRequest(
+        `http://localhost/api/developer/published-components?organizationId=${ORG_ID}`
+      )
+    );
+    expect(mockResolveDeveloperEmployeeSession).toHaveBeenLastCalledWith(
+      expect.anything(),
+      ORG_ID,
+      "developer.components.resolve"
+    );
+
+    mockListPackages.mockResolvedValue([]);
+    await listPackages(
+      new NextRequest(
+        `http://localhost/api/developer/employee-packages?organizationId=${ORG_ID}`
+      )
+    );
+    expect(mockResolveDeveloperEmployeeSession).toHaveBeenLastCalledWith(
+      expect.anything(),
+      ORG_ID,
+      "developer.employees.read"
+    );
+
+    mockCreateDraft.mockResolvedValue(samplePackageDetail("DRAFT"));
+    await createPackage(
+      new NextRequest("http://localhost/api/developer/employee-packages", {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          "idempotency-key": "perm-check-create",
+        },
+        body: JSON.stringify(validDraftBody()),
+      })
+    );
+    expect(mockResolveDeveloperEmployeeSession).toHaveBeenLastCalledWith(
+      expect.anything(),
+      ORG_ID,
+      "developer.employees.manage"
+    );
+
+    mockGetPackageDetail.mockResolvedValue(samplePackageDetail("DRAFT"));
+    await getPackage(
+      new NextRequest(
+        `http://localhost/api/developer/employee-packages/${PKG_ID}?organizationId=${ORG_ID}`
+      ),
+      { params: Promise.resolve({ packageId: PKG_ID }) }
+    );
+    expect(mockResolveDeveloperEmployeeSession).toHaveBeenLastCalledWith(
+      expect.anything(),
+      ORG_ID,
+      "developer.employees.read"
+    );
+
+    mockUpdateDraft.mockResolvedValue(samplePackageDetail("DRAFT"));
+    const body = validDraftBody();
+    await patchPackage(
+      new NextRequest(
+        `http://localhost/api/developer/employee-packages/${PKG_ID}`,
+        {
+          method: "PATCH",
+          headers: {
+            "content-type": "application/json",
+            "idempotency-key": "perm-check-patch",
+          },
+          body: JSON.stringify({
+            organizationId: ORG_ID,
+            employeeProfile: body.employeeProfile,
+            componentBindings: body.componentBindings,
+            compatibility: body.compatibility,
+          }),
+        }
+      ),
+      { params: Promise.resolve({ packageId: PKG_ID }) }
+    );
+    expect(mockResolveDeveloperEmployeeSession).toHaveBeenLastCalledWith(
+      expect.anything(),
+      ORG_ID,
+      "developer.employees.manage"
+    );
+
+    mockVerifyComposition.mockResolvedValue({
+      ok: false,
+      code: "COMPONENT_VERIFICATION_FAILED",
+      message: "fail",
+      evidence: {
+        format: "ZOON_EMPLOYEE_RELEASE_VERIFICATION_V1",
+        verifiedAt: "2027-01-01T00:00:00.000Z",
+        overallStatus: "FAILED",
+        bindingResults: [],
+        dependencyClosureDigest: null,
+        transitiveReferenceCount: 0,
+        computedPackageDigest: null,
+      },
+    });
+    await verifyPackage(
+      new NextRequest(
+        `http://localhost/api/developer/employee-packages/${PKG_ID}/verify`,
+        {
+          method: "POST",
+          headers: {
+            "content-type": "application/json",
+            "idempotency-key": "perm-check-verify",
+          },
+          body: JSON.stringify({ organizationId: ORG_ID }),
+        }
+      ),
+      { params: Promise.resolve({ packageId: PKG_ID }) }
+    );
+    expect(mockResolveDeveloperEmployeeSession).toHaveBeenLastCalledWith(
+      expect.anything(),
+      ORG_ID,
+      "developer.employees.verify"
+    );
+
+    mockGetPackageDetail.mockResolvedValue(samplePackageDetail("VERIFIED", DIGEST_A));
+    await issuePackage(
+      new NextRequest(
+        `http://localhost/api/developer/employee-packages/${PKG_ID}/issue`,
+        {
+          method: "POST",
+          headers: {
+            "content-type": "application/json",
+            "idempotency-key": "perm-check-issue",
+          },
+          body: JSON.stringify({
+            organizationId: ORG_ID,
+            expectedPackageDigest: DIGEST_A,
+          }),
+        }
+      ),
+      { params: Promise.resolve({ packageId: PKG_ID }) }
+    );
+    expect(mockResolveDeveloperEmployeeSession).toHaveBeenLastCalledWith(
+      expect.anything(),
+      ORG_ID,
+      "developer.employees.issue"
+    );
+  });
 });

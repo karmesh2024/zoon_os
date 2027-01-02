@@ -689,3 +689,11 @@ if [[ "$r2_rev_anc_result" != "ISSUED|REVOKED" ]]; then
 fi
 
 echo "P5 Employee Release Package PostgreSQL 17 R1 + bidirectional R2 race tests: PASS"
+
+# P5-R3-A (F1): Apply permissions backfill & new-org seeding draft TWICE to prove idempotency,
+# then execute the full permission matrix verification suite.
+"${psql_cmd[@]}" --file "$repo_root/docs/sql-drafts/p5_r3_a_developer_permissions_and_backfill.draft.sql"
+"${psql_cmd[@]}" --file "$repo_root/docs/sql-drafts/p5_r3_a_developer_permissions_and_backfill.draft.sql"
+"${psql_cmd[@]}" --file "$repo_root/tests/database/p5-r3-a-permissions.postgres17.sql"
+
+echo "P5 Employee Release Package PostgreSQL 17 R1 + R2 + R3-A (F1): PASS"

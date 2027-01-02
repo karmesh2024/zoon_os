@@ -3,24 +3,41 @@ import "server-only";
 import type { NextRequest } from "next/server";
 import { getCurrentUserId } from "@/lib/auth/get-current-user";
 import {
-  getZoonIdentityRepository,
-  type CanonicalPlatformPrincipal,
-} from "@/lib/auth/zoon-identity-repository";
+  EmployeeReleaseRepositoryError,
+  resolveDeveloperOrgPrincipal,
+  type DeveloperOrgPrincipal,
+} from "@/lib/developer/employee-release-repository";
 import {
   issueVerifiedResolverContextFromTrustedServerPrincipal,
   type VerifiedResolverContext,
 } from "@/core/component-registry/p3-index";
 
 /**
- * Trusted server-only authentication helper for Developer Domain Employee Release APIs.
+ * Trusted server-only authentication and organization-scoped authorization helper
+ * for Developer Domain Employee Release APIs (P5-R3-A / F1).
  *
  * Security invariants:
- * - Never accepts `actorUserId` or `authUserId` from request headers/body/query.
+ * - Never accepts `actorUserId`, `authUserId`, roles, or permissions from client input.
  * - Resolves Zoon Auth subject via `getCurrentUserId(request)`.
- * - Resolves canonical `identity.users.id` via `getZoonIdentityRepository()`.
- * - Organization-level permissions (`developer.employees.*`, `developer.components.resolve`)
- *   are independently re-verified inside PostgreSQL RLS and SECURITY DEFINER functions.
+ * - Resolves active organization membership, canonical `identity.users.id`, and ONLY
+ *   ORGANIZATION-scoped permissions via `internal.resolve_developer_org_principal`.
+ * - Sets `isPlatformOperator: false`: Platform roles NEVER automatically grant
+ *   Developer Organization authority or PRIVATE_ORG cross-organization access.
+ * - Database RLS and SECURITY DEFINER functions independently re-verify every permission.
  */
+
+export const DEVELOPER_ORG_PERMISSIONS = [
+  "developer.components.resolve",
+  "developer.components.manage",
+  "developer.components.validate",
+  "developer.components.deprecate",
+  "developer.employees.read",
+  "developer.employees.manage",
+  "developer.employees.verify",
+  "developer.employees.issue",
+] as const;
+
+export type DeveloperOrgPermission = (typeof DEVELOPER_ORG_PERMISSIONS)[number];
 
 const verifiedAuthSubjectsByContext = new WeakMap<VerifiedResolverContext, string>();
 
@@ -30,7 +47,7 @@ const UUID_PATTERN =
 export type DeveloperSessionResult =
   | {
       readonly ok: true;
-      readonly principal: CanonicalPlatformPrincipal;
+      readonly principal: DeveloperOrgPrincipal;
       readonly verifiedAuthUserId: string;
       readonly organizationId: string;
       readonly resolverContext: VerifiedResolverContext;
@@ -43,6 +60,8 @@ export type DeveloperSessionResult =
         | "CANONICAL_IDENTITY_REQUIRED"
         | "ORGANIZATION_ID_REQUIRED"
         | "INVALID_ORGANIZATION_ID"
+        | "ORGANIZATION_MEMBERSHIP_REQUIRED"
+        | "PERMISSION_DENIED"
         | "DEVELOPER_AUTHORITY_UNAVAILABLE";
     };
 
@@ -54,7 +73,8 @@ export function getBoundAuthUserIdForDeveloperContext(
 
 export async function resolveDeveloperEmployeeSession(
   request: NextRequest,
-  organizationIdInput: string | null | undefined
+  organizationIdInput: string | null | undefined,
+  requiredPermission?: DeveloperOrgPermission
 ): Promise<DeveloperSessionResult> {
   let verifiedAuthUserId: string | null;
   try {
@@ -76,24 +96,38 @@ export async function resolveDeveloperEmployeeSession(
     return { ok: false, status: 400, code: "INVALID_ORGANIZATION_ID" };
   }
 
-  let principal: CanonicalPlatformPrincipal | null;
+  let orgPrincipal: Awaited<ReturnType<typeof resolveDeveloperOrgPrincipal>>;
   try {
-    principal = await getZoonIdentityRepository().resolvePlatformPrincipal(
-      verifiedAuthUserId
+    orgPrincipal = await resolveDeveloperOrgPrincipal(
+      verifiedAuthUserId,
+      organizationId
     );
-  } catch {
+  } catch (err) {
+    if (
+      err instanceof EmployeeReleaseRepositoryError &&
+      err.code === "AUTHORIZATION_DENIED"
+    ) {
+      return { ok: false, status: 403, code: "CANONICAL_IDENTITY_REQUIRED" };
+    }
     return { ok: false, status: 503, code: "DEVELOPER_AUTHORITY_UNAVAILABLE" };
   }
 
-  if (!principal) {
-    return { ok: false, status: 403, code: "CANONICAL_IDENTITY_REQUIRED" };
+  if (!orgPrincipal.authorized) {
+    return { ok: false, status: 403, code: "ORGANIZATION_MEMBERSHIP_REQUIRED" };
+  }
+
+  if (
+    requiredPermission &&
+    !orgPrincipal.permissions.includes(requiredPermission)
+  ) {
+    return { ok: false, status: 403, code: "PERMISSION_DENIED" };
   }
 
   const resolverContext = issueVerifiedResolverContextFromTrustedServerPrincipal({
-    actorUserId: principal.userId,
-    organizationId,
-    isPlatformOperator: principal.platformRoles.length > 0,
-    permissions: principal.permissions.map((p) => p.key),
+    actorUserId: orgPrincipal.userId,
+    organizationId: orgPrincipal.organizationId,
+    isPlatformOperator: false,
+    permissions: [...orgPrincipal.permissions],
     authenticationSource: "ZOON_SERVER_AUTH",
     authenticatedAt: new Date().toISOString(),
   });
@@ -102,9 +136,9 @@ export async function resolveDeveloperEmployeeSession(
 
   return {
     ok: true,
-    principal,
+    principal: orgPrincipal,
     verifiedAuthUserId,
-    organizationId,
+    organizationId: orgPrincipal.organizationId,
     resolverContext,
   };
 }

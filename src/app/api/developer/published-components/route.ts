@@ -12,7 +12,11 @@ export const dynamic = "force-dynamic";
  */
 export async function GET(request: NextRequest) {
   const organizationId = request.nextUrl.searchParams.get("organizationId");
-  const session = await resolveDeveloperEmployeeSession(request, organizationId);
+  const session = await resolveDeveloperEmployeeSession(
+    request,
+    organizationId,
+    "developer.components.resolve"
+  );
   if (!session.ok) {
     return NextResponse.json(
       { error: session.code, code: session.code },
