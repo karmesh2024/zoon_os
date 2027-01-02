@@ -74,22 +74,33 @@ $$;
 begin;
 set local role zoon_employee_writer;
 select set_config('request.jwt.claim.sub', '11111111-1111-4111-8111-111111111111', true);
-select (internal.create_employee_release_draft(
-  'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', 'zoon.employees.support', '1.0.0', null, null,
-  'org-a-pub', 'Org A Publisher', 'Support Specialist', 'L1 Support',
-  'Handles tier-1 inquiries strictly through pinned verified components.',
-  'Customer support scope',
-  '[{"slotKey":"primary-tool","roleInEmployee":"Lookup","componentRef":{"organizationId":"aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa","componentType":"Tool","componentKey":"zoon.tools.lookup","version":"1.0.0","digest":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}}]'::jsonb,
-  '{"minRegistryPayloadFormat":"ZOON_COMPONENT_LEGAL_PAYLOAD_V1.2","requiredExecutionModes":["SANDBOX"],"requiredCapabilities":["tool.read"]}'::jsonb,
-  '92000000-0000-4000-8000-000000000001', '2027-01-02T01:00:00Z',
-  'emp-draft-1', repeat('1', 64), 'corr-emp-1'
-))->>'packageId' as pkg_v1 \gset
+with t as materialized (
+  select internal.create_employee_release_draft(
+    'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', 'zoon.employees.support', '1.0.0', null, null,
+    'org-a-pub', 'Org A Publisher', 'Support Specialist', 'L1 Support',
+    'Handles tier-1 inquiries strictly through pinned verified components.',
+    'Customer support scope',
+    '[{"slotKey":"primary-tool","roleInEmployee":"Lookup","componentRef":{"organizationId":"aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa","componentType":"Tool","componentKey":"zoon.tools.lookup","version":"1.0.0","digest":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}}]'::jsonb,
+    '{"minRegistryPayloadFormat":"ZOON_COMPONENT_LEGAL_PAYLOAD_V1.2","requiredExecutionModes":["SANDBOX"],"requiredCapabilities":["tool.read"]}'::jsonb,
+    '92000000-0000-4000-8000-000000000001', '2027-01-02T01:00:00Z',
+    'emp-draft-1', repeat('1', 64), 'corr-emp-1'
+  ) as r
+)
+select r->>'packageId' as pkg_v1,
+       r->>'draftRevision' as rev_v1
+from t \gset
 select set_config('test.pkg_v1', :'pkg_v1', false);
+select set_config('test.rev_v1', :'rev_v1', false);
+commit;
 
+-- Verify initial draft_revision = 1 as test harness role (not zoon_employee_writer)
 do $$
 declare
   v_rev integer;
 begin
+  if current_setting('test.rev_v1') <> '1' then
+    raise exception 'TEST_FAIL: expected create response draftRevision=1, got %', current_setting('test.rev_v1');
+  end if;
   select draft_revision into v_rev
   from developer.employee_release_packages
   where id = current_setting('test.pkg_v1')::uuid;
@@ -99,19 +110,28 @@ begin
 end
 $$;
 
-select internal.update_employee_release_draft(
+begin;
+set local role zoon_employee_writer;
+select set_config('request.jwt.claim.sub', '11111111-1111-4111-8111-111111111111', true);
+select (internal.update_employee_release_draft(
   :'pkg_v1'::uuid, 'Support Specialist Updated', 'L1 Support',
   'Updated draft responsibility summary before verification and sealing.',
   'Customer support scope',
   '[{"slotKey":"primary-tool","roleInEmployee":"Lookup","componentRef":{"organizationId":"aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa","componentType":"Tool","componentKey":"zoon.tools.lookup","version":"1.0.0","digest":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}}]'::jsonb,
   '{"minRegistryPayloadFormat":"ZOON_COMPONENT_LEGAL_PAYLOAD_V1.2","requiredExecutionModes":["SANDBOX"],"requiredCapabilities":["tool.read"]}'::jsonb,
   'emp-draft-upd-1', repeat('2', 64), 'corr-emp-upd-1'
-);
+))->>'draftRevision' as rev_v2 \gset
+select set_config('test.rev_v2', :'rev_v2', false);
+commit;
 
+-- Verify updated draft_revision = 2 as test harness role (not zoon_employee_writer)
 do $$
 declare
   v_rev integer;
 begin
+  if current_setting('test.rev_v2') <> '2' then
+    raise exception 'TEST_FAIL: expected update response draftRevision=2, got %', current_setting('test.rev_v2');
+  end if;
   select draft_revision into v_rev
   from developer.employee_release_packages
   where id = current_setting('test.pkg_v1')::uuid;
@@ -120,7 +140,6 @@ begin
   end if;
 end
 $$;
-commit;
 
 -- 3. Org B cannot read Org A package (RLS isolation)
 begin;
