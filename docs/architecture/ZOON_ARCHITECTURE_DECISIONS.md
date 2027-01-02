@@ -103,7 +103,7 @@ Customer installation configuration remains strictly separate from the package:
 
 ## ADR-020 — Non-Production Trust Profile
 **Status:** Accepted (2027-01-02)  
-An explicitly configured, isolated non-production trust profile is permitted for controlled development and the first end-to-end release-to-installation proof. It complements [ADR-015](#adr-015--trust-and-production-provider-posture) without modifying or weakening production posture.
+An explicitly configured, isolated non-production trust profile is permitted for controlled development and the P5 end-to-end release proof (`F2`), and—only if `Installation V1` is separately authorized after P5 closure—any future controlled non-production installation proof. This ADR **does not authorize `Installation V1`**. It complements [ADR-015](#adr-015--trust-and-production-provider-posture) without modifying or weakening production posture.
 
 Mandatory constraints:
 - Explicit configuration independent of `NODE_ENV` alone.

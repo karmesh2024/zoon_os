@@ -58,13 +58,13 @@ Disposition of `F1`–`F13` against the approved architecture decisions and exec
 | **F2** | Missing real-key End-to-End test (`publish → create → verify → issue` via API against PG17) | **P5 End-to-End Proof** (P5 closure requirement) | Open |
 | **F3** | Isolated non-production trust profile independent of `NODE_ENV` | **ADR-020 / P5-R3-E** | Open |
 | **F4** | Legacy `next build` failures | **Separate follow-up workstream** (outside P5-R3) | Open (Deferred) |
-| **F5** | Complete employee definition inside package (Agent, capability ceiling, knowledge refs, default policies, risk-bound evaluation) | **ADR-019** (contract & validation) | Open |
+| **F5** | Complete employee definition inside package (at least one `Agent`, `capability ceiling` compatibility with pinned components & rejection of unsupported capabilities, knowledge refs, default policies, risk-bound evaluation) | **ADR-019 / P5-R3-D** (Explicit P5 closure requirement) | Open |
 | **F6** | Runtime V1 must be a distinct phase after Installation V1 | **Architecture & Roadmap aligned** (`MASTER`, `ROADMAP`) | Documented |
 | **F7** | Immutable separate revocation event/record for issued packages; revalidate at install, resume & before external effects | **ADR-019 / Installation V1 & Runtime V1 gates** | Documented / Open |
 | **F8** | Canonical payload, PG-native SHA-256, dependency-closure & identity binding | **P5-R3-D** (Installation blocker) | Open |
 | **F9** | Employee lineage (`previous_package_id` same `employee_key` & org) | **P5-R3-B** | Open |
 | **F10** | Idempotent `verify`/`issue` retry after lost response & changed-payload rejection | **P5-R3-C** | Open |
-| **F11** | Preserve multiple component slots referencing the same component (canonical payload = source of truth) | **P5-R3-D** | Open |
+| **F11** | Multi-slot clarity: allow same component across *different* slots (canonical payload = source of truth); reject duplicate `slot` keys or invalid binding records | **P5-R3-D** | Open |
 | **F12** | Reject `PLATFORM_INTERNAL` components inside tenant employee packages | **P5-R3-D** | Open |
 | **F13** | Incomplete CI workflow `paths` dependency coverage | **Separate follow-up workstream** (outside P5-R3) | Open (Deferred) |
 

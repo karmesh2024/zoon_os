@@ -41,7 +41,7 @@ Employee Release Package remains a separate Developer Domain object, not a Regis
 
 - **R1 — Verify/draft concurrency safety:** closed at `daf0d4b` and follow-up test-harness correction `cd8ef98`; GitHub Actions run `53223563635` succeeded. Bidirectional draft-edit/verify race tests passed.
 - **R2 — Issue safety:** closed at `26ff6f0`; GitHub Actions run `53280811713` succeeded. PostgreSQL 17 suite passed, including four concurrency cases for component revocation and trust-anchor revocation in both lock orders.
-- **P5 overall:** **OPEN.** `Installation V1` is **NOT authorized** until the `P5-R3` corrective gates, `End-to-End` proof (`F2`), and independent closure review are completed.
+- **P5 overall:** **OPEN.** `Installation V1` is **NOT authorized** until the `P5-R3` corrective gates (including `F5` employee definition completeness and capability-ceiling compatibility), `End-to-End` proof (`F2`), and independent closure review are completed.
 
 ### P5-R3 corrective gates (next implementation sequence)
 
@@ -52,7 +52,7 @@ Each gate must pass its stated PostgreSQL 17 / API evidence before advancing to 
 | **P5-R3-A** | Explicit role/permission matrix, ordered migration & backfill for existing organizations, new-organization permission initialization, alignment across server auth, resolver context, DB grants, and RLS (positive & negative tests). | `F1` |
 | **P5-R3-B** | Enforce `previous_package_id` lineage belongs to the same `employee_key` and organization context, with cross-employee negative tests. | `F9` |
 | **P5-R3-C** | Stable, atomic idempotency for `verify` and `issue` retries after a lost response; reject key reuse with changed request content without masking legitimate state conflicts. | `F10` |
-| **P5-R3-D** | Package integrity and tenant safety: PostgreSQL-native SHA-256 binding alongside P2 canonicalization, dependency-closure & binding consistency, multi-slot preservation for the same component, and rejection of missing/duplicated/incompatible/`PLATFORM_INTERNAL` tenant references; derive trusted actor identity via server/DB path only. | `F8`, `F11`, `F12` |
+| **P5-R3-D** | Package integrity, employee definition completeness, and tenant safety: PostgreSQL-native SHA-256 binding alongside P2 canonicalization, dependency-closure & binding consistency; **multi-slot clarity (`F11`):** the same component used across *different* slots is allowed and preserved (canonical payload = source of truth), while duplicate `slot` keys or invalid binding records are rejected; **employee definition completeness (`F5` — explicit P5 closure requirement):** require at least one pinned `Agent`, validate compatibility of the declared `capability ceiling` against the actual pinned components, and reject unsupported capabilities; reject missing, incompatible, or `PLATFORM_INTERNAL` tenant references; derive trusted actor identity via server/DB path only. | `F5`, `F8`, `F11`, `F12` |
 | **P5-R3-E** | Isolated non-production trust profile per [ADR-020](ZOON_ARCHITECTURE_DECISIONS.md#adr-020--non-production-trust-profile): independent of `NODE_ENV` alone, rejects production deployment activation, keeps `TRUSTED_PRODUCTION_PROVIDER_IDS` empty, records trust profile identity in evidence, tested with real local Ed25519 keys. | `F3` |
 | **P5 End-to-End Proof** | Real signed component published and then used through the actual API routes to create, verify, and issue an `EmployeeReleasePackage` against PostgreSQL 17 (mocks alone do not suffice). | `F2` |
 

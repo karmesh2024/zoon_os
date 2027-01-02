@@ -60,8 +60,6 @@ Non-production end-to-end proof uses an explicitly configured, isolated non-prod
 
 Runtime V1 is a distinct lifecycle and architectural phase after `Installation V1`—never conflated with Component Registry or Employee Release Package. Execution Core turns approved work on an installed employee into durable operations. The accepted execution hierarchy is:
 
-Execution Core turns approved work into durable operations. The accepted execution hierarchy is:
-
 **WorkflowDefinition → WorkflowRun → WorkflowNode → Task**
 
 Execution responsibilities include orchestration, task scheduling, leases, retries, checkpoints, structured handoff, bounded budgets, human waiting/resume, tool invocation, and outcome recording. Worker/session lifetime must not be the source of truth for workflow state.
