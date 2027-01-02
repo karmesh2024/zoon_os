@@ -642,3 +642,101 @@ $$;
 rollback;
 
 \echo 'P5 Employee Release Package PostgreSQL 17 verification: PASS'
+
+-- 7. P5-R3-B (F9) Lineage integrity tests:
+--    a) Reject linking a different employee_key to pkg_v1 in the same org.
+--    b) Reject linking an org B draft to Org A's pkg_v1.
+--    c) Reject mismatched previous_package_version.
+--    d) Reject direct SQL INSERT bypassing the function via fk_emp_pkg_previous.
+begin;
+set local role zoon_employee_writer;
+select set_config('request.jwt.claim.sub', '11111111-1111-4111-8111-111111111111', true);
+do $$
+begin
+  begin
+    perform internal.create_employee_release_draft(
+      'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', 'zoon.employees.other', '1.0.0',
+      current_setting('test.pkg_v1')::uuid, '1.0.0',
+      'org-a-pub', 'Org A Publisher', 'Other Employee', 'Support',
+      'Cross-employee lineage must be rejected.', 'Scope',
+      '[{"slotKey":"primary-tool","roleInEmployee":"Lookup","componentRef":{"organizationId":"aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa","componentType":"Tool","componentKey":"zoon.tools.lookup","version":"1.0.0","digest":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}}]'::jsonb,
+      '{"minRegistryPayloadFormat":"ZOON_COMPONENT_LEGAL_PAYLOAD_V1.2","requiredExecutionModes":["SANDBOX"],"requiredCapabilities":[]}'::jsonb,
+      '98000000-0000-4000-8000-000000000001', '2027-01-02T06:00:00Z',
+      'r3b-cross-emp', repeat('1', 64), 'corr-r3b-1'
+    );
+    raise exception 'TEST_FAIL: cross-employee lineage succeeded';
+  exception when others then
+    if sqlerrm not like '%PREVIOUS_EMPLOYEE_PACKAGE_EMPLOYEE_MISMATCH%' then raise; end if;
+  end;
+
+  begin
+    perform internal.create_employee_release_draft(
+      'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', 'zoon.employees.support', '2.0.0',
+      current_setting('test.pkg_v1')::uuid, '9.9.9',
+      'org-a-pub', 'Org A Publisher', 'Mismatched Version', 'Support',
+      'Mismatched previous version must be rejected.', 'Scope',
+      '[{"slotKey":"primary-tool","roleInEmployee":"Lookup","componentRef":{"organizationId":"aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa","componentType":"Tool","componentKey":"zoon.tools.lookup","version":"1.0.0","digest":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}}]'::jsonb,
+      '{"minRegistryPayloadFormat":"ZOON_COMPONENT_LEGAL_PAYLOAD_V1.2","requiredExecutionModes":["SANDBOX"],"requiredCapabilities":[]}'::jsonb,
+      '98000000-0000-4000-8000-000000000002', '2027-01-02T06:01:00Z',
+      'r3b-ver-mismatch', repeat('2', 64), 'corr-r3b-2'
+    );
+    raise exception 'TEST_FAIL: mismatched previous_package_version succeeded';
+  exception when others then
+    if sqlerrm not like '%PREVIOUS_EMPLOYEE_PACKAGE_VERSION_MISMATCH%' then raise; end if;
+  end;
+end
+$$;
+rollback;
+
+-- Cross-organization lineage rejection (Org B cannot reference Org A's pkg_v1)
+begin;
+set local role zoon_employee_writer;
+select set_config('request.jwt.claim.sub', '22222222-2222-4222-8222-222222222221', true);
+do $$
+begin
+  begin
+    perform internal.create_employee_release_draft(
+      'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb', 'zoon.employees.support', '2.0.0',
+      current_setting('test.pkg_v1')::uuid, '1.0.0',
+      'org-b-pub', 'Org B Publisher', 'Cross Org Lineage', 'Support',
+      'Cross-organization lineage must be rejected.', 'Scope',
+      '[{"slotKey":"primary-tool","roleInEmployee":"Lookup","componentRef":{"organizationId":"bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb","componentType":"Tool","componentKey":"zoon.tools.orgb_private","version":"1.0.0","digest":"9999999999999999999999999999999999999999999999999999999999999999"}}]'::jsonb,
+      '{"minRegistryPayloadFormat":"ZOON_COMPONENT_LEGAL_PAYLOAD_V1.2","requiredExecutionModes":["SANDBOX"],"requiredCapabilities":[]}'::jsonb,
+      '98000000-0000-4000-8000-000000000003', '2027-01-02T06:02:00Z',
+      'r3b-cross-org', repeat('3', 64), 'corr-r3b-3'
+    );
+    raise exception 'TEST_FAIL: cross-organization lineage succeeded';
+  exception when others then
+    if sqlerrm not like '%PREVIOUS_EMPLOYEE_PACKAGE_NOT_FOUND%' then raise; end if;
+  end;
+end
+$$;
+rollback;
+
+-- Direct SQL INSERT bypassing function must still fail at table FK fk_emp_pkg_previous
+do $$
+begin
+  begin
+    insert into developer.employee_release_packages(
+      organization_id, employee_key, version, previous_package_id, previous_package_version,
+      publisher_key, employee_display_name, employee_role_title,
+      employee_responsibility_summary, operating_scope, lifecycle_state,
+      component_bindings_json, compatibility_json, created_by_user_id
+    )
+    values (
+      'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', 'zoon.employees.other', '1.0.0',
+      current_setting('test.pkg_v1')::uuid, '1.0.0',
+      'org-a-pub', 'Direct Insert Bypass', 'Support',
+      'Table-level composite FK must block cross-employee lineage.', 'Scope', 'DRAFT',
+      '[{"slotKey":"primary-tool","roleInEmployee":"Lookup","componentRef":{"organizationId":"aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa","componentType":"Tool","componentKey":"zoon.tools.lookup","version":"1.0.0","digest":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}}]'::jsonb,
+      '{"minRegistryPayloadFormat":"ZOON_COMPONENT_LEGAL_PAYLOAD_V1.2","requiredExecutionModes":["SANDBOX"],"requiredCapabilities":[]}'::jsonb,
+      '11111111-1111-4111-8111-111111111112'
+    );
+    raise exception 'TEST_FAIL: direct table INSERT bypassed fk_emp_pkg_previous';
+  exception when foreign_key_violation then
+    null;
+  end;
+end
+$$;
+
+\echo 'P5-R3-B (F9) Lineage PostgreSQL 17 verification: PASS'

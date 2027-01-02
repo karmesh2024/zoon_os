@@ -90,10 +90,14 @@ create table developer.employee_release_packages (
   updated_at timestamptz not null default now(),
   constraint uq_emp_pkg_org_key_version unique (organization_id, employee_key, version),
   constraint uq_emp_pkg_id_org unique (id, organization_id),
+  constraint uq_emp_pkg_id_org_key_ver unique (id, organization_id, employee_key, version),
   constraint fk_emp_pkg_previous
-    foreign key (previous_package_id, organization_id)
-    references developer.employee_release_packages(id, organization_id)
+    foreign key (previous_package_id, organization_id, employee_key, previous_package_version)
+    references developer.employee_release_packages(id, organization_id, employee_key, version)
     on delete restrict,
+  constraint ck_emp_pkg_lineage_not_self check (
+    previous_package_id is null or previous_package_id <> id
+  ),
   constraint ck_emp_pkg_lineage_pair check (
     (previous_package_id is null) = (previous_package_version is null)
   ),
@@ -344,6 +348,9 @@ begin
 
     if not found then
       raise exception 'PREVIOUS_EMPLOYEE_PACKAGE_NOT_FOUND';
+    end if;
+    if v_prev.employee_key is distinct from p_employee_key then
+      raise exception 'PREVIOUS_EMPLOYEE_PACKAGE_EMPLOYEE_MISMATCH';
     end if;
     if v_prev.version is distinct from p_previous_package_version then
       raise exception 'PREVIOUS_EMPLOYEE_PACKAGE_VERSION_MISMATCH';

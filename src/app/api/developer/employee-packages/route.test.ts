@@ -847,4 +847,59 @@ describe("Developer Employee Release Package API routes", () => {
       "developer.employees.issue"
     );
   });
+
+  it("rejects cross-employee or mismatched previousPackageId lineage with 409 LINEAGE_MISMATCH (P5-R3-B / F9)", async () => {
+    mockCreateDraft.mockRejectedValueOnce(
+      new EmployeeReleaseRepositoryError("LINEAGE_MISMATCH")
+    );
+
+    const req = new NextRequest("http://localhost/api/developer/employee-packages", {
+      method: "POST",
+      headers: {
+        "content-type": "application/json",
+        "idempotency-key": "r3b-lineage-mismatch",
+      },
+      body: JSON.stringify(
+        validDraftBody({
+          employeeKey: "different-employee",
+          version: "2.0.0",
+          previousPackageId: PKG_ID,
+          previousPackageVersion: "1.0.0",
+        })
+      ),
+    });
+
+    const res = await createPackage(req);
+    expect(res.status).toBe(409);
+    const body = await res.json();
+    expect(body.code).toBe("LINEAGE_MISMATCH");
+  });
+
+  it("returns 404 when previousPackageId belongs to another organization (P5-R3-B / F9)", async () => {
+    mockCreateDraft.mockRejectedValueOnce(
+      new EmployeeReleaseRepositoryError(
+        "NOT_FOUND",
+        "PREVIOUS_EMPLOYEE_PACKAGE_NOT_FOUND"
+      )
+    );
+
+    const req = new NextRequest("http://localhost/api/developer/employee-packages", {
+      method: "POST",
+      headers: {
+        "content-type": "application/json",
+        "idempotency-key": "r3b-lineage-cross-org",
+      },
+      body: JSON.stringify(
+        validDraftBody({
+          version: "2.0.0",
+          previousPackageId: PKG_ID,
+          previousPackageVersion: "1.0.0",
+        })
+      ),
+    });
+
+    const res = await createPackage(req);
+    expect(res.status).toBe(404);
+    expect((await res.json()).code).toBe("NOT_FOUND");
+  });
 });

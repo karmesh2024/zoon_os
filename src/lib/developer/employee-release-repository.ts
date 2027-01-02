@@ -38,6 +38,7 @@ export class EmployeeReleaseRepositoryError extends Error {
       | "AUTHORIZATION_DENIED"
       | "NOT_FOUND"
       | "VERSION_CONFLICT"
+      | "LINEAGE_MISMATCH"
       | "IMMUTABLE_PACKAGE"
       | "DRAFT_REVISION_CONFLICT"
       | "INVALID_STATE_TRANSITION"
@@ -269,6 +270,15 @@ function mapDbError(err: unknown): EmployeeReleaseRepositoryError {
   }
   if (msg.includes("EMPLOYEE_PACKAGE_NOT_FOUND") || msg.includes("PREVIOUS_EMPLOYEE_PACKAGE_NOT_FOUND")) {
     return new EmployeeReleaseRepositoryError("NOT_FOUND", msg);
+  }
+  if (
+    msg.includes("PREVIOUS_EMPLOYEE_PACKAGE_EMPLOYEE_MISMATCH") ||
+    msg.includes("PREVIOUS_EMPLOYEE_PACKAGE_VERSION_MISMATCH") ||
+    msg.includes("fk_emp_pkg_previous") ||
+    msg.includes("ck_emp_pkg_lineage_diff_version") ||
+    msg.includes("ck_emp_pkg_lineage_not_self")
+  ) {
+    return new EmployeeReleaseRepositoryError("LINEAGE_MISMATCH", msg);
   }
   if (code === "23505" && msg.includes("uq_emp_pkg_org_key_version")) {
     return new EmployeeReleaseRepositoryError("VERSION_CONFLICT", msg);

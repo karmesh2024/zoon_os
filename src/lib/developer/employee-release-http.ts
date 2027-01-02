@@ -43,6 +43,16 @@ export function employeeRepoErrorToResponse(err: unknown): NextResponse {
           { error: "PACKAGE_VERSION_ALREADY_EXISTS", code: "VERSION_CONFLICT" },
           { status: 409 }
         );
+      case "LINEAGE_MISMATCH":
+        return NextResponse.json(
+          {
+            error: "EMPLOYEE_PACKAGE_LINEAGE_MISMATCH",
+            code: "LINEAGE_MISMATCH",
+            message:
+              "previousPackageId and previousPackageVersion must belong to the same employeeKey and organization.",
+          },
+          { status: 409 }
+        );
       case "DRAFT_REVISION_CONFLICT":
         return NextResponse.json(
           {
