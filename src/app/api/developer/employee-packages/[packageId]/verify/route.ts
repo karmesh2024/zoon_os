@@ -66,6 +66,39 @@ export async function POST(
     );
   }
 
+  const hasExpectedDraftRevision =
+    rawBody !== null &&
+    typeof rawBody === "object" &&
+    "expectedDraftRevision" in rawBody &&
+    (rawBody as { expectedDraftRevision?: unknown }).expectedDraftRevision !==
+      undefined;
+
+  let callerExpectedDraftRevision: number | null = null;
+  if (hasExpectedDraftRevision) {
+    const rawRev = (rawBody as { expectedDraftRevision?: unknown })
+      .expectedDraftRevision;
+    if (
+      typeof rawRev !== "number" ||
+      !Number.isInteger(rawRev) ||
+      rawRev < 1
+    ) {
+      return NextResponse.json(
+        {
+          error: "VALIDATION_FAILED",
+          code: "VALIDATION_FAILED",
+          issues: [
+            {
+              path: "expectedDraftRevision",
+              message: "expectedDraftRevision must be a positive integer.",
+            },
+          ],
+        },
+        { status: 400 }
+      );
+    }
+    callerExpectedDraftRevision = rawRev;
+  }
+
   const requireProductionTrust = Boolean(
     process.env.NODE_ENV === "production" ||
       (rawBody &&
@@ -92,6 +125,21 @@ export async function POST(
           error: "INVALID_STATE_TRANSITION",
           code: "INVALID_STATE_TRANSITION",
           message: `Only DRAFT packages can be verified (current state: ${existing.lifecycleState}).`,
+        },
+        { status: 409 }
+      );
+    }
+
+    if (
+      callerExpectedDraftRevision !== null &&
+      existing.draftRevision !== callerExpectedDraftRevision
+    ) {
+      return NextResponse.json(
+        {
+          error: "DRAFT_REVISION_CONFLICT",
+          code: "DRAFT_REVISION_CONFLICT",
+          message:
+            "Draft revision does not match the latest stored draft. Reload and verify again.",
         },
         { status: 409 }
       );
@@ -165,6 +213,7 @@ export async function POST(
     const updated = await persistVerifiedEmployeeReleasePackage({
       verifiedAuthUserId: session.verifiedAuthUserId,
       packageId,
+      expectedDraftRevision: existing.draftRevision,
       canonicalPayloadText: verification.canonicalPayloadJson,
       packageDigest: verification.packageDigest,
       dependencyClosureDigest:

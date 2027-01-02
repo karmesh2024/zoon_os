@@ -39,6 +39,7 @@ export class EmployeeReleaseRepositoryError extends Error {
       | "NOT_FOUND"
       | "VERSION_CONFLICT"
       | "IMMUTABLE_PACKAGE"
+      | "DRAFT_REVISION_CONFLICT"
       | "INVALID_STATE_TRANSITION"
       | "IDEMPOTENCY_CONFLICT"
       | "DIGEST_MISMATCH"
@@ -79,6 +80,7 @@ export interface EmployeePackageSummary {
   readonly employeeResponsibilitySummary: string;
   readonly operatingScope: string;
   readonly lifecycleState: EmployeeReleaseState;
+  readonly draftRevision: number;
   readonly packageDigest: string | null;
   readonly dependencyClosureDigest: string | null;
   readonly bindingCount: number;
@@ -121,6 +123,7 @@ interface PackageRow extends QueryResultRow {
   employee_responsibility_summary: string;
   operating_scope: string;
   lifecycle_state: EmployeeReleaseState;
+  draft_revision: number;
   payload_format: string;
   canonical_payload_text: string | null;
   package_digest: string | null;
@@ -265,6 +268,14 @@ function mapDbError(err: unknown): EmployeeReleaseRepositoryError {
   if (code === "23505" && msg.includes("uq_emp_pkg_org_key_version")) {
     return new EmployeeReleaseRepositoryError("VERSION_CONFLICT", msg);
   }
+  if (
+    msg.includes("DRAFT_REVISION_CONFLICT") ||
+    msg.includes("DRAFT_REVISION_REQUIRED") ||
+    msg.includes("DRAFT_REVISION_NOT_INCREMENTED") ||
+    msg.includes("EMPLOYEE_PACKAGE_DRAFT_MUTATED_DURING_VERIFY")
+  ) {
+    return new EmployeeReleaseRepositoryError("DRAFT_REVISION_CONFLICT", msg);
+  }
   if (msg.includes("IMMUTABLE")) {
     return new EmployeeReleaseRepositoryError("IMMUTABLE_PACKAGE", msg);
   }
@@ -298,6 +309,7 @@ function mapSummary(row: PackageRow): EmployeePackageSummary {
     employeeResponsibilitySummary: row.employee_responsibility_summary,
     operatingScope: row.operating_scope,
     lifecycleState: row.lifecycle_state,
+    draftRevision: Number(row.draft_revision),
     packageDigest: row.package_digest,
     dependencyClosureDigest: row.dependency_closure_digest,
     bindingCount: bindings.length,
@@ -567,6 +579,7 @@ export async function updateEmployeeReleaseDraftRecord(input: {
 export async function persistVerifiedEmployeeReleasePackage(input: {
   readonly verifiedAuthUserId: string;
   readonly packageId: string;
+  readonly expectedDraftRevision: number;
   readonly canonicalPayloadText: string;
   readonly packageDigest: string;
   readonly dependencyClosureDigest: string | null;
@@ -584,9 +597,20 @@ export async function persistVerifiedEmployeeReleasePackage(input: {
   readonly verifiedAt: string;
   readonly idempotencyKey: string;
 }): Promise<EmployeePackageDetail> {
+  if (
+    !Number.isInteger(input.expectedDraftRevision) ||
+    input.expectedDraftRevision < 1
+  ) {
+    throw new EmployeeReleaseRepositoryError(
+      "DRAFT_REVISION_CONFLICT",
+      "Valid expectedDraftRevision (>= 1) is required to persist verification"
+    );
+  }
+
   const requestHash = computeCanonicalSha256({
     op: "employee.pkg.verify",
     packageId: input.packageId,
+    expectedDraftRevision: input.expectedDraftRevision,
     packageDigest: input.packageDigest,
     idempotencyKey: input.idempotencyKey,
   }).sha256;
@@ -599,11 +623,12 @@ export async function persistVerifiedEmployeeReleasePackage(input: {
       async (client) => {
         await client.query(
           `select internal.verify_employee_release_package(
-            $1::uuid, $2, $3, $4, $5::jsonb, $6::jsonb,
-            $7::uuid, $8::timestamptz, $9, $10, $11
+            $1::uuid, $2::integer, $3, $4, $5, $6::jsonb, $7::jsonb,
+            $8::uuid, $9::timestamptz, $10, $11, $12
           )`,
           [
             input.packageId,
+            input.expectedDraftRevision,
             input.canonicalPayloadText,
             input.packageDigest,
             input.dependencyClosureDigest,

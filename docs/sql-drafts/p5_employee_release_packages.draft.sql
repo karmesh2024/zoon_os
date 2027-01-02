@@ -65,6 +65,7 @@ create table developer.employee_release_packages (
   lifecycle_state text not null default 'DRAFT' check (
     lifecycle_state in ('DRAFT', 'VERIFIED', 'ISSUED')
   ),
+  draft_revision integer not null default 1 check (draft_revision >= 1),
   payload_format text not null default 'ZOON_EMPLOYEE_RELEASE_PACKAGE_V1' check (
     payload_format = 'ZOON_EMPLOYEE_RELEASE_PACKAGE_V1'
   ),
@@ -181,9 +182,36 @@ begin
     end if;
   end if;
 
+  if old.lifecycle_state = 'DRAFT' and new.lifecycle_state = 'DRAFT' then
+    if (
+         new.employee_display_name is distinct from old.employee_display_name
+         or new.employee_role_title is distinct from old.employee_role_title
+         or new.employee_responsibility_summary is distinct from old.employee_responsibility_summary
+         or new.operating_scope is distinct from old.operating_scope
+         or new.component_bindings_json is distinct from old.component_bindings_json
+         or new.compatibility_json is distinct from old.compatibility_json
+       )
+       and new.draft_revision is distinct from (old.draft_revision + 1) then
+      raise exception 'DRAFT_REVISION_NOT_INCREMENTED';
+    end if;
+  end if;
+
+  if old.lifecycle_state = 'DRAFT' and new.lifecycle_state = 'VERIFIED' then
+    if new.draft_revision is distinct from old.draft_revision
+       or new.employee_display_name is distinct from old.employee_display_name
+       or new.employee_role_title is distinct from old.employee_role_title
+       or new.employee_responsibility_summary is distinct from old.employee_responsibility_summary
+       or new.operating_scope is distinct from old.operating_scope
+       or new.component_bindings_json is distinct from old.component_bindings_json
+       or new.compatibility_json is distinct from old.compatibility_json then
+      raise exception 'EMPLOYEE_PACKAGE_DRAFT_MUTATED_DURING_VERIFY';
+    end if;
+  end if;
+
   if old.lifecycle_state = 'VERIFIED' then
     if new.id is distinct from old.id
        or new.organization_id is distinct from old.organization_id
+       or new.draft_revision is distinct from old.draft_revision
        or new.employee_key is distinct from old.employee_key
        or new.version is distinct from old.version
        or new.previous_package_id is distinct from old.previous_package_id
@@ -300,6 +328,7 @@ declare
   v_pkg_id uuid;
   v_prev developer.employee_release_packages%rowtype;
   v_existing internal.idempotency_receipts%rowtype;
+  v_new_revision integer;
   v_response jsonb;
 begin
   v_actor_id := internal.resolve_component_actor_user_id();
@@ -361,7 +390,8 @@ begin
 
   v_response := jsonb_build_object(
     'packageId', v_pkg_id,
-    'lifecycleState', 'DRAFT'
+    'lifecycleState', 'DRAFT',
+    'draftRevision', 1
   );
 
   insert into internal.idempotency_receipts(
@@ -406,6 +436,7 @@ declare
   v_actor_id uuid;
   v_pkg developer.employee_release_packages%rowtype;
   v_existing internal.idempotency_receipts%rowtype;
+  v_new_revision integer;
   v_response jsonb;
 begin
   v_actor_id := internal.resolve_component_actor_user_id();
@@ -449,12 +480,15 @@ begin
       operating_scope = p_operating_scope,
       component_bindings_json = p_component_bindings_json,
       compatibility_json = p_compatibility_json,
+      draft_revision = v_pkg.draft_revision + 1,
       updated_at = now()
-  where id = v_pkg.id;
+  where id = v_pkg.id
+  returning draft_revision into v_new_revision;
 
   v_response := jsonb_build_object(
     'packageId', v_pkg.id,
-    'lifecycleState', 'DRAFT'
+    'lifecycleState', 'DRAFT',
+    'draftRevision', v_new_revision
   );
 
   insert into internal.idempotency_receipts(
@@ -480,6 +514,7 @@ grant execute on function internal.update_employee_release_draft(uuid,text,text,
 
 create or replace function internal.verify_employee_release_package(
   p_package_id uuid,
+  p_expected_draft_revision integer,
   p_canonical_payload_text text,
   p_package_digest text,
   p_dependency_closure_digest text,
@@ -501,6 +536,7 @@ declare
   v_pkg developer.employee_release_packages%rowtype;
   v_existing internal.idempotency_receipts%rowtype;
   v_last_occurred timestamptz;
+  v_updated_rows integer;
   v_item jsonb;
   v_response jsonb;
 begin
@@ -538,6 +574,14 @@ begin
     raise exception 'EMPLOYEE_PACKAGE_INVALID_STATE_TRANSITION';
   end if;
 
+  if p_expected_draft_revision is null or p_expected_draft_revision < 1 then
+    raise exception 'DRAFT_REVISION_REQUIRED';
+  end if;
+
+  if v_pkg.draft_revision is distinct from p_expected_draft_revision then
+    raise exception 'DRAFT_REVISION_CONFLICT';
+  end if;
+
   if p_package_digest is null or p_package_digest !~ '^[a-f0-9]{64}$' then
     raise exception 'EMPLOYEE_PACKAGE_DIGEST_REQUIRED';
   end if;
@@ -563,7 +607,14 @@ begin
       verified_at = p_occurred_at,
       verified_by_user_id = v_actor_id,
       updated_at = now()
-  where id = v_pkg.id;
+  where id = v_pkg.id
+    and lifecycle_state = 'DRAFT'
+    and draft_revision = p_expected_draft_revision;
+
+  get diagnostics v_updated_rows = row_count;
+  if v_updated_rows <> 1 then
+    raise exception 'DRAFT_REVISION_CONFLICT';
+  end if;
 
   for v_item in select * from jsonb_array_elements(p_pinned_components_json)
   loop
@@ -598,6 +649,7 @@ begin
   v_response := jsonb_build_object(
     'packageId', v_pkg.id,
     'lifecycleState', 'VERIFIED',
+    'draftRevision', v_pkg.draft_revision,
     'packageDigest', p_package_digest
   );
 
@@ -618,9 +670,9 @@ begin
   return v_response;
 end;
 $$;
-alter function internal.verify_employee_release_package(uuid,text,text,text,jsonb,jsonb,uuid,timestamptz,text,text,text) owner to postgres;
-revoke all on function internal.verify_employee_release_package(uuid,text,text,text,jsonb,jsonb,uuid,timestamptz,text,text,text) from public, anon, authenticated;
-grant execute on function internal.verify_employee_release_package(uuid,text,text,text,jsonb,jsonb,uuid,timestamptz,text,text,text) to zoon_employee_writer;
+alter function internal.verify_employee_release_package(uuid,integer,text,text,text,jsonb,jsonb,uuid,timestamptz,text,text,text) owner to postgres;
+revoke all on function internal.verify_employee_release_package(uuid,integer,text,text,text,jsonb,jsonb,uuid,timestamptz,text,text,text) from public, anon, authenticated;
+grant execute on function internal.verify_employee_release_package(uuid,integer,text,text,text,jsonb,jsonb,uuid,timestamptz,text,text,text) to zoon_employee_writer;
 
 create or replace function internal.issue_employee_release_package(
   p_package_id uuid,

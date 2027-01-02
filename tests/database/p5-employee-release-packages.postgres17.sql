@@ -86,6 +86,19 @@ select (internal.create_employee_release_draft(
 ))->>'packageId' as pkg_v1 \gset
 select set_config('test.pkg_v1', :'pkg_v1', false);
 
+do $$
+declare
+  v_rev integer;
+begin
+  select draft_revision into v_rev
+  from developer.employee_release_packages
+  where id = current_setting('test.pkg_v1')::uuid;
+  if v_rev <> 1 then
+    raise exception 'TEST_FAIL: expected initial draft_revision=1, got %', v_rev;
+  end if;
+end
+$$;
+
 select internal.update_employee_release_draft(
   :'pkg_v1'::uuid, 'Support Specialist Updated', 'L1 Support',
   'Updated draft responsibility summary before verification and sealing.',
@@ -94,6 +107,19 @@ select internal.update_employee_release_draft(
   '{"minRegistryPayloadFormat":"ZOON_COMPONENT_LEGAL_PAYLOAD_V1.2","requiredExecutionModes":["SANDBOX"],"requiredCapabilities":["tool.read"]}'::jsonb,
   'emp-draft-upd-1', repeat('2', 64), 'corr-emp-upd-1'
 );
+
+do $$
+declare
+  v_rev integer;
+begin
+  select draft_revision into v_rev
+  from developer.employee_release_packages
+  where id = current_setting('test.pkg_v1')::uuid;
+  if v_rev <> 2 then
+    raise exception 'TEST_FAIL: expected updated draft_revision=2, got %', v_rev;
+  end if;
+end
+$$;
 commit;
 
 -- 3. Org B cannot read Org A package (RLS isolation)
@@ -112,12 +138,58 @@ end
 $$;
 rollback;
 
--- 4. Verify v1.0.0 -> Issue v1.0.0 -> Reject edits/updates/deletes -> Create v1.1.0 linked to v1.0.0
+-- 4. Verify v1.0.0 (R1 revision guard first) -> Issue v1.0.0 -> Reject edits/updates/deletes -> Create v1.1.0 linked to v1.0.0
 begin;
 set local role zoon_employee_writer;
 select set_config('request.jwt.claim.sub', '11111111-1111-4111-8111-111111111111', true);
+
+-- R1: null/zero expected_draft_revision must fail closed
+do $$
+begin
+  begin
+    perform internal.verify_employee_release_package(
+      current_setting('test.pkg_v1')::uuid,
+      null,
+      '{"payloadFormat":"ZOON_EMPLOYEE_RELEASE_PACKAGE_V1"}',
+      repeat('c', 64),
+      repeat('d', 64),
+      '{"format":"ZOON_EMPLOYEE_RELEASE_VERIFICATION_V1","overallStatus":"VERIFIED","bindingResults":[]}'::jsonb,
+      '[{"slotKey":"primary-tool","roleInEmployee":"Lookup","isTransitive":false,"organizationId":"aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa","componentType":"Tool","componentKey":"zoon.tools.lookup","version":"1.0.0","digest":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}]'::jsonb,
+      '92000000-0000-4000-8000-000000000090', '2027-01-02T01:01:00Z',
+      'emp-ver-null-rev', repeat('7', 64), 'corr-emp-ver-null-rev'
+    );
+    raise exception 'TEST_FAIL: verify succeeded with null draft revision';
+  exception when others then
+    if sqlerrm not like '%DRAFT_REVISION_REQUIRED%' then raise; end if;
+  end;
+end
+$$;
+
+-- R1: stale expected_draft_revision (1 after update bumped it to 2) must fail closed
+do $$
+begin
+  begin
+    perform internal.verify_employee_release_package(
+      current_setting('test.pkg_v1')::uuid,
+      1,
+      '{"payloadFormat":"ZOON_EMPLOYEE_RELEASE_PACKAGE_V1"}',
+      repeat('c', 64),
+      repeat('d', 64),
+      '{"format":"ZOON_EMPLOYEE_RELEASE_VERIFICATION_V1","overallStatus":"VERIFIED","bindingResults":[]}'::jsonb,
+      '[{"slotKey":"primary-tool","roleInEmployee":"Lookup","isTransitive":false,"organizationId":"aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa","componentType":"Tool","componentKey":"zoon.tools.lookup","version":"1.0.0","digest":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}]'::jsonb,
+      '92000000-0000-4000-8000-000000000091', '2027-01-02T01:01:00Z',
+      'emp-ver-stale-rev', repeat('8', 64), 'corr-emp-ver-stale-rev'
+    );
+    raise exception 'TEST_FAIL: verify succeeded with stale draft revision';
+  exception when others then
+    if sqlerrm not like '%DRAFT_REVISION_CONFLICT%' then raise; end if;
+  end;
+end
+$$;
+
 select internal.verify_employee_release_package(
   :'pkg_v1'::uuid,
+  2,
   '{"payloadFormat":"ZOON_EMPLOYEE_RELEASE_PACKAGE_V1"}',
   repeat('c', 64),
   repeat('d', 64),
@@ -166,10 +238,37 @@ select (internal.create_employee_release_draft(
 commit;
 
 -- 5. Direct SQL mutation/deletion on ISSUED package and transition ledger must fail
+--    plus R1 trigger check: mutating a DRAFT row without incrementing draft_revision must fail
+select set_config('test.pkg_v11', :'pkg_v11', false);
 do $$
 declare
   v_pkg uuid := current_setting('test.pkg_v1')::uuid;
+  v_pkg_v11 uuid := current_setting('test.pkg_v11')::uuid;
 begin
+  begin
+    update developer.employee_release_packages
+    set employee_display_name = 'Silent Draft Edit'
+    where id = v_pkg_v11;
+    raise exception 'TEST_FAIL: direct DRAFT content UPDATE succeeded without incrementing draft_revision';
+  exception when others then
+    if sqlerrm not like '%DRAFT_REVISION_NOT_INCREMENTED%' then raise; end if;
+  end;
+
+  begin
+    update developer.employee_release_packages
+    set lifecycle_state = 'VERIFIED',
+        employee_display_name = 'Mutated During Verify',
+        canonical_payload_text = '{"payloadFormat":"ZOON_EMPLOYEE_RELEASE_PACKAGE_V1"}',
+        package_digest = repeat('e', 64),
+        dependency_closure_digest = repeat('f', 64),
+        verification_evidence_json = '{"format":"ZOON_EMPLOYEE_RELEASE_VERIFICATION_V1","overallStatus":"VERIFIED","bindingResults":[]}'::jsonb,
+        verified_at = '2027-01-02T01:04:00Z'
+    where id = v_pkg_v11;
+    raise exception 'TEST_FAIL: DRAFT->VERIFIED mutated draft content';
+  exception when others then
+    if sqlerrm not like '%EMPLOYEE_PACKAGE_DRAFT_MUTATED_DURING_VERIFY%' then raise; end if;
+  end;
+
   begin
     update developer.employee_release_packages set employee_display_name = 'Tampered' where id = v_pkg;
     raise exception 'TEST_FAIL: direct UPDATE succeeded on ISSUED package';

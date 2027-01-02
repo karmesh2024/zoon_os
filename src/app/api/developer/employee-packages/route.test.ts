@@ -109,7 +109,8 @@ function validDraftBody(overrides?: Record<string, unknown>) {
 
 function samplePackageDetail(
   lifecycleState: "DRAFT" | "VERIFIED" | "ISSUED",
-  packageDigest: string | null = null
+  packageDigest: string | null = null,
+  draftRevision = 1
 ) {
   return {
     packageId: PKG_ID,
@@ -125,6 +126,7 @@ function samplePackageDetail(
     employeeResponsibilitySummary: "تحليل تذاكر الدعم وتقديم ردود دقيقة للمستخدمين.",
     operatingScope: "دعم تقني داخل بيئة المؤسسة",
     lifecycleState,
+    draftRevision,
     packageDigest,
     dependencyClosureDigest: null,
     bindingCount: 1,
@@ -358,6 +360,104 @@ describe("Developer Employee Release Package API routes", () => {
     expect(body.evidence.bindingResults[0].status).toBe("CONTENT_UNAVAILABLE");
     expect(body.evidence.bindingResults[1].status).toBe("DIGEST_MISMATCH");
     expect(mockPersistVerified).not.toHaveBeenCalled();
+  });
+
+  it("rejects POST /verify with 400 when expectedDraftRevision is invalid", async () => {
+    const req = new NextRequest(
+      `http://localhost/api/developer/employee-packages/${PKG_ID}/verify`,
+      {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          "idempotency-key": "emp-verify-rev-bad",
+        },
+        body: JSON.stringify({
+          organizationId: ORG_ID,
+          expectedDraftRevision: 0,
+        }),
+      }
+    );
+
+    const res = await verifyPackage(req, {
+      params: Promise.resolve({ packageId: PKG_ID }),
+    });
+    expect(res.status).toBe(400);
+    expect((await res.json()).code).toBe("VALIDATION_FAILED");
+    expect(mockVerifyComposition).not.toHaveBeenCalled();
+  });
+
+  it("rejects POST /verify with 409 before verifying when caller expectedDraftRevision is stale", async () => {
+    mockGetPackageDetail.mockResolvedValue(samplePackageDetail("DRAFT", null, 3));
+
+    const req = new NextRequest(
+      `http://localhost/api/developer/employee-packages/${PKG_ID}/verify`,
+      {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          "idempotency-key": "emp-verify-rev-stale",
+        },
+        body: JSON.stringify({
+          organizationId: ORG_ID,
+          expectedDraftRevision: 2,
+        }),
+      }
+    );
+
+    const res = await verifyPackage(req, {
+      params: Promise.resolve({ packageId: PKG_ID }),
+    });
+    expect(res.status).toBe(409);
+    expect((await res.json()).code).toBe("DRAFT_REVISION_CONFLICT");
+    expect(mockVerifyComposition).not.toHaveBeenCalled();
+    expect(mockPersistVerified).not.toHaveBeenCalled();
+  });
+
+  it("passes existing.draftRevision and maps concurrent DRAFT_REVISION_CONFLICT to 409", async () => {
+    mockGetPackageDetail.mockResolvedValue(samplePackageDetail("DRAFT", null, 2));
+    mockVerifyComposition.mockResolvedValue({
+      ok: true,
+      canonicalPayloadJson: '{"payloadFormat":"ZOON_EMPLOYEE_RELEASE_PACKAGE_V1"}',
+      packageDigest: DIGEST_A,
+      computedClosure: { status: "SEALED", closureDigest: DIGEST_B, pinnedReferences: [] },
+      allPinnedReferences: [],
+      evidence: {
+        format: "ZOON_EMPLOYEE_RELEASE_VERIFICATION_V1",
+        verifiedAt: "2027-01-01T00:00:00.000Z",
+        overallStatus: "VERIFIED",
+        bindingResults: [],
+        dependencyClosureDigest: DIGEST_B,
+        transitiveReferenceCount: 1,
+        computedPackageDigest: DIGEST_A,
+      },
+    });
+    mockPersistVerified.mockRejectedValue(
+      new EmployeeReleaseRepositoryError("DRAFT_REVISION_CONFLICT")
+    );
+
+    const req = new NextRequest(
+      `http://localhost/api/developer/employee-packages/${PKG_ID}/verify`,
+      {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          "idempotency-key": "emp-verify-rev-race",
+        },
+        body: JSON.stringify({ organizationId: ORG_ID }),
+      }
+    );
+
+    const res = await verifyPackage(req, {
+      params: Promise.resolve({ packageId: PKG_ID }),
+    });
+    expect(mockPersistVerified).toHaveBeenCalledWith(
+      expect.objectContaining({
+        packageId: PKG_ID,
+        expectedDraftRevision: 2,
+      })
+    );
+    expect(res.status).toBe(409);
+    expect((await res.json()).code).toBe("DRAFT_REVISION_CONFLICT");
   });
 
   it("rejects POST /issue when digest mismatches or state is not VERIFIED", async () => {

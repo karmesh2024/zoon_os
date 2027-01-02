@@ -43,6 +43,16 @@ export function employeeRepoErrorToResponse(err: unknown): NextResponse {
           { error: "PACKAGE_VERSION_ALREADY_EXISTS", code: "VERSION_CONFLICT" },
           { status: 409 }
         );
+      case "DRAFT_REVISION_CONFLICT":
+        return NextResponse.json(
+          {
+            error: "DRAFT_REVISION_CONFLICT",
+            code: "DRAFT_REVISION_CONFLICT",
+            message:
+              "Draft was modified during verification. Reload the latest draft and verify again.",
+          },
+          { status: 409 }
+        );
       case "IMMUTABLE_PACKAGE":
         return NextResponse.json(
           { error: "PACKAGE_IS_IMMUTABLE", code: "IMMUTABLE_PACKAGE" },
